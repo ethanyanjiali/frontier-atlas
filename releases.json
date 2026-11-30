@@ -1,5 +1,53 @@
 [
   {
+    "tag_name": "v0.11.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.11.0",
+    "body": "# Atlas 0.11.0 — Planning, excerpts and richer source capture\n\n## Changes\n\n- Graph-scoped Planning combines pinned long-term priorities, draggable A–D task groups, a shared planning assistant, linked context timelines and searchable archived items. Tasks show priority badges and freshness indicators; priorities can expand independently.\n- Highlight excerpts in Study and review them across artifacts. Notes remain separate from Ask AI. Artifact sorting switches between source date and time added.\n- Find podcast transcripts as supplemental files, with background search, explicit failure feedback, access/completeness verification and an inline reader. Discovery depends on source availability and the configured provider; it does not bypass login or paywalls.\n- Inbox captures remain staged until Keep. Discard, missing-source recovery and refresh selection handling are corrected; duplicate ingestion warns about an existing saved artifact.\n- Improved Hugging Face Space capture, article tables/code/images, X image handling and Chrome scrolling screenshots. Interactive media and website restrictions can still limit captures.\n- Dashboard remembers the selected dashboard and offers a compact expandable activity rail. The title and rail stay fixed while tiles scroll. The configured model selects saved dashboard icons; an unavailable icon module no longer blocks startup. Tile links open externally.\n- Graph Escape handling and visibility controls, shared artifact toolbar styles, source pills and conversation controls are more consistent.\n- Expanded feature, compatibility, publishing and regression-test documentation; provider contracts include optional dashboard icon generation.\n\n## Verification and compatibility\n\nThe release pipeline runs offline module/provider checks, isolated Dashboard and import-review checks, packaged startup and archive auditing. Additional isolated capture, artifact and transcript fixtures guard the reported regressions. These checks use synthetic data; they do not establish live provider quality or access to every website.\n\nExisting libraries are retained. Planning and excerpts are additive records. Use one writing computer at a time and let cloud synchronization finish before switching. Mobile remains the separately released read-only 0.1.5 app; this release does not enable mobile writes.\n\nmacOS Apple Silicon only. This build is not Developer ID signed or notarized. Verify SHA256SUMS and follow the download instructions. The separately distributed Save to Atlas extension is version 0.6.3.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-0.11.0-mac-arm64.zip",
+        "size": 200010533,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.0/Atlas-0.11.0-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 326,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.0/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 2550,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.0/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 93,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.0/SHA256SUMS"
+      }
+    ]
+  },
+  {
+    "tag_name": "chrome-v0.6.3",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.6.3",
+    "body": "# Save to Atlas 0.6.3 — Space capture and scrolling screenshot fixes\n\n- Fix scrolling screenshots failing with “Failed to fetch” under the extension content security policy.\n- Resolve Hugging Face Space article content and capture its scrolling surface while preserving the original source URL.\n- Preserve article formatting and handle print-preview media without blocked remote playback requests.\n- Add regression coverage for Space resolution, screenshot transfer and print-preview behavior.\n\nUse with Atlas desktop 0.11.0. Load the extracted versioned folder through Chrome's Load unpacked action. The extension identity remains unchanged. This release adds scoped hf.space access; Chrome may require permission approval. Videos and interactive applications are not archived as playable offline media. Chrome Web Store publication is not included.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "atlas-chrome-capture-0.6.3.zip",
+        "size": 60804,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.3/atlas-chrome-capture-0.6.3.zip"
+      },
+      {
+        "name": "atlas-chrome-capture-0.6.3.zip.sha256",
+        "size": 97,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.3/atlas-chrome-capture-0.6.3.zip.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.10.0",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.10.0",
     "body": "# Atlas 0.10.0 — Reviewed imports and same-window Dashboard\n\nAtlas 0.10.0 brings the recent desktop work together with a module/interface review and regression fixes before the next feature cycle.\n\n## Changes\n\n- Photos / audio intake stages original sources for extraction, glossary-guided cleanup and combined-document review. Nothing enters the artifact store until approval; failed saves retain drafts. Image originals are used for extraction while compact PDFs preserve the reviewed pages.\n- Artifact discussions can inspect a saved page's explicit contents list and, when requested, collect linked pages into a reading PDF. Original capture bytes and prior reading copies remain available. Static extraction reports unsupported or abbreviated content honestly.\n- Dashboard opens inside the main window. Back or Esc returns to the previous view and draft; open tile dialogs dismiss first. The native title identifies Dashboard and its graph.\n- Dashboard freshness is checked on entry/return, preserves Daily/Weekly settings, and reuses saved fetch plans. Unchanged public evidence skips model work. There is no background schedule while Dashboard is closed.\n- Library exports now preserve Dashboard conversations, visual history, fetch plans and freshness metadata, as well as import drafts and glossary.\n- Import shutdown waits for in-progress artifact approval. Read APIs isolate glossary state from callers. Installers share one verified bundle-copy implementation.\n- Topic timelines include active descendants without duplicate artifacts, summary regeneration remains available, and dismissed Workspace activity stays dismissed until new activity.\n\n## Engineering verification\n\n604 offline tests and 5 provider-kit contract tests passed. Isolated Dashboard and Import & Review fixtures verified same-window return, draft preservation, freshness checks, combined PDF preview stability and explicit artifact approval. Module boundaries, provider documentation and release checks were updated. Packaged startup and archive audit are required before publication.\n\n## Compatibility and limits\n\nExisting libraries remain in place; no destructive migration is required. Older library archives remain readable. New archives containing Dashboard UUID records require Atlas 0.10.0 or later on the receiving installation.\n\nThis is the macOS Apple Silicon desktop release. It does not change the iOS/TestFlight or Chrome extension version. The Mac build is not Developer ID signed or notarized; verify SHA256SUMS and follow the download page's installation instructions.\n\nPhoto extraction uses the selected generation provider. Optional audio transcription requires a separately configured, separately billed credential. Linked-page collection is bounded to 40 selected same-origin contents links and does not execute publisher JavaScript or download every cited source. Actual OCR/model quality, authenticated source access and cloud synchronization remain outside offline test guarantees. Use one writing computer at a time.\n",
