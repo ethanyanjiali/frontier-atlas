@@ -1,5 +1,24 @@
 [
   {
+    "tag_name": "chrome-v0.7.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.7.0",
+    "body": "# Save to Atlas 0.7.0 — Video and audio capture\n\n- Right-click the extension and choose Download video / audio to save a direct media file through Chrome's save dialog. RedNote's blob player can resolve its underlying MP4 without playing the entire video.\n- Automatic RedNote capture can save post text and original video/audio together in an artifact when used with the updated Atlas backend. Known RedNote CDN HTTP URLs upgrade to HTTPS; media is bounded to 256 MiB on that backend.\n- Improved source detection, selected-post scoping, navigation checks and explicit download failures. Playlists and protected/ambiguous streams are not saved as fake media files.\n\n## Install and compatibility\n\nLoad the extracted atlas-chrome-capture-0.7.0 folder in chrome://extensions. The extension identity is unchanged. Chrome requires the new downloads permission.\n\nDirect downloads work independently of Atlas. Automatic RedNote media attachment requires Atlas source/backend changes dated December 4, 2026; the public desktop 0.11.0 binary does not contain them yet. Existing non-media capture modes remain available. No automatic transcription, HLS/DASH assembly or Chrome Web Store publication is included.\n\nThe example RedNote MP4 was downloaded and verified as 165.65 seconds with H.264 video and AAC audio. Offline regression tests cover media discovery, navigation changes and download initiation; a live Chrome save-dialog end-to-end test was not performed.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "atlas-chrome-capture-0.7.0.zip",
+        "size": 64018,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.0/atlas-chrome-capture-0.7.0.zip"
+      },
+      {
+        "name": "atlas-chrome-capture-0.7.0.zip.sha256",
+        "size": 97,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.0/atlas-chrome-capture-0.7.0.zip.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.11.0",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.11.0",
     "body": "# Atlas 0.11.0 — Planning, excerpts and richer source capture\n\n## Changes\n\n- Graph-scoped Planning combines pinned long-term priorities, draggable A–D task groups, a shared planning assistant, linked context timelines and searchable archived items. Tasks show priority badges and freshness indicators; priorities can expand independently.\n- Highlight excerpts in Study and review them across artifacts. Notes remain separate from Ask AI. Artifact sorting switches between source date and time added.\n- Find podcast transcripts as supplemental files, with background search, explicit failure feedback, access/completeness verification and an inline reader. Discovery depends on source availability and the configured provider; it does not bypass login or paywalls.\n- Inbox captures remain staged until Keep. Discard, missing-source recovery and refresh selection handling are corrected; duplicate ingestion warns about an existing saved artifact.\n- Improved Hugging Face Space capture, article tables/code/images, X image handling and Chrome scrolling screenshots. Interactive media and website restrictions can still limit captures.\n- Dashboard remembers the selected dashboard and offers a compact expandable activity rail. The title and rail stay fixed while tiles scroll. The configured model selects saved dashboard icons; an unavailable icon module no longer blocks startup. Tile links open externally.\n- Graph Escape handling and visibility controls, shared artifact toolbar styles, source pills and conversation controls are more consistent.\n- Expanded feature, compatibility, publishing and regression-test documentation; provider contracts include optional dashboard icon generation.\n\n## Verification and compatibility\n\nThe release pipeline runs offline module/provider checks, isolated Dashboard and import-review checks, packaged startup and archive auditing. Additional isolated capture, artifact and transcript fixtures guard the reported regressions. These checks use synthetic data; they do not establish live provider quality or access to every website.\n\nExisting libraries are retained. Planning and excerpts are additive records. Use one writing computer at a time and let cloud synchronization finish before switching. Mobile remains the separately released read-only 0.1.5 app; this release does not enable mobile writes.\n\nmacOS Apple Silicon only. This build is not Developer ID signed or notarized. Verify SHA256SUMS and follow the download instructions. The separately distributed Save to Atlas extension is version 0.6.3.\n",
