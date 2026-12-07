@@ -1,5 +1,53 @@
 [
   {
+    "tag_name": "v0.11.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.11.1",
+    "body": "# Atlas 0.11.1 — Projects and source reliability\n\n## Changes\n\n- Projects curate graph branches and individual artifacts for one external agent session. Live context includes existing summaries and available files, tracks source and hierarchy changes, and supports Codex, Claude Code, Grok Build and compatible custom launchers. Working files remain in the external project folder.\n- Project controls focus an existing terminal or resume its exact session without repeating the opening prompt. Progress checks use session activity, show a current summary and retain a timeline with explicit failure/retry feedback.\n- Study preserves valid creator-defined chapters, including YouTube chapter timestamps, and handles longer transcripts and encoded characters. Notes and discussions have distinct presentation.\n- Supplemental files can be removed from the shared artifact view. Artifact chat can save supplemental text verbatim. Deletion and failed writes preserve originals, while refreshed extraction and project context reflect the current attachments.\n- Source integration failures now distinguish known authentication, executable, bridge, timeout, network and malformed-content causes without exposing private URLs or CLI output. The same diagnostic reaches Artifact Store and Chrome capture. This does not bypass document access restrictions or certify access to private Google Docs.\n- UI assets stay paired with their running backend revision; Refresh Atlas loads the updated UI and API together. Planning can discover saved artifacts and reflect existing review tasks. RedNote media capture supports known CDN hosts, a 256 MiB limit and saved publication evidence.\n- Expanded regression tests, integration-kit guidance, feature documentation and module-boundary checks. The provider kit preserves cancellation and sanitizes response-body errors; already-installed private plugins need to adopt those transport fixes separately.\n\n## Compatibility and verification\n\nRelease gates cover offline module/provider contracts, isolated Dashboard and import-review flows, packaged startup, archive contents and matching release checksums. Additional fixture coverage exercises project context changes, agent lifecycle, Study chapters, supplemental-file ownership and source-error transport. These checks use synthetic data and do not establish authentication or behavior for every live source or private agent client.\n\nExisting libraries are retained. Use one writing computer per library and let folder synchronization finish before switching. Pair with Save to Atlas 0.7.1 for the current Chrome fixes. Mobile remains the separately released read-only 0.1.5 app.\n\nmacOS Apple Silicon only. This build is not Developer ID signed or notarized. Verify SHA256SUMS and follow the download instructions.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-0.11.1-mac-arm64.zip",
+        "size": 200060964,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.1/Atlas-0.11.1-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 326,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.1/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 2797,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.1/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 93,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.1/SHA256SUMS"
+      }
+    ]
+  },
+  {
+    "tag_name": "chrome-v0.7.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.7.1",
+    "body": "# Save to Atlas 0.7.1 — X media and capture reliability\n\n- Fix Download video / audio on public X posts whose player exposes only a blob or playlist URL: resolve the selected post's available direct MP4 from public embed metadata, without requiring playback. Multiple videos require selecting the intended video; unavailable or protected sources fail explicitly.\n- Preserve RedNote publication evidence during automatic media capture, including the selected post's visible date and valid source timestamp. This lets Atlas estimate dates from saved evidence rather than share-link timestamps.\n- Ship regression coverage for source ownership, quality selection, navigation changes, metadata limits, publication evidence and packaging.\n\n## Install and compatibility\n\nExtract the ZIP and load its folder in chrome://extensions. The stable extension identity and native protocol are unchanged. Chrome may ask you to accept the added permission for `cdn.syndication.twimg.com`, used only for public X video metadata.\n\nUse Atlas 0.11.1 for automatic RedNote media attachments and the new source-integration error diagnostics. Those diagnostics are a desktop change; reloading only the extension does not update the backend or resolve private-document authentication. Existing saved captures are not silently rewritten.\n\nDirect downloads use Chrome's save dialog. This release does not implement segmented-stream assembly, protected playback, audio extraction, transcription or automatic X video attachment. Offline tests cover adapter behavior; the reported public X source was probed successfully during development, but installed-profile permission acceptance and every website are not certified. Chrome Web Store distribution is not included.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "atlas-chrome-capture-0.7.1.zip",
+        "size": 67890,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.1/atlas-chrome-capture-0.7.1.zip"
+      },
+      {
+        "name": "atlas-chrome-capture-0.7.1.zip.sha256",
+        "size": 97,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.1/atlas-chrome-capture-0.7.1.zip.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "chrome-v0.7.0",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.7.0",
     "body": "# Save to Atlas 0.7.0 — Video and audio capture\n\n- Right-click the extension and choose Download video / audio to save a direct media file through Chrome's save dialog. RedNote's blob player can resolve its underlying MP4 without playing the entire video.\n- Automatic RedNote capture can save post text and original video/audio together in an artifact when used with the updated Atlas backend. Known RedNote CDN HTTP URLs upgrade to HTTPS; media is bounded to 256 MiB on that backend.\n- Improved source detection, selected-post scoping, navigation checks and explicit download failures. Playlists and protected/ambiguous streams are not saved as fake media files.\n\n## Install and compatibility\n\nLoad the extracted atlas-chrome-capture-0.7.0 folder in chrome://extensions. The extension identity is unchanged. Chrome requires the new downloads permission.\n\nDirect downloads work independently of Atlas. Automatic RedNote media attachment requires Atlas source/backend changes dated December 4, 2026; the public desktop 0.11.0 binary does not contain them yet. Existing non-media capture modes remain available. No automatic transcription, HLS/DASH assembly or Chrome Web Store publication is included.\n\nThe example RedNote MP4 was downloaded and verified as 165.65 seconds with H.264 video and AAC audio. Offline regression tests cover media discovery, navigation changes and download initiation; a live Chrome save-dialog end-to-end test was not performed.\n",
