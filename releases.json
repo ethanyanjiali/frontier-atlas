@@ -1,5 +1,53 @@
 [
   {
+    "tag_name": "v0.12.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.12.0",
+    "body": "# Atlas 0.12.0 — Connected projects and richer reading\n\n## Changes\n\n- Projects keep the same agent connection file across Atlas restarts. Reopening the owning graph renews access without a replacement handoff or opening prompt. Show focuses the existing agent Terminal tab, including when another tab is selected. Live source changes remain available through the shared context.\n- Projects can close with links to existing saved artifacts, recorded as final timeline pills. Progress checks now consider 32 KiB of new session activity with a one-hour minimum gap. Antigravity and compatible custom launchers join the agent choices; Antigravity progress querying remains unavailable.\n- Planning can discover projects, read their summaries and timelines, and attach them through the @ picker. Completing a task with links starts background source enrichment through the configured provider, including compatible custom providers.\n- Study can use a selected PDF or other supported supplemental source. Article images appear beside the relevant text, PDF text selection handles fonts without normal metrics, and each artifact offers its own excerpts with removal from the highlighted passage.\n- Photo imports accept images up to 32 MiB, extract text before compressing the saved PDF, generate a title on first extraction, and support discarding drafts and sorting pages by filename. Natural filename ordering prevents reversed or inconsistent multi-file imports.\n- Topics can link to a local codebase and open it in Codeviz. Tile overview zoom can fit the whole graph. Artifact topic suggestions more reliably find specific existing topics, including résumé topics.\n- Inbox reading copies preserve stylesheet-defined SVG chart lines and colors, and normalize paragraph whitespace without flattening explicit line breaks, code or tables. ChatGPT-hosted sites provide a browser capture path when direct retrieval cannot access the displayed page. Chrome 0.7.2 fixes distorted images in cleaned-page PDFs.\n- Added regression coverage for project reconnection and scope changes, source-specific Study content, imports, capture layout, provider contracts and shared UI behavior. Module documentation and the UI refresh proposal are updated; this release does not apply a broad visual redesign.\n\n## Compatibility and verification\n\nRelease gates cover offline module/provider contracts, isolated desktop flows, packaged startup, archive contents and matching release checksums. Tests use disposable libraries, fixture websites and injected agent/provider adapters. They do not certify every live website, private integration or signed-in agent client.\n\nExisting libraries are retained. Use one writing computer per library and let folder synchronization finish before switching. Linked agents cannot fetch live context while Atlas is closed; they reconnect after Atlas reopens the owning graph. Antigravity launch behavior follows its CLI/ACP contracts and fixture tests; a signed-in installation was not available for live acceptance.\n\nPair with Save to Atlas 0.7.2. Existing malformed captures are not rewritten automatically: use Refetch source in Inbox or recapture from Chrome. Unpacked Chrome extensions require replacing their folder and reloading. Mobile remains the separately released read-only 0.1.5 app.\n\nmacOS Apple Silicon only. This build is not Developer ID signed or notarized. Verify SHA256SUMS and follow the download instructions.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-0.12.0-mac-arm64.zip",
+        "size": 200083476,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.12.0/Atlas-0.12.0-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 326,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.12.0/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 3443,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.12.0/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 93,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.12.0/SHA256SUMS"
+      }
+    ]
+  },
+  {
+    "tag_name": "chrome-v0.7.2",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.7.2",
+    "body": "# Save to Atlas 0.7.2 — Hosted pages and image proportions\n\n- Capture the visible page state of ChatGPT-hosted sites from the open browser tab, including directory entry labels and visible profile details. This avoids blank print output or failed direct URL retrieval for browser-rendered pages.\n- Preserve image proportions in cleaned reading PDFs. Removing stale lazy-image sizing hints prevents landscape and portrait images from being squeezed into a placeholder size.\n- Add fixture tests for hosted-page capture and actual printed image proportions.\n\n## Install and compatibility\n\nExtract the ZIP and load its folder in chrome://extensions. To update an unpacked installation, replace its folder and click Reload. Permissions, stable extension identity and native protocol are unchanged from 0.7.1.\n\nUse Atlas 0.12.0 for the accompanying Inbox formatting, SVG chart and source capture fixes. Existing saved PDFs are not automatically rewritten; recapture affected pages after updating.\n\nHosted-page capture includes only the currently displayed state. Hidden profiles, unloaded records and other interactive states are not captured, and access restrictions are not bypassed. Offline fixtures and isolated desktop checks do not certify every website or installed Chrome profile. Chrome Web Store distribution is not included.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "atlas-chrome-capture-0.7.2.zip",
+        "size": 69332,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.2/atlas-chrome-capture-0.7.2.zip"
+      },
+      {
+        "name": "atlas-chrome-capture-0.7.2.zip.sha256",
+        "size": 97,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.2/atlas-chrome-capture-0.7.2.zip.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.11.1",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.11.1",
     "body": "# Atlas 0.11.1 — Projects and source reliability\n\n## Changes\n\n- Projects curate graph branches and individual artifacts for one external agent session. Live context includes existing summaries and available files, tracks source and hierarchy changes, and supports Codex, Claude Code, Grok Build and compatible custom launchers. Working files remain in the external project folder.\n- Project controls focus an existing terminal or resume its exact session without repeating the opening prompt. Progress checks use session activity, show a current summary and retain a timeline with explicit failure/retry feedback.\n- Study preserves valid creator-defined chapters, including YouTube chapter timestamps, and handles longer transcripts and encoded characters. Notes and discussions have distinct presentation.\n- Supplemental files can be removed from the shared artifact view. Artifact chat can save supplemental text verbatim. Deletion and failed writes preserve originals, while refreshed extraction and project context reflect the current attachments.\n- Source integration failures now distinguish known authentication, executable, bridge, timeout, network and malformed-content causes without exposing private URLs or CLI output. The same diagnostic reaches Artifact Store and Chrome capture. This does not bypass document access restrictions or certify access to private Google Docs.\n- UI assets stay paired with their running backend revision; Refresh Atlas loads the updated UI and API together. Planning can discover saved artifacts and reflect existing review tasks. RedNote media capture supports known CDN hosts, a 256 MiB limit and saved publication evidence.\n- Expanded regression tests, integration-kit guidance, feature documentation and module-boundary checks. The provider kit preserves cancellation and sanitizes response-body errors; already-installed private plugins need to adopt those transport fixes separately.\n\n## Compatibility and verification\n\nRelease gates cover offline module/provider contracts, isolated Dashboard and import-review flows, packaged startup, archive contents and matching release checksums. Additional fixture coverage exercises project context changes, agent lifecycle, Study chapters, supplemental-file ownership and source-error transport. These checks use synthetic data and do not establish authentication or behavior for every live source or private agent client.\n\nExisting libraries are retained. Use one writing computer per library and let folder synchronization finish before switching. Pair with Save to Atlas 0.7.1 for the current Chrome fixes. Mobile remains the separately released read-only 0.1.5 app.\n\nmacOS Apple Silicon only. This build is not Developer ID signed or notarized. Verify SHA256SUMS and follow the download instructions.\n",
