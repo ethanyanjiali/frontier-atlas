@@ -22,7 +22,7 @@ Renderer sandbox and context isolation are on; Node integration is off. Loopback
 
 Desktop releases are available through the public downloads repository. Extension 0.3.0 now uses a separate native capture/wake bridge on macOS; older extensions retain browser-server transport. Open the updated packaged app once to register its local host, then install the new extension. Do not weaken desktop authentication to work around this. Phone sharing uses the folder Inbox; email ingestion remains deferred. A phone Shortcut runs in Apple's Shortcuts app without an Atlas iPhone app; future email or file capture can enqueue items for desktop ingestion.
 
-The app bundle is unsigned for local development. Distribution to another computer needs signing/notarization or explicit local installation handling; OS credential prompts may repeat when unsigned builds change. Update discovery and verified downloads are included; unsigned app replacement is manual. No cloud conflict merge engine is included. The selected iCloud/Google Drive folder relies on its sync client. Use one writer and wait for uploads/downloads before switching computers. No iCloud account SDK or Google Drive OAuth is needed for a managed folder.
+Local development builds may be unsigned; OS credential prompts may repeat when those builds change. Public Atlas 1.0+ packages use Developer ID signing and Apple notarization. Settings → App downloads, verifies, installs and restarts signed updates; moving from an older unsigned preview requires one final manual replacement. No cloud conflict merge engine is included. The selected iCloud/Google Drive folder relies on its sync client. Use one writer and wait for uploads/downloads before switching computers. No iCloud account SDK or Google Drive OAuth is needed for a managed folder.
 
 ## Verification and revision reasoning
 
@@ -73,7 +73,7 @@ The user identified low battery as the earlier slowdown and now authorizes build
 
 2026-11-19: Settings and Inbox now share the pure inboxFolderName function. The Settings renderer is an ES module, uses the readable graph-name/short-ID path, and leaves legacy Shortcut compatibility to the backend collector. No native shell changes are required when approved source UI/backend loading is enabled.
 
-App updates: Settings → App hosts the isolated desktop-updates service. Packaged non-dev startup checks public releases once and notifies without blocking. The unsigned preview supports verified ZIP download and manual replacement only; it never rewrites library data. Developer mode uses local Refresh instead.
+App updates: Settings → App hosts the isolated desktop-updates service. Packaged non-dev startup checks public releases once and notifies without blocking. Atlas 1.0 stages verified signed updates through the native installer, preserves active work before quitting and restores graph windows after restart. Update installation never rewrites library data. Older unsigned previews require manual replacement. Developer mode uses local Refresh instead.
 
 ### 2026-11-20 — Graph rename consistency
 Graph catalog responses refresh names of open windows belonging to the same library, including cached runtime names. Catalog name reconciliation fixes existing stale labels on startup/focus without changing graph identifiers or paths.

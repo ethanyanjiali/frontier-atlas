@@ -24,3 +24,5 @@ Tests cover feed compatibility/trust, checksums, truncation, cancellation, devel
 
 2026-11-19: introduced manual verified downloads for unsigned previews.
 2026-12-09: added signed native installation and restart, preserving the existing feed and data boundary. See [1.0 release readiness](../../docs/RELEASE-1.0-READINESS.md).
+
+1.0 verification: a disposable two-version fixture using the configured Developer ID passed verified download, Squirrel signature checking, replacement at the original app path and relaunch into the new version. It used a separate bundle ID/profile and never replaced the user’s running Atlas app.

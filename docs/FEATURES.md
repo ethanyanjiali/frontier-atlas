@@ -1,6 +1,6 @@
 # Atlas feature guide
 
-Updated for Atlas 0.12.0, December 9, 2026. Atlas connects saved sources, topic knowledge, conversations, plans and external projects inside separate graph libraries. This guide is a foundation for user documentation; release availability and validation are recorded in the [release notes](releases/0.12.0.md). For provider and device limitations, see [Compatibility](COMPATIBILITY.md).
+Updated for Atlas 1.0.0, December 9, 2026. Atlas connects saved sources, topic knowledge, conversations, plans and external projects inside separate graph libraries. This guide is a foundation for user documentation; release availability and validation are recorded in the [release notes](releases/1.0.0.md). For provider and device limitations, see [Compatibility](COMPATIBILITY.md).
 
 ## Appearance (local UI refresh, not yet released)
 
