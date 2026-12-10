@@ -1,4 +1,5 @@
 // Isolated graph fixture. Never opens the user's profile, library, or provider.
+import {checkDarkAppearance} from './dark-appearance-fixture.mjs';
 import {app,BrowserWindow,nativeTheme} from 'electron';import {createServer} from 'node:http';import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import assert from 'node:assert/strict';
 import {Projects} from '../modules/projects/service.mjs';
 import {assets} from '../lib/assets.mjs';import {createApplication} from '../lib/application.mjs';import {PlanningService} from '../modules/planning/service.mjs';import {planningRoutes} from '../modules/planning/routes.mjs';import {applyAction} from '../modules/planning/store.mjs';
@@ -72,7 +73,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let window,server,service,projec
  await inside("document.getElementById('hide-chat').click()");
  await inside("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
  await writeFile('/private/tmp/atlas-planning-preview.png',(await window.webContents.capturePage()).toPNG());
- nativeTheme.themeSource='dark';await inside("new Promise(r=>setTimeout(r,240))");assert.equal(await inside("getComputedStyle(document.querySelector('.select-item')).color===getComputedStyle(document.body).color"),true,'Dark task labels retain readable foreground');await writeFile('/private/tmp/atlas-planning-dark-preview.png',(await window.webContents.capturePage()).toPNG());nativeTheme.themeSource='light';
+ nativeTheme.themeSource='dark';await checkDarkAppearance(window,'planning','document.querySelector("iframe").contentDocument');assert.equal(await inside("getComputedStyle(document.querySelector('.select-item')).color===getComputedStyle(document.body).color"),true,'Dark task labels retain readable foreground');await writeFile('/private/tmp/atlas-planning-dark-preview.png',(await window.webContents.capturePage()).toPNG());nativeTheme.themeSource='light';
  await inside("document.getElementById('assistant').click()");
  assert.equal(await inside("document.querySelector('#context .context-title [data-close]').getAttribute('title')"),'Close '+Object.entries((await service.state()).refs).find(([,id])=>id===created.id)[0]);
  assert.ok(await inside("(()=>{const h=document.querySelector('.chat-heading').getBoundingClientRect(),m=document.querySelector('#messages').getBoundingClientRect(),c=document.querySelector('#composer').getBoundingClientRect();return h.bottom<=m.top+1&&m.bottom<=c.top+1})()"));
