@@ -18,14 +18,14 @@ app.whenReady().then(async()=>{app.dock?.hide();let window,server,service,projec
  async function wait(fn){for(let n=0;n<120;n++){if(await fn())return;await new Promise(r=>setTimeout(r,50));}throw Error('Planning UI timed out');}
  await js("document.getElementById('open').click()");await wait(()=>frame()?.executeJavaScript("document.querySelectorAll('.task-row').length===5&&document.querySelectorAll('.pill').length===1"));
  const beforeShelf=await inside("(()=>{const p=document.getElementById('priorities');p.insertAdjacentHTML('beforeend',p.innerHTML.repeat(5));return {width:p.clientWidth,height:document.querySelector('.priorities').getBoundingClientRect().height};})()");
- await inside("document.getElementById('expand-priorities').click()");await new Promise(r=>setTimeout(r,300));
+ await inside("document.getElementById('expand-priorities').click();void document.querySelector('.priorities').offsetHeight;document.querySelector('.priorities').getAnimations({subtree:true}).forEach(a=>a.finish())");
  assert.ok(await inside("document.querySelector('.priorities').getBoundingClientRect().height")>beforeShelf.height);
  assert.equal(await inside("document.getElementById('priorities').clientWidth"),beforeShelf.width);
  assert.equal(await inside("getComputedStyle(document.querySelector('aside')).overflowY"),'hidden');
  assert.equal(await inside("getComputedStyle(document.getElementById('tasks')).overflowY"),'auto');
  assert.equal(await inside("document.getElementById('expand-priorities').parentElement.className"),'priority-expansion');
  await new Promise(r=>setTimeout(r,1200));assert.equal(await inside("document.getElementById('expand-priorities').getAttribute('aria-expanded')"),'true');
- await inside("document.getElementById('expand-priorities').click()");await new Promise(r=>setTimeout(r,300));
+ await inside("document.getElementById('expand-priorities').click();void document.querySelector('.priorities').offsetHeight;document.querySelector('.priorities').getAnimations({subtree:true}).forEach(a=>a.finish())");
  assert.equal(await inside("document.getElementById('priorities').clientWidth"),beforeShelf.width);
  await inside("document.querySelectorAll('#priorities .task-row').forEach((row,i)=>{if(i)row.remove()})");
  assert.equal(await js('document.title'),'Atlas Planning');assert.equal((await service.state()).items.length,5);assert.equal((await service.state()).messages.length,0);
@@ -72,8 +72,8 @@ app.whenReady().then(async()=>{app.dock?.hide();let window,server,service,projec
  await inside(`document.querySelector('[data-select="${created.id}"]').click();document.getElementById('assistant').click()`);
  await inside("document.getElementById('hide-chat').click()");
  await inside("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
- await writeFile('/private/tmp/atlas-planning-preview.png',(await window.webContents.capturePage()).toPNG());
- nativeTheme.themeSource='dark';await checkDarkAppearance(window,'planning','document.querySelector("iframe").contentDocument');assert.equal(await inside("getComputedStyle(document.querySelector('.select-item')).color===getComputedStyle(document.body).color"),true,'Dark task labels retain readable foreground');await writeFile('/private/tmp/atlas-planning-dark-preview.png',(await window.webContents.capturePage()).toPNG());nativeTheme.themeSource='light';
+ await writeFile(join(tmpdir(),'atlas-planning-preview.png'),(await window.webContents.capturePage()).toPNG());
+ nativeTheme.themeSource='dark';await checkDarkAppearance(window,'planning','document.querySelector("iframe").contentDocument');assert.equal(await inside("getComputedStyle(document.querySelector('.select-item')).color===getComputedStyle(document.body).color"),true,'Dark task labels retain readable foreground');await writeFile(join(tmpdir(),'atlas-planning-dark-preview.png'),(await window.webContents.capturePage()).toPNG());nativeTheme.themeSource='light';
  await inside("document.getElementById('assistant').click()");
  assert.equal(await inside("document.querySelector('#context .context-title [data-close]').getAttribute('title')"),'Close '+Object.entries((await service.state()).refs).find(([,id])=>id===created.id)[0]);
  assert.ok(await inside("(()=>{const h=document.querySelector('.chat-heading').getBoundingClientRect(),m=document.querySelector('#messages').getBoundingClientRect(),c=document.querySelector('#composer').getBoundingClientRect();return h.bottom<=m.top+1&&m.bottom<=c.top+1})()"));

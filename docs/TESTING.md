@@ -370,3 +370,5 @@ December 9 Linux CI correction: the Dashboard fixture measures its scroll offset
 Dark appearance fixtures temporarily disable transitions and animations while sampling final colors. Hidden Linux compositor windows can pause transitions at their light-theme starting colors; real application animation styles remain unchanged. The override is removed in `finally` after restoring the prior appearance.
 
 The cross-platform presentation fixture writes screenshots beneath Node's OS temporary directory. Keyboard focus checks send a native keyboard event because a synthetic DOM keydown does not activate Chromium's `:focus-visible` behavior. Dark appearance assertions temporarily adopt a constructed stylesheet to disable transitions; this respects the Settings page's strict CSP and is removed after the assertion. App styles and CSP are unchanged.
+
+Planning expansion assertions finish the real CSS transition before measuring its final geometry, so hidden Linux compositor timing cannot leave the shelf at its starting height. The fixture retains width/scrollbar and expanded-state checks; screenshot output uses the OS temporary directory.
