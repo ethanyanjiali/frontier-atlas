@@ -8,7 +8,7 @@ Start with the [documentation map](docs/README.md), [current feature guide](docs
 
 ## Desktop app
 
-Download the macOS Apple Silicon build from [public downloads](https://github.com/ethanyanjiali/frontier-atlas-downloads/releases). The public repository contains audited source and releases; earlier private development history is not included. Open or create a folder library on first launch. Later use Settings → Library, LLM provider, or App. Credentials stay OS-encrypted in the installation profile. Atlas 1.0.0 is Developer ID signed and notarized. Settings → App provides download, install and restart for subsequent signed updates; older unsigned previews need one final manual replacement. See [release verification](docs/RELEASE-1.0-READINESS.md). See [desktop guide](desktop/README.md).
+Download the macOS Apple Silicon build from [public downloads](https://github.com/ethanyanjiali/frontier-atlas/releases). The public repository contains audited source and releases; earlier private development history is not included. Open or create a folder library on first launch. Later use Settings → Library, LLM provider, or App. Credentials stay OS-encrypted in the installation profile. Atlas 1.0.1 is Developer ID signed and notarized. Settings → App provides download, install and restart for subsequent signed updates; older unsigned previews need one final manual replacement. See [release verification](docs/RELEASE-1.0-READINESS.md). See [desktop guide](desktop/README.md).
 
 ## Run locally
 
@@ -45,7 +45,7 @@ For browser development, the ignored `.env.local` contains provider configuratio
 
 ## Releases
 
-[Source and downloads](https://github.com/ethanyanjiali/frontier-atlas-downloads)
+[Source and downloads](https://github.com/ethanyanjiali/frontier-atlas)
 
 Publish only when explicitly requested; use patch versions for fixes and minor versions for compatible new features. Desktop, extension and mobile have separate lifecycles. `npm run build:snapshot` captures graph/artifacts and original bytes into an ignored Worker, without changing local records. `npm run preview:snapshot` serves it on port 4174. Hosted releases are read-only: no uploads, edits, model calls or live chat; discussion histories remain local. Use `npm run build:snapshot -- --text-only` for the current metadata/text-only release: saved tile placements are included, but originals/PDFs stay local and their download controls are hidden. Source pushes do not publish. Credentials, personal data, generated Workers and release archives stay out of GitHub. See [release module](modules/release/README.md).
 

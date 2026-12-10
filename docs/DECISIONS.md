@@ -484,3 +484,8 @@ The Codeviz project remained attached to a pre-login Claude UUID, producing repe
 Use Electron/Squirrel.Mac for signed replacement and restart after Atlas's existing trusted-feed and checksum verification. Atlas owns active-job shutdown and restored window routes, not a custom app-copy helper. Do not weaken signing or remove quarantine to enable updates.
 
 Prepare public source as an audited snapshot in the existing downloads repository. Never turn the private development repository public or push its history. Preserve public releases/feed and keep hosted snapshot registration out of the source export. Signing, notarization and signed installation acceptance remain release gates; see RELEASE-1.0-READINESS.md.
+
+
+### 2026-12-09 — Read Antigravity progress through ACP replay
+
+Use exact-session `session/load` history replay for Antigravity progress evidence, summarized by Atlas's configured model. Never run a headless prompt in the user's active conversation or assume a private database format. Agent Sessions owns bounded replay and protocol failures; Projects keeps its existing current-session attribution, scheduler, summary and timeline storage. Manual/three-day checks work without a native activity-log adapter. Plugin launchers inherit the declared Antigravity protocol.

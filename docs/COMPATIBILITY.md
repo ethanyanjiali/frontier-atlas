@@ -61,7 +61,7 @@ Codex, Claude Code, Grok Build, Antigravity CLI and compatible launchers share p
 | Codex | Supported with file/local HTTP access | macOS; installed CLI with app-server thread initialization/injection | Exact accessible UUID; `exec fork --ephemeral` and ChatGPT sign-in for the built-in client |
 | Claude Code | Supported with file/local HTTP access | macOS; installed CLI with session-ID/resume flags | Native CLI, exact locally accessible session UUID and native sign-in |
 | Grok Build | Supported with file/local HTTP access | macOS; installed CLI with session-ID/resume flags | Exact-ID saved-session export summarized by Atlas; time/manual checks, no log-growth trigger |
-| Antigravity CLI | Supported with file/local HTTP access | macOS; installed `agy` CLI, durable ACP conversation ID | Not supported: no verified non-disruptive history-read contract |
+| Antigravity CLI | Supported with file/local HTTP access | macOS; installed `agy` CLI, durable ACP conversation ID | Saved user/assistant history via exact-session ACP replay; configured Atlas LLM summarizes it; manual/three-day checks |
 | Compatible private launcher | Same as declared protocol | Approved API-v1 plugin specifies executable and literal argument prefix | Inherits declared Codex/Claude/Grok/Antigravity protocol; actual private authentication/CLI compatibility needs acceptance |
 | Other | Portable handoff when file/local HTTP access is available | Not connected | Not connected |
 

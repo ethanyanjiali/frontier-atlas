@@ -18,7 +18,7 @@ for(const version of ['1.0.0','1.0.1']){
  verifyPublicSignature(join(root,version,'mac-arm64/Atlas Update Fixture.app'));
 }
 const target=join(root,'1.0.1/mac-arm64/Atlas Update Fixture.app');execFileSync('ditto',['-c','-k','--sequesterRsrc','--keepParent',target,join(root,'target.zip')]);
-const bytes=await readFile(join(root,'target.zip')),name='Atlas-1.0.1-mac-arm64.zip',base='https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v1.0.1/';
+const bytes=await readFile(join(root,'target.zip')),name='Atlas-1.0.1-mac-arm64.zip',base='https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.1/';
 const release={tag_name:'v1.0.1',body:'Fixture',assets:[{name:'atlas-update.json',browser_download_url:base+'atlas-update.json'},{name,size:bytes.length,browser_download_url:base+name}]},manifest={schema:1,version:'1.0.1',librarySchema:1,assets:[{platform:'darwin',arch:'arm64',minimumOS:'12.0.0',name,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}]};await writeFile(join(root,'feed.json'),JSON.stringify({release,manifest}));
 const installed=join(root,'1.0.0/mac-arm64/Atlas Update Fixture.app');const log=await open(join(root,'runtime.log'),'w');const child=spawn(join(installed,'Contents/MacOS/Atlas Update Fixture'),[],{stdio:['ignore',log.fd,log.fd]});child.on('error',e=>{void writeFile(join(root,'failure.txt'),e.message);});
 let passed=false;

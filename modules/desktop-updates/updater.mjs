@@ -2,7 +2,7 @@ import {createReadStream} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,open,rename,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
-export const REPOSITORY='ethanyanjiali/frontier-atlas-downloads';
+export const REPOSITORY='ethanyanjiali/frontier-atlas';
 const origin='https://github.com/'+REPOSITORY;
 export const RELEASE_FEED='https://raw.githubusercontent.com/'+REPOSITORY+'/main/releases.json';
 const version=v=>{const m=/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(v||'');return m?m.slice(1).map(Number):null;};

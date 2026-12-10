@@ -1,5 +1,5 @@
 import {readFile} from 'node:fs/promises';import {join} from 'node:path';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';
-export const PUBLIC_REPOSITORY='https://github.com/ethanyanjiali/frontier-atlas-downloads.git';
+export const PUBLIC_REPOSITORY='https://github.com/ethanyanjiali/frontier-atlas.git';
 // Validate a public-only checkout without ever importing the private .git directory.
 export async function validateUnifiedSource(directory,manifest,{git=args=>execFileSync('git',args,{cwd:directory,encoding:'utf8'}).trim()}={}){
  const origin=git(['remote','get-url','origin']);if(origin!==PUBLIC_REPOSITORY)throw Error('Unified source must use the existing public downloads repository.');

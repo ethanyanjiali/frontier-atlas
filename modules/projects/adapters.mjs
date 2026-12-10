@@ -5,4 +5,4 @@ export const agentAdapters=[
  {id:'grok',label:'Grok Build'},
  {id:'antigravity',label:'Antigravity'},
  {id:'other',label:'Other agent'}
-].map(a=>({...a,capabilities:{markdownHandoff:true,sessionLink:true,progressReports:true,progressCheck:['codex','claude-code','grok'].includes(a.id),terminalLaunch:['codex','claude-code','grok','antigravity'].includes(a.id),automaticSessionInspection:false}}));
+].map(a=>({...a,capabilities:{markdownHandoff:true,sessionLink:true,progressReports:true,progressCheck:['codex','claude-code','grok','antigravity'].includes(a.id),terminalLaunch:['codex','claude-code','grok','antigravity'].includes(a.id),automaticSessionInspection:false}}));

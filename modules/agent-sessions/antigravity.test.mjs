@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {createAntigravitySession} from './antigravity.mjs';
+import {createAntigravitySession,readAntigravityHistory} from './antigravity.mjs';
 import {agentSessions} from './index.mjs';import {interactiveAgentArgs} from './terminal-focus.mjs';
 
 const id='11111111-2222-4333-8444-555555555555';
@@ -43,7 +43,7 @@ test('Antigravity creates a durable exact conversation over ACP without any mode
  assert.equal((await readFile(join(options.cwd,'starts.txt'),'utf8')).trim().split('\n').length,2);
 });
 for(const [mode,pattern] of [['auth',/Sign in/],['unsupported',/Update Antigravity/],['bad-id',/unsupported conversation ID/],['not-persisted',/resumable conversation/],['exit',/resumable conversation/],['oversized',/resumable conversation/],['timeout',/timed out/]])test('Antigravity rejects '+mode+' without fabricating a session',async t=>{
- const options=await fixture(t,mode);await assert.rejects(createAntigravitySession(process.execPath,options),pattern);
+ const options=await fixture(t,mode);await assert.rejects(createAntigravitySession(process.execPath,options),mode==='not-persisted'?/could not load/:mode==='oversized'?/safe read limit/:pattern);
 });
 test('ACP rejects unexpected file/tool capability requests',async t=>{
  const options=await fixture(t,'capability-request');assert.equal(await createAntigravitySession(process.execPath,options),id);
@@ -57,9 +57,54 @@ test('Antigravity focus matches only the exact interactive conversation',()=>{
  for(const args of ['--continue','acp','--conversation '+id+' --print Status','--print Status --conversation '+id,'--conversation 22222222-3333-4444-8555-666666666666'])assert.equal(interactiveAgentArgs('antigravity',id,'agy '+args,'agy'),false);
 });
 test('Antigravity and compatible launchers advertise only implemented capabilities',async()=>{
- const clients=agentSessions({clients:[{id:'plugin:company-agy',label:'Company Antigravity',protocol:'antigravity',executable:'company-agy'}],runner:()=>{throw Error('must not query a session');}});
+ const calls=[];const clients=agentSessions({home:'/missing-fixture-home',env:{PATH:'/fixture'},clients:[{id:'plugin:company-agy',label:'Company Antigravity',protocol:'antigravity',executable:'/fixture/company-agy',args:['--company','literal value']}],readAntigravity:async(binary,sessionId,options)=>{calls.push({binary,sessionId,options});return 'Saved discussion evidence';},runner:()=>{throw Error('must not run a headless prompt');}});
  for(const client of ['antigravity','plugin:company-agy']){
-  const listed=clients.list().find(c=>c.id===client);assert.equal(listed.capabilities.terminalLaunch,true);assert.equal(listed.capabilities.progressCheck,false);assert.equal(clients.supports(client),false);
-  await assert.rejects(clients.ask({client,reference:id},'Progress?'),/not connected/);
+  const listed=clients.list().find(c=>c.id===client);assert.equal(listed.capabilities.terminalLaunch,true);assert.equal(listed.capabilities.progressCheck,true);assert.equal(clients.supports(client),true);
+  assert.deepEqual(await clients.ask({client,reference:id,directory:'/fixture/project'},'Progress?'),{text:'Saved discussion evidence',client,sessionId:id});
  }
+ assert.deepEqual(calls.map(c=>c.sessionId),[id,id]);assert.deepEqual(calls[1].options.prefixArgs,['--company','literal value']);assert.equal(calls[1].binary,'/fixture/company-agy');assert.equal(calls[1].options.cwd,'/fixture/project');
+});
+
+async function historyFixture(t,mode='normal'){
+ const options=await fixture(t),file=join(options.cwd,'history.mjs');
+ await writeFile(file,`
+ import {createInterface} from 'node:readline';import {appendFile} from 'node:fs/promises';
+ const id=${JSON.stringify(id)},mode=${JSON.stringify(mode)};
+ const send=m=>process.stdout.write(JSON.stringify(m)+'\\n');
+ const update=(sessionId,sessionUpdate,content,messageId)=>send({jsonrpc:'2.0',method:'session/update',params:{sessionId,update:{sessionUpdate,content,messageId}}});
+ for await(const line of createInterface({input:process.stdin})){
+  const r=JSON.parse(line);await appendFile('history-calls.jsonl',JSON.stringify(r)+'\\n');
+  if(!r.method)continue;
+  if(r.method==='initialize'){send({jsonrpc:'2.0',id:r.id,result:{protocolVersion:1,agentCapabilities:{loadSession:true}}});continue;}
+  if(r.method!=='session/load'||r.params.sessionId!==id)process.exit(3);
+  if(mode==='missing'){send({jsonrpc:'2.0',id:r.id,error:{code:-32002,message:'private detail'}});continue;}
+  if(mode==='oversized'){process.stdout.write('x'.repeat(32*1024*1024+1));continue;}
+  if(mode==='empty'){send({jsonrpc:'2.0',id:r.id,result:{}});continue;}
+  send({jsonrpc:'2.0',id:99,method:'session/request_permission',params:{}});
+  update('22222222-3333-4444-8555-666666666666','agent_message_chunk',{type:'text',text:'UNRELATED'});
+  update(id,'agent_thought_chunk',{type:'text',text:'PRIVATE_REASONING'});
+  update(id,'tool_call_update',{type:'text',text:'TOOL_OUTPUT'});
+  update(id,'user_message_chunk',{type:'image',data:'OMITTED_ATTACHMENT'});
+  update(id,'user_message_chunk',{type:'text',text:'Please report the design.'},'user1');
+  if(mode==='long')for(let n=0;n<100;n++)update(id,'agent_message_chunk',{type:'text',text:'Old text '.repeat(1000)},'old'+n);
+  // Split a Unicode code point across process writes to exercise UTF-8 decoding.
+  const message=Buffer.from(JSON.stringify({jsonrpc:'2.0',method:'session/update',params:{sessionId:id,update:{sessionUpdate:'agent_message_chunk',messageId:'reply1',content:{type:'text',text:'Finished résumé 中文'}}}})+'\\n');
+  const cut=message.indexOf(Buffer.from('é'))+1;process.stdout.write(message.subarray(0,cut));await new Promise(r=>setTimeout(r,10));process.stdout.write(message.subarray(cut));
+  update(id,'agent_message_chunk',{type:'text',text:' with source references.'},'reply1');
+  send({jsonrpc:'2.0',id:r.id,result:{}});
+ }
+ `);return {...options,prefixArgs:[file]};
+}
+test('Antigravity history reads only the exact session without prompting or allowing tools',async t=>{
+ const options=await historyFixture(t),text=await readAntigravityHistory(process.execPath,id,options);
+ assert.match(text,/User:\nPlease report/);assert.match(text,/Assistant:\nFinished résumé 中文 with source references\./);assert.match(text,/Non-text attachments are omitted/);
+ assert.doesNotMatch(text,/UNRELATED|PRIVATE_REASONING|TOOL_OUTPUT|OMITTED_ATTACHMENT|�/);
+ const calls=(await readFile(join(options.cwd,'history-calls.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
+ assert.deepEqual(calls.filter(c=>c.method).map(c=>c.method),['initialize','session/load']);assert.deepEqual(calls[0].params.clientCapabilities,{});assert.deepEqual(calls[1].params,{sessionId:id,cwd:options.cwd,mcpServers:[]});assert.ok(calls.some(c=>c.id===99&&c.error?.code===-32601));
+});
+test('Antigravity history keeps a bounded recent tail and explicitly labels missing earlier context',async t=>{
+ const options=await historyFixture(t,'long'),text=await readAntigravityHistory(process.execPath,id,options);assert.ok(text.length<48000);assert.match(text,/earlier messages omitted/);assert.ok(text.endsWith('with source references.'));
+});
+for(const [mode,pattern] of [['empty',/no readable saved messages/],['missing',/could not load/],['oversized',/safe read limit/]])test('Antigravity history rejects '+mode+' without substituting another session',async t=>{
+ const options=await historyFixture(t,mode);await assert.rejects(readAntigravityHistory(process.execPath,id,options),pattern);
 });

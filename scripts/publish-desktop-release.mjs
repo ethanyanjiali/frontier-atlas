@@ -12,7 +12,7 @@ import {resolve,join} from 'node:path';
 const rawArgs=process.argv.slice(2),unifiedArgument=rawArgs.find(a=>a.startsWith('--unified-source=')),unifiedRoot=unifiedArgument?resolve(unifiedArgument.slice('--unified-source='.length)):null,args=new Set(rawArgs.filter(a=>a!==unifiedArgument));
 if((!args.has('--publish')&&!args.has('--finish-local'))||[...args].some(a=>!['--publish','--prepared','--install-local','--finish-local','--chrome'].includes(a)))throw Error('Usage: node scripts/publish-desktop-release.mjs --publish [--prepared] [--install-local]');
 const run=(command,argv,options={})=>execFileSync(command,argv,{encoding:'utf8',maxBuffer:30*1024*1024,...options});
-const gh=argv=>run('gh',argv),repo='ethanyanjiali/frontier-atlas-downloads';
+const gh=argv=>run('gh',argv),repo='ethanyanjiali/frontier-atlas';
 const root=resolve('.'),{version}=JSON.parse(await readFile('package.json','utf8'));
 if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid release version');
 if(Number(version.split('.')[0])>=1&&!unifiedRoot&&!args.has('--finish-local'))throw Error('1.0 requires --unified-source=<audited public checkout>.');

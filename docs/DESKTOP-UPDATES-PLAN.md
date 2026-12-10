@@ -3,7 +3,7 @@
 Status: unsigned interim check/download flow implemented locally, not published. See modules/desktop-updates/README.md for current scope. Automatic installation and signed updater integration below remain future work. The current app is unsigned. This module updates software; library import/export remains a separate feature.
 
 ## User flow
-- Packaged production app: after opening the library, check the public `ethanyanjiali/frontier-atlas-downloads` GitHub Releases feed once per process launch. Do not block startup or open a modal for ordinary checks. Developer mode disables network update checks/downloads and continues using local source Refresh.
+- Packaged production app: after opening the library, check the public `ethanyanjiali/frontier-atlas` GitHub Releases feed once per process launch. Do not block startup or open a modal for ordinary checks. Developer mode disables network update checks/downloads and continues using local source Refresh.
 - Settings → App → Updates shows installed version, newest compatible release, release notes and Check for updates. Multiple windows share one updater instance/check. Failures leave the current app usable; no repeated prompts.
 - Update available: show a small notice with View update. User initiates download, sees progress, then chooses Install and restart or Later. Never interrupt active discussions, artifact captures, imports or Inbox processing. Check busy state again at install time.
 - Restore graph windows/routes after successful restart, using the existing validated restart-session mechanism. The Dock/desktop shortcut keeps opening the same installed application path.
