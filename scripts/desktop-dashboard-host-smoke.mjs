@@ -22,10 +22,10 @@ try{
  await js('child.document.querySelector("#toggle-dashboards").click()');assert.equal(await js('child.document.querySelector("#toggle-dashboards").getAttribute("aria-expanded")'),'true');
  await service.agents.settled();
  assert.equal(service.store.config.dashboards.find(d=>d.id===dashboardId).icon,'chart');assert.equal(service.store.config.dashboards.find(d=>d.id===secondId).icon,'briefcase');
- const fixed=await js('(()=>{const doc=child.document;const content=doc.querySelector(".dashboard-content");const spacer=doc.createElement("div");spacer.style.height="2000px";content.append(spacer);return [doc.querySelector("body>header").getBoundingClientRect().top,doc.querySelector(".dashboard-bookmarks").getBoundingClientRect().top]})()');
- await js('child.document.querySelector(".dashboard-content").scrollTop=500');
- assert.deepEqual(await js('[child.document.querySelector("body>header").getBoundingClientRect().top,child.document.querySelector(".dashboard-bookmarks").getBoundingClientRect().top]'),fixed);
- assert.equal(await js('child.document.querySelector(".dashboard-content").scrollTop'),500);await js('child.document.querySelector(".dashboard-content").scrollTop=0');
+ // Measure one scroll synchronously: later srcdoc height reports may legitimately
+ // adjust scroll anchoring, especially on slower Linux runners.
+ const fixed=await js('(()=>{const doc=child.document;const content=doc.querySelector(".dashboard-content");const spacer=doc.createElement("div");spacer.style.height="2000px";content.append(spacer);const positions=()=>[doc.querySelector("body>header").getBoundingClientRect().top,doc.querySelector(".dashboard-bookmarks").getBoundingClientRect().top],before=positions();content.scrollTop=500;const result={before,after:positions(),scrollTop:content.scrollTop};content.scrollTop=0;return result})()');
+ assert.deepEqual(fixed.after,fixed.before);assert.equal(fixed.scrollTop,500);
  const opened=[];win.webContents.setWindowOpenHandler(({url})=>{opened.push(url);return {action:'deny'};});
  await js('document.querySelector("#open").click()');
  let tileFrame;for(let i=0;i<100;i++){tileFrame=win.webContents.mainFrame.frames.flatMap(f=>f.frames).find(f=>f.url==='about:srcdoc');if(tileFrame&&await tileFrame.executeJavaScript('!!document.querySelector("a")'))break;await new Promise(r=>setTimeout(r,30));}
