@@ -1,0 +1,150 @@
+@import url("presentation/tokens.css");
+@import url("presentation/controls.css");
+:root{font-family:var(--ui-font);color:var(--ui-text);background:var(--ui-canvas)}*{box-sizing:border-box}body{margin:0}button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--ui-accent);outline-offset:4px}.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}.graph-panel{position:relative;min-width:0;background:var(--ui-canvas);overflow:hidden}.graph-panel h1{position:absolute;z-index:1;top:28px;left:30px;margin:0;font-size:15px;letter-spacing:-.25px;font-weight:500;pointer-events:none}#graph{display:block;width:100%;height:100%;touch-action:none;cursor:grab}#graph.dragging{cursor:grabbing}.edge{stroke:var(--ui-line);stroke-width:1.5;fill:none}.edge.active{stroke:var(--ui-secondary);stroke-width:2}.node{cursor:pointer}.node rect{fill:var(--ui-surface);stroke:var(--ui-line);stroke-width:1;transition:fill .15s,stroke .15s}.node:hover rect{stroke:var(--ui-secondary);fill:var(--ui-surface)}.node.selected rect{stroke:var(--color);stroke-width:2;fill:var(--ui-surface)}.node text{font-family:inherit;font-size:12px;fill:var(--ui-secondary);pointer-events:none}.node .dot{fill:var(--color)}.node.branch text{font-size:14px;font-weight:500}.node.root rect{fill:var(--ui-secondary);stroke:var(--ui-secondary)}.node.root text{fill:var(--ui-surface);font-size:14px;font-weight:500}.node.root.selected rect{stroke:var(--ui-secondary);stroke-width:3}.graph-controls{position:absolute;bottom:20px;left:20px;display:flex;flex-wrap:wrap;max-width:calc(100% - 40px);padding:4px;gap:2px;border:1px solid var(--ui-line);border-radius:14px;background:var(--ui-surface);box-shadow:var(--ui-shadow);overflow:hidden}.graph-controls button{background:none;border:0;border-right:1px solid var(--ui-line);width:36px;height:34px;font-size:18px}.graph-controls button:last-child{border:0}.graph-controls button:hover{background:var(--ui-soft)}.details{position:relative;min-width:0;background:var(--ui-surface);border-left:1px solid var(--ui-line);padding:36px 36px;overflow:auto}.details-header{display:flex;align-items:center;justify-content:space-between;color:var(--ui-muted);font-size:11px}.details h2{font-weight:500;font-size:27px;letter-spacing:-.7px;line-height:1.3;margin:29px 0 0;overflow-wrap:anywhere}.details p{font-size:12px;line-height:1.7;color:var(--ui-muted);margin-top:30px}#close{display:none;border:0;background:none;font-size:27px;line-height:1;width:34px;height:34px}.sheet-handle,#scrim{display:none}[hidden]{display:none!important}@media(max-width:700px){.workspace{display:block}.graph-panel{width:100%;height:100%}.graph-panel h1{top:max(22px,env(safe-area-inset-top));left:20px;font-size:14px}.graph-controls{left:18px;bottom:max(22px,env(safe-area-inset-bottom))}.graph-controls button{width:40px;height:38px}.details{position:fixed;z-index:3;bottom:0;left:0;right:0;width:100%;height:80dvh;min-height:80dvh;max-height:95dvh;padding:5px 24px max(28px,env(safe-area-inset-bottom));border-left:0;border-top:1px solid var(--ui-line);border-radius:18px 18px 0 0;box-shadow:0 -12px 45px var(--ui-shadow-color);transform:translateY(105%);visibility:hidden;transition:transform .25s ease,visibility .25s;overflow:auto}.details.open{transform:translateY(0);visibility:visible}.sheet-handle{display:flex;justify-content:center;align-items:center;height:24px;touch-action:none}.sheet-handle span{width:34px;height:4px;background:var(--ui-selected);border-radius:3px}.details-header{font-size:11px}.details h2{margin-top:20px;font-size:28px}#close{display:block}#scrim:not([hidden]){display:block;position:fixed;z-index:2;inset:0;border:0;background:var(--ui-scrim);cursor:default}.node text{font-size:13px}.node.branch text{font-size:15px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+:root .action{border:1px solid var(--ui-line);border-radius:var(--ui-radius);background:var(--ui-surface);padding:9px 12px;font-size:12px;line-height:1.3;text-align:left}.action:hover{background:var(--ui-soft)}.action.primary{background:var(--ui-accent-fill);color:var(--ui-on-accent);border-color:var(--ui-accent)}.action.subtle{color:var(--ui-secondary)}.action:disabled{opacity:.5;cursor:wait}.node-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:26px}#add-top{margin-top:18px}#node-editor{margin-top:24px}#node-editor label{display:block;font-size:12px;color:var(--ui-muted);margin-bottom:10px}#node-name{width:100%;font:inherit;font-size:14px;padding:11px 12px;border:1px solid var(--ui-line);border-radius:5px;background:var(--ui-surface);color:var(--ui-text)}.form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.details p.save-status{font-size:11px;line-height:1.6;color:var(--ui-secondary);margin-top:18px}.details p.error{color:var(--ui-danger)}#archive-confirm p{color:var(--ui-secondary);font-size:12px;margin-top:20px}#archived{margin-top:28px;border-top:1px solid var(--ui-line);padding-top:18px}#archive-summary{cursor:pointer;font-size:12px;color:var(--ui-muted)}.archived-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--ui-line-soft);font-size:12px;overflow-wrap:anywhere}.archived-row>span{min-width:0}.archived-row small{display:block;font-size:10px;color:var(--ui-muted);margin-top:5px}.archived-row .action{padding:7px 10px;font-size:11px;flex-shrink:0}@media(max-width:700px){.details{height:80dvh;min-height:80dvh;max-height:95dvh}.node-actions{margin-top:20px}.form-actions .action{min-height:40px}.details-header{position:sticky;top:0;background:var(--ui-surface)}}
+
+.cluster{cursor:zoom-in}.cluster rect{fill:var(--ui-line);stroke:none}.cluster:hover rect{fill:var(--ui-line);stroke:none}.cluster text{fill:var(--ui-secondary)}.root .cluster rect{fill:var(--ui-secondary);stroke:none}.root .cluster text{fill:var(--ui-surface)}.node.branch text{font-weight:500}
+.graph-panel,.graph-panel *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+#node-parent{width:100%;font:inherit;font-size:14px;padding:11px 12px;border:1px solid var(--ui-line);border-radius:5px;background:var(--ui-surface);color:var(--ui-text)}@media(max-width:700px){#node-parent{font-size:16px}}
+
+.node.drag-preview{opacity:.75;pointer-events:none}.node.drag-preview rect{stroke-dasharray:4 3}.node.drop-target>rect{stroke:var(--ui-secondary);stroke-width:3;fill:var(--ui-line)}.graph-drop-hint{position:absolute;bottom:72px;left:18px;right:18px;width:fit-content;max-width:calc(100% - 36px);padding:10px 13px;border:1px solid var(--ui-line);border-radius:6px;background:var(--ui-surface);color:var(--ui-secondary);font-size:12px;pointer-events:none;box-shadow:0 3px 18px var(--ui-shadow-color)}
+
+.details-controls{display:flex;gap:7px;align-items:center}.details-controls button{border:0;background:none;width:33px;height:32px;color:var(--ui-muted);font:inherit;font-size:18px;cursor:pointer}.graph-controls button:disabled,.details-controls button:disabled{opacity:.3;cursor:default}@media(min-width:701px){.workspace[data-panel="graph"],.workspace[data-panel="details"]{grid-template-columns:1fr}.workspace[data-panel="graph"]>.details,.workspace[data-panel="details"]>.graph-panel{display:none}.workspace[data-panel="details"]>.details{border-left:0}}@media(max-width:700px){.pane-toggle{display:none!important}}
+
+
+
+.graph-controls button{width:40px;height:40px;font-size:20px;display:grid;place-items:center}.graph-controls svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.details-controls button{width:44px;height:44px;font-size:25px}@media(max-width:700px){.graph-controls button{width:44px;height:44px}}
+/* Compact node header: title + pane controls, followed by one shared action row. */
+.details { padding-top:20px; }
+.details-header { gap:12px; min-height:44px; }
+.details-header #node-title { flex:1; min-width:0; margin:0; font-size:24px; line-height:1.25; color:var(--ui-text); letter-spacing:-.5px; }
+.details-controls { margin-left:auto; flex-shrink:0; }
+.node-actions { align-items:center; margin-top:12px; gap:8px; }
+.node-actions { --node-control-height:42px; }
+.node-actions > .action { height:var(--node-control-height); min-height:var(--node-control-height); }
+.node-actions .discuss-icon { width:44px; height:var(--node-control-height); display:inline-grid; place-items:center; padding:9px; }
+.discuss-icon svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+#save-status:empty { display:none; }
+.details.discussion-open > .details-header { position:absolute; top:20px; right:36px; min-height:44px; z-index:1; }
+.details.discussion-open > .details-header #node-title { display:none; }
+.details.discussion-open #discussions { height:calc(100dvh - 40px); }
+.details.discussion-open #discussions .discussion-header { padding-right:50px; margin-top:0; min-height:44px; }
+@media (min-width: 701px) {
+  .details.discussion-open { padding-bottom:20px; }
+}
+@media (max-width: 700px) {
+  .details { padding-top:5px; }
+  .details-header #node-title { font-size:23px; margin:0; }
+  .node-actions { margin-top:10px; }
+  .details.discussion-open > .details-header { top:29px; right:24px; background:transparent; }
+  .details.discussion-open #discussions { height:calc(80dvh - 29px - max(28px, env(safe-area-inset-bottom))); }
+}
+/* Hex map: terrain stays in world space, cities stay legible in screen space. */
+.map-city > rect { fill:var(--ui-surface); fill-opacity:.96; stroke:var(--color); stroke-width:1.2; }
+.map-city.selected > rect, .map-city.drop-target > rect { stroke-width:2.8; fill:var(--ui-surface); }
+.map-city text { font-size:14px; font-weight:600; fill:var(--ui-secondary); }
+.map-city .city-symbol { fill:none; stroke:var(--color); stroke-width:1.6; stroke-linecap:round; }
+.map-city .cluster rect { fill:var(--ui-surface); stroke:var(--color); stroke-width:1; }
+.map-city .cluster text { font-size:11px; font-weight:500; }
+.map-road { fill:none; stroke:var(--ui-secondary); stroke-width:2; stroke-dasharray:5 4; stroke-linejoin:round; opacity:.65; pointer-events:none; }
+/* Roads are persistent directed connections; their occupied hexes stay visible beneath. */
+.map-road{stroke:var(--ui-secondary);stroke-width:2.2;stroke-dasharray:none;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.map-road.active{stroke:var(--ui-secondary);stroke-width:3;opacity:1}
+.map-road-halo{fill:none;stroke:var(--ui-surface);stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round;opacity:.9;pointer-events:none}
+.map-connection{pointer-events:none}
+
+.graph-view-switch{position:absolute;top:68px;left:16px;display:flex;background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:10px;overflow:hidden;z-index:3}
+.graph-view-switch button{min-height:40px;padding:8px 14px;border:0;background:transparent;color:var(--ui-accent);cursor:pointer;font:inherit;font-size:14px}
+.graph-view-switch button[aria-pressed="true"]{background:var(--ui-selected);font-weight:700}
+.map-gate{pointer-events:none}.map-gate path{fill:none;stroke:var(--ui-secondary);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 0 2px var(--ui-on-accent))}
+.map-gate.active path{stroke:var(--ui-secondary);stroke-width:4}
+#graph[data-presentation="mind"] .city-symbol{display:none}
+
+#map-context{position:absolute;top:116px;left:16px;right:16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;pointer-events:none;z-index:3}
+#map-context[hidden]{display:none}#map-context button{pointer-events:auto;border:1px solid var(--ui-line);background:color-mix(in srgb, var(--ui-surface) 93%, transparent);border-radius:var(--ui-radius);padding:6px 10px;color:var(--ui-accent);cursor:pointer;font:inherit;font-size:13px}#map-context span{color:var(--ui-secondary)}
+.subdivision-region{pointer-events:none;stroke-linejoin:round}
+.subdivision-road{pointer-events:none}.subdivision-road path{fill:none;stroke-linecap:round}
+.road-ground{stroke:var(--ui-surface);stroke-width:5;opacity:.9}.road-flow{stroke:var(--ui-secondary);stroke-width:2;stroke-dasharray:7 7;animation:road-forward 1.5s linear infinite}
+.subdivision-road.active .road-flow{stroke:var(--ui-secondary);stroke-width:3}
+@keyframes road-forward{to{stroke-dashoffset:-28}}
+@media(prefers-reduced-motion:reduce){.road-flow{animation:none;stroke-dasharray:none}}
+
+.map-river{pointer-events:none}.river-bank,.river-bed,.river-ripple{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.river-bank{stroke:var(--ui-road-bank);stroke-width:10;opacity:.95}.river-bed{stroke:var(--ui-road-bed);stroke-width:6;opacity:.86}
+.river-ripple{stroke:var(--ui-road-ripple);stroke-width:1.4;stroke-dasharray:12 35;opacity:.65;animation:river-flow 3s linear infinite}
+.map-river.active .river-bed{stroke:var(--ui-info)}.active>.river-bank{stroke:var(--ui-line)}
+@keyframes river-flow{to{stroke-dashoffset:-47}}
+@media(prefers-reduced-motion:reduce){.river-ripple{animation:none;stroke-dasharray:none;opacity:.2}}
+.graph-find-toolbar{position:absolute;top:68px;left:16px;right:16px;display:flex;gap:10px;z-index:4;align-items:flex-start;pointer-events:none}.graph-find-toolbar>*{pointer-events:auto}.graph-find-toolbar .graph-view-switch{position:static;flex-shrink:0}#graph-search{position:relative;min-width:0;width:240px}#graph-search input{box-sizing:border-box;width:100%;height:42px;border:1px solid var(--ui-line);border-radius:10px;padding:8px 12px;background:var(--ui-surface);color:var(--ui-text);font:inherit;font-size:14px}#node-search-results{position:absolute;top:48px;left:0;width:320px;max-width:calc(100vw - 32px);max-height:340px;overflow:auto;background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:10px;box-shadow:0 6px 24px var(--ui-shadow-color);padding:6px;color:var(--ui-text)}#node-search-results[hidden]{display:none}#node-search-results button{display:block;text-align:left;width:100%;padding:10px;border:0;border-radius:var(--ui-radius);background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:14px}#node-search-results button[aria-selected="true"],#node-search-results button:hover{background:var(--ui-selected)}#node-search-results small{display:block;font-size:11px;margin-top:4px;color:var(--ui-secondary);overflow-wrap:anywhere}@media(max-width:700px){.graph-find-toolbar{gap:8px}#graph-search{flex:1;width:auto}#node-search-results{left:auto;right:0;width:300px}.graph-view-switch button{padding:8px 10px}}
+
+/* Match the graph toolbar while retaining the compact detail header. */
+.details-controls{gap:0;border:1px solid var(--ui-line);border-radius:6px;background:var(--ui-surface);overflow:hidden;color:var(--ui-text)}
+.details-controls button,.details-controls #close{display:grid;place-items:center;background:none;border:0;border-right:1px solid var(--ui-line);width:40px;height:40px;font-size:20px;line-height:1;color:inherit}
+.details-controls button:last-child{border-right:0}
+.details-controls button:hover{background:var(--ui-soft)}
+.details.discussion-open #discussions .discussion-header{padding-right:108px}
+@media(max-width:700px){.details-controls button,.details-controls #close{width:44px;height:44px}.details.discussion-open #discussions .discussion-header{padding-right:54px}}
+
+#recent-nodes{display:flex;gap:6px;min-width:0;flex:1;align-items:center;height:42px;overflow:hidden}
+#recent-nodes button{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:38px;padding:0 10px;border:1px solid var(--ui-line);border-radius:var(--ui-radius);background:var(--ui-surface);color:var(--ui-accent);font-size:13px}
+#recent-nodes button:hover{background:var(--ui-selected)}
+.graph-find-toolbar #graph-search{flex:0 1 340px;min-width:180px;width:340px}
+@media(max-width:900px){.graph-find-toolbar{flex-wrap:wrap}.graph-find-toolbar #graph-search{flex:1;width:auto;min-width:110px}#recent-nodes{flex-basis:100%}#map-context{top:162px}.graph-find-toolbar:has(#recent-nodes[hidden]) + #map-context{top:116px}}
+
+.details-controls svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.details.discussion-open #discussions .discussion-header{padding-right:156px}
+@media(max-width:700px){.details.discussion-open #discussions .discussion-header{padding-right:100px}}
+
+/* Search stays prominent; native graph selection lives beneath the right rail. */
+.graph-find-toolbar{top:16px;left:16px;right:20px}
+#map-context{top:76px;left:16px}
+@media(max-width:900px){#map-context{top:122px}.graph-find-toolbar:has(#recent-nodes[hidden]) + #map-context{top:76px;left:16px}}
+
+
+.workspace[data-empty="true"]>.details{display:none!important}
+.desktop-refresh-notice{position:fixed;z-index:50;bottom:84px;right:24px;max-width:390px;padding:10px 14px;border:1px solid var(--ui-line);border-radius:9px;background:var(--ui-surface);box-shadow:0 3px 16px var(--ui-shadow-color);font-size:12px;line-height:1.5;color:var(--ui-text)}
+
+/* Graph editing lock leaves viewing, discussion and artifact controls available. */
+.graph-locked #add-top,.graph-locked #add-child,.graph-locked #rename,.graph-locked #move-node,.graph-locked #archive,.graph-locked [data-restore],.graph-locked #node-editor,.graph-locked #archive-confirm,.graph-locked #relayout,.graph-locked [data-graph-undo]{display:none!important}
+#graph-lock[aria-pressed="true"]{background:var(--ui-selected);color:var(--ui-text)}
+
+/* Whole-graph read-only mode: preserve viewing controls, suppress content mutations. */
+.graph-locked [data-edit-control]:not(#node-actions):not([data-discuss]):not([data-trash-filter]),.graph-locked .artifact-upload,.graph-locked .artifact-suggestions,.graph-locked .artifact-detail [data-restore],.graph-locked .artifact-summary [data-analyze],.graph-locked .understanding-agent,.graph-locked .understanding-view [data-revise],.graph-locked .understanding-view [data-approve],.graph-locked .understanding-view [data-discard],.graph-locked .understanding-view [data-restore]{display:none!important}
+.graph-locked .discussion-composer,.graph-locked .chat-thread-tools [data-new],.graph-locked .chat-thread-row [data-rename],.graph-locked .chat-thread-row [data-delete]{display:none!important}
+.graph-locked .discussion-model-bar select{pointer-events:none;opacity:.65}
+
+/* Compact editing actions retain the same height as the content toggle. */
+:root .node-actions .node-action-icon{width:44px;flex:0 0 44px;padding:9px;display:inline-grid;place-items:center}
+.node-action-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* The graph root is a library control surface, not a topic content panel. */
+.graph-root-details #discuss-node,.graph-root-details #manage-node-conversations,.graph-root-details #node-knowledge-tabs,.graph-root-details #node-artifacts,.graph-root-details #node-notes,.graph-root-details #node-understanding{display:none!important}
+#relayout.is-working{position:relative}#relayout.is-working svg{visibility:hidden}#relayout.is-working:after{content:'';position:absolute;width:19px;height:19px;inset:0;margin:auto;border:2px solid var(--ui-line);border-top-color:var(--ui-accent);border-radius:50%;animation:atlas-layout-spin .8s linear infinite}@keyframes atlas-layout-spin{to{transform:rotate(360deg)}}
+
+/* Keep topic content aligned when scope changes introduce vertical overflow. */
+.details{scrollbar-gutter:stable}
+
+/* Same-window Dashboard preserves the underlying graph/workspace. */
+.dashboard-host{position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;width:100vw;height:100vh;max-width:none;max-height:none;background:var(--bg,var(--ui-canvas))}
+.dashboard-host iframe{display:block;width:100%;height:100%;border:0}
+
+.graph-library-actions #workspace-button{order:5}.graph-library-actions #artifact-store-button{order:4}
+
+/* Node actions keep their geometry when mounted inside Workspace. */
+#plan-node,#project-node{width:44px;min-width:44px;display:inline-grid;place-items:center;padding:0;color:var(--ui-accent)}
+#plan-node svg,#project-node svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#plan-node[hidden],#project-node[hidden],#manage-node-conversations[hidden]{display:none!important}
+
+.picking-context .node{cursor:copy}.picking-context .node.context-picked>rect{fill:var(--ui-line);stroke:var(--ui-secondary);stroke-width:3px;stroke-dasharray:5 3}.picking-context .node.context-picked text{font-weight:700}
+
+body[data-graph-picking="true"] .graph-shell-rail,body[data-graph-picking="true"] .graph-controls,body[data-graph-picking="true"] .graph-library-actions,body[data-graph-picking="true"] .graph-view-switch,body[data-graph-picking="true"] #recent-nodes,body[data-graph-picking="true"] #map-context{display:none!important}
+
+/* Compact shell surfaces sit above the unchanged graph canvas. */
+.graph-find-toolbar .graph-view-switch,#graph-search input{box-shadow:var(--ui-shadow)}
+.graph-view-switch{padding:3px;border-radius:12px}
+.graph-view-switch button{border-radius:8px;min-height:34px;font-size:13px}
+.details{padding:28px 32px;background:var(--ui-surface)}
+.details-header{z-index:2;padding-bottom:12px}
+.details-controls button{border-radius:10px;width:36px;height:36px;display:grid;place-items:center}
+.details-controls button:hover{background:var(--ui-hover)}
+@media(max-width:700px){.graph-find-toolbar{left:16px;right:16px;top:16px}#map-context,.graph-find-toolbar:has(#recent-nodes[hidden]) + #map-context{left:16px}.graph-controls{bottom:86px;left:16px;max-width:calc(100% - 32px)}.details{padding:5px 24px max(28px,env(safe-area-inset-bottom))}}

@@ -1,0 +1,13 @@
+import {app,BrowserWindow} from 'electron';import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
+const dir=await mkdtemp(join(tmpdir(),'atlas-sort-'));app.setPath('userData',join(dir,'profile'));
+app.whenReady().then(async()=>{app.dock?.hide();let w;try{
+ const js=pathToFileURL(resolve('dist/artifacts/index.js')).href,css=pathToFileURL(resolve('dist/artifacts/style.css')).href;
+ await writeFile(join(dir,'index.html'),`<link rel="stylesheet" href="${css}"><button id="open">Store</button><script type="module">import {mountArtifactStore} from '${js}';mountArtifactStore({button:document.querySelector('#open'),api:{list:async()=>[{id:'old',title:'Older saved',nodeIds:[],createdAt:'2025-01-01',eventDate:{value:'2027-01-01'}},{id:'new',title:'Newer saved',nodeIds:[],createdAt:'2026-01-01',eventDate:{value:'2020-01-01'}}],nodes:async()=>[]}});document.querySelector('#open').click();</script>`);
+ w=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{sandbox:true,contextIsolation:true}});await w.loadFile(join(dir,'index.html'));const run=s=>w.webContents.executeJavaScript(s);
+ for(let i=0;i<100&&!await run('!!document.querySelector("[data-artifact]")');i++)await new Promise(r=>setTimeout(r,25));
+ assert.equal(await run('document.querySelector("[data-artifact]").dataset.artifact'),'old');assert.match(await run('document.querySelector("[data-sort-added]").title'),/^Artifact time/);
+ const heights=await run('[...document.querySelectorAll(".artifact-filters select,.artifact-sort")].map(x=>x.getBoundingClientRect().height)');assert.equal(new Set(heights).size,1,JSON.stringify(heights));
+ await run('document.querySelector("[data-sort-added]").click()');assert.equal(await run('document.querySelector("[data-artifact]").dataset.artifact'),'new');assert.match(await run('document.querySelector("[data-sort-added]").title'),/^Added time/);
+ await run('document.querySelector("[data-sort-added]").click()');assert.equal(await run('document.querySelector("[data-artifact]").dataset.artifact'),'old');assert.match(await run('document.querySelector("[data-sort-added]").title'),/^Artifact time/);
+ await writeFile('/tmp/atlas-sort-controls.png',(await w.webContents.capturePage()).toPNG());console.log('PASS: time-sort toggle changes ordering and label both ways; adjacent controls have equal height.');
+ }catch(error){console.error(error);process.exitCode=1;}finally{w?.destroy();await rm(dir,{recursive:true,force:true});app.exit(process.exitCode||0);}});

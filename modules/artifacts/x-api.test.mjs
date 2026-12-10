@@ -1,0 +1,66 @@
+import sharp from 'sharp';
+import test from 'node:test';import assert from 'node:assert/strict';import {Readable} from 'node:stream';
+import {captureArtifactUrl} from './capture.mjs';import {sourceContent} from './content.mjs';import {captureXPost} from './x-api.mjs';
+const url='https://x.com/person/status/123456789';
+test('X Article capture requests article field and extracts body rather than teaser',async()=>{
+ const result=await captureXPost(url,'123456789','secret',{fetcher:async endpoint=>{
+  assert.ok(endpoint.searchParams.get('tweet.fields').split(',').includes('article'));
+  return new Response(JSON.stringify({data:{id:'123456789',text:'Read my article',article:{title:'Three layers',plain_text:'Harness controls tools.\nLoop controls iteration.\nGraph controls dependencies.'}}}));
+ }});
+ let raw='';for await(const chunk of result.stream)raw+=chunk;
+ const content=sourceContent(raw,result.mimeType);assert.equal(content.title,'Three layers');assert.match(content.text,/Graph controls dependencies/);assert.ok(!content.text.includes('Read my article'));assert.equal(content.basis,'article');assert.equal(content.partial,false);
+});
+test('title-only and linked X Articles are partial, while ordinary posts remain complete',()=>{
+ for(const data of [{text:'Teaser',article:{title:'Article'}},{text:'Teaser',article:{plain_text:'  '}},{text:'Teaser',entities:{urls:[{expanded_url:'https://x.com/i/article/123'}]}}]){
+  const content=sourceContent(JSON.stringify({schema:'atlas.x.v1',data}),'application/json');assert.equal(content.partial,true);assert.equal(content.basis,'article-preview');assert.match(content.text,/Teaser/);
+ }
+ assert.equal(sourceContent(JSON.stringify({schema:'atlas.x.v1',data:{text:'Complete short post'}}),'application/json').partial,false);
+});
+test('configured X API captures full note text and metadata without exposing token or using embed',async()=>{
+ const result=await captureArtifactUrl(url,{readXToken:async()=>'secret-token',capture:()=>{throw Error('embed must not run');},xFetch:async(endpoint,options)=>{assert.equal(endpoint.origin,'https://api.x.com');assert.ok(endpoint.searchParams.get('tweet.fields').includes('note_tweet'));assert.equal(options.redirect,'error');assert.equal(options.headers.Authorization,'Bearer secret-token');return new Response(JSON.stringify({data:{id:'123456789',text:'truncated…',note_tweet:{text:'Full post text beyond the preview'},created_at:'2026-11-16T00:00:00Z'}}));}});
+ let raw='';for await(const chunk of result.stream)raw+=chunk;assert.ok(!raw.includes('secret-token'));assert.equal(result.captureMethod,'x-api');const content=sourceContent(raw,result.mimeType);assert.match(content.text,/Full post/);assert.equal(content.partial,false);
+});
+test('missing credential uses embed and marks it partial; API failures never fall back',async()=>{
+ let embeds=0;const capture=async()=>{embeds++;return {stream:Readable.from([JSON.stringify({provider_name:'X',html:'<blockquote>Excerpt…</blockquote>'})])};};
+ const result=await captureArtifactUrl(url,{capture});let raw='';for await(const chunk of result.stream)raw+=chunk;assert.equal(sourceContent(raw,'application/json').partial,true);
+ for(const status of [401,402,403,429,500])await assert.rejects(captureArtifactUrl(url,{capture,readXToken:async()=>'secret',xFetch:async()=>new Response('private error body',{status})}),e=>e.message.includes('No embed fallback')&&!e.message.includes('private'));
+ assert.equal(embeds,1);
+ await assert.rejects(captureXPost(url,'123456789','secret',{fetcher:async()=>new Response(JSON.stringify({data:{id:'wrong',text:'Other post'}}))}),/requested post/);
+});
+
+test('refetch preserves artifact identity, links and original bytes; failures leave current content intact',async()=>{
+ const {mkdtemp,readFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os'),{ArtifactStore}=await import('./store.mjs');const dir=await mkdtemp(join(tmpdir(),'atlas-x-refresh-'));
+ try{
+ let fail=false;const store=await new ArtifactStore(dir,{capture:async()=>{if(fail)throw Error('API unavailable');return {stream:Readable.from(['full post']),mimeType:'application/json',filename:'post.json',captureMethod:'x-api',finalUrl:'https://api.x.com/2/tweets/123'};}}).init();
+ const saved=await store.put(Readable.from(['preview']),{title:'My title',nodeIds:['topic'],autoSummary:false},{source:{type:'url',originalUrl:url,captureMethod:'x-oembed'}});
+ const refreshed=await store.refetchX(saved.id);await store.settled();assert.equal(refreshed.id,saved.id);assert.deepEqual(refreshed.nodeIds,['topic']);assert.equal(refreshed.title,'My title');assert.equal(await readFile(join(dir,'objects',saved.id),'utf8'),'preview');assert.equal(await readFile(store.objectPath(saved.id),'utf8'),'full post');
+ const reopened=await new ArtifactStore(dir).init();assert.equal(await readFile(reopened.objectPath(saved.id),'utf8'),'full post');fail=true;await assert.rejects(store.refetchX(saved.id));assert.equal(await readFile(store.objectPath(saved.id),'utf8'),'full post');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('X photos are downloaded without credentials, persisted as local attachments and available to model extraction',async()=>{
+ const {default:sharp}=await import('sharp');const {mkdtemp,rm,readFile}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os'),{ArtifactStore}=await import('./store.mjs'),{extractArtifact}=await import('./extract.mjs');const dir=await mkdtemp(join(tmpdir(),'atlas-x-photos-'));
+ const png=await sharp({create:{width:20,height:12,channels:3,background:'#3388cc'}}).png().toBuffer();let fail=false;
+ const payload={data:{id:'123456789',text:'A chart',attachments:{media_keys:['photo']}},includes:{media:[{media_key:'photo',type:'photo',url:'https://pbs.twimg.com/media/chart.png',alt_text:'Performance comparison'},{media_key:'unrelated',type:'photo',url:'https://pbs.twimg.com/media/other.png'}]}};
+ const capture=()=>captureXPost(url,'123456789','private-token',{fetcher:async()=>new Response(JSON.stringify(payload)),captureMedia:async(...args)=>{assert.deepEqual(args,['https://pbs.twimg.com/media/chart.png']);if(fail)throw Error('offline');return {stream:Readable.from([png])};}});
+ try{const store=await new ArtifactStore(dir,{capture}).init();const item=await store.url({url,autoTitle:true});await store.settled();const file=item.source.attachments[0];assert.equal(item.source.attachments.length,1);assert.equal(file.alt,'Performance comparison');assert.deepEqual(await readFile(join(dir,'objects',file.key)),png);assert.ok(!(await readFile(store.objectPath(item.id),'utf8')).includes('private-token'));
+ const extracted=await extractArtifact(item,store.objectPath(item.id));assert.equal(extracted.images.length,1);assert.match(extracted.text,/A chart/);const reopened=await new ArtifactStore(dir,{capture}).init();assert.deepEqual((await reopened.get(item.id)).source.attachments,item.source.attachments);
+ await reopened.addSupplement(item.id,Readable.from(['My notes']),{filename:'notes.txt',mimeType:'text/plain'});await reopened.settled();const updated=await reopened.refetch(item.id);await reopened.settled();assert.equal(updated.source.attachments.length,2);assert.equal(updated.source.attachments[0].supplemental,true);assert.notEqual(updated.source.attachments[1].key,file.key);fail=true;await assert.rejects(reopened.refetch(item.id),/photo could not be saved/);assert.deepEqual((await reopened.get(item.id)).source.attachments,updated.source.attachments);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('X Article expands cover and inline media, saves more than four images and preserves API media order',async()=>{
+ const png=await sharp({create:{width:2,height:2,channels:3,background:'#446633'}}).png().toBuffer();const keys=Array.from({length:6},(_,i)=>'3_'+i);
+ const result=await captureXPost('https://x.com/test/status/123456789','123456789','token',{fetcher:async url=>{assert.match(url.searchParams.get('expansions'),/article.cover_media/);assert.match(url.searchParams.get('expansions'),/article.media_entities/);return new Response(JSON.stringify({data:{id:'123456789',text:'Teaser',article:{plain_text:'Body',cover_media:keys[0],media_entities:keys.slice(1)}},includes:{media:[...keys].reverse().map(key=>({media_key:key,type:'photo',url:'https://pbs.twimg.com/media/'+key+'.png'}))}}));},captureMedia:async()=>({stream:Readable.from([png])})});
+ assert.deepEqual(result.attachments.map(a=>a.mediaKey),keys);assert.equal(result.attachments[0].placement,'cover');assert.ok(result.attachments.slice(1).every(a=>a.placement==='unpositioned'));
+});
+
+test('ordinary X posts preserve all seven photos in attachment order',async()=>{
+ const keys=Array.from({length:7},(_,i)=>'3_'+i),png=await sharp({create:{width:2,height:2,channels:3,background:'#446633'}}).png().toBuffer(),downloaded=[];
+ const result=await captureXPost(url,'123456789','token',{fetcher:async()=>new Response(JSON.stringify({data:{id:'123456789',text:'Seven photos',attachments:{media_keys:keys}},includes:{media:[...keys].reverse().map(key=>({media_key:key,type:'photo',url:'https://pbs.twimg.com/media/'+key+'.png'}))}})),captureMedia:async url=>{downloaded.push(url);return {stream:Readable.from([png])};}});
+ assert.deepEqual(result.attachments.map(a=>a.mediaKey),keys);assert.equal(downloaded.length,7);assert.ok(result.attachments.every(a=>a.placement==='post'&&a.bytes.equals(png)));
+});
+test('X capture rejects excess image count before downloading and reports the actual limit',async()=>{
+ const keys=Array.from({length:41},(_,i)=>'3_'+i);let downloads=0;
+ await assert.rejects(captureXPost(url,'123456789','token',{fetcher:async()=>new Response(JSON.stringify({data:{id:'123456789',text:'Too many photos',attachments:{media_keys:keys}},includes:{media:keys.map(key=>({media_key:key,type:'photo',url:'https://pbs.twimg.com/media/'+key+'.png'}))}})),captureMedia:async()=>{downloads++;throw Error('Must not download');}}),/contains 41 images; Atlas supports up to 40/);assert.equal(downloads,0);
+});

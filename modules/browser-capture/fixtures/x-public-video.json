@@ -1,0 +1,19 @@
+{
+  "id_str": "2128264430538621403",
+  "text": "Public video fixture",
+  "mediaDetails": [{
+    "type": "video",
+    "expanded_url": "https://x.com/TMZ/status/2128149909635301840/video/1",
+    "ext_media_availability": { "status": "Available" },
+    "video_info": {
+      "duration_millis": 300433,
+      "variants": [
+        { "content_type": "application/x-mpegURL", "url": "https://video.twimg.com/amplify_video/2128149738776145920/pl/5etnszU7sHshjajp.m3u8?tag=16&v=62a" },
+        { "bitrate": 288000, "content_type": "video/mp4", "url": "https://video.twimg.com/amplify_video/2128149738776145920/vid/avc1/480x270/JeQA36VdPLzj8Bbk.mp4?tag=16" },
+        { "bitrate": 832000, "content_type": "video/mp4", "url": "https://video.twimg.com/amplify_video/2128149738776145920/vid/avc1/640x360/vJ-RowI1RTcymDBC.mp4?tag=16" },
+        { "bitrate": 2176000, "content_type": "video/mp4", "url": "https://video.twimg.com/amplify_video/2128149738776145920/vid/avc1/1280x720/owAUJGbWg2V3n-bI.mp4?tag=16" },
+        { "bitrate": 10368000, "content_type": "video/mp4", "url": "https://video.twimg.com/amplify_video/2128149738776145920/vid/avc1/1920x1080/tn0A76TwbKhWdHj7.mp4?tag=16" }
+      ]
+    }
+  }]
+}

@@ -1,0 +1,267 @@
+import {focusStudyWindow} from '../modules/desktop/study-windows.mjs';
+const pendingStudyUrls=new WeakMap();
+import {windowTitle} from '../modules/desktop/window-title.mjs';
+import {SidecarManager} from '../modules/provider-plugins/sidecar.mjs';
+import {nativeInstaller} from '../modules/desktop-updates/installer.mjs';
+import {DesktopUpdater} from '../modules/desktop-updates/updater.mjs';
+import {planGraphImport,updateLibrary} from '../modules/library/update.mjs';
+import {createRestartPrompt,restartSession,restoredWindows} from '../modules/desktop/restart.mjs';
+import {exportLibrary,importLibrary,inspectArchive} from '../modules/library/transfer.mjs';
+import {installCaptureHost,startCaptureBridge} from '../modules/desktop/capture-bridge.mjs';
+import {captureActions} from '../modules/desktop/capture-actions.mjs';
+import {createQuitCoordinator} from '../modules/desktop/quit.mjs';
+import {SessionPool} from '../modules/desktop/session-pool.mjs';
+import {launchBackend} from './backend-host.mjs';
+import {credentialCrypto} from '../modules/desktop/safe-storage.mjs';
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {deleteGraph} from '../modules/library/delete.mjs';
+import {listGraphs,addGraph} from '../modules/library/catalog.mjs';
+import {developerSettings,shellSignature,shellUpdateAction,settingsPage,inspectSourceFolder,runtimePlan,refreshWhenIdle} from '../modules/desktop/development.mjs';
+import {initializeDebugProfile} from './debug-session.mjs';
+import {discoverModels,modelChoices} from '../modules/desktop/model-discovery.mjs';
+import {codexModelCatalog} from '../modules/llm/model-catalog.mjs';
+import {providerDefinitions,prepareProviderSettings} from '../modules/desktop/providers.mjs';
+import {app,autoUpdater,BrowserWindow,webContents,nativeTheme,Menu,Notification,dialog,ipcMain,shell,safeStorage,session} from 'electron';
+import {join,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {readFile,writeFile,unlink,access,mkdir,cp} from 'node:fs/promises';
+import {homedir} from 'node:os';
+
+import {providerConfig,DesktopSettings} from '../modules/desktop/settings.mjs';
+import {inspectLibrary,createLibrary} from '../modules/library/location.mjs';
+import {inspectPlugin,loadPlugin} from '../modules/provider-plugins/registry.mjs';
+const here=dirname(fileURLToPath(import.meta.url)),setupUrl=new URL('./ui/index.html',import.meta.url).href,codeRoot=join(here,'..');
+let updater,installer,bootShellSignature,stopCaptureBridge,captureJobs=0,transferJobs=0;
+let window,settingsStore,quitting=false,starting=false;
+const sidecars=new SidecarManager();
+const pool=new SessionPool(),windowSessions=new WeakMap(),settingsPages=new WeakMap();
+const settingsUrl=owner=>settingsPages.get(owner)||setupUrl;
+const approvedPlugins=new Map(),approvedSources=new Set();
+const debugMode=process.argv.includes('--atlas-debug');
+const sourceArgument=process.argv.find(arg=>arg.startsWith('--atlas-source='))?.slice('--atlas-source='.length)||'';
+const debugRoot=debugMode?mkdtempSync(join(tmpdir(),'atlas-debug-')):'';
+if(debugMode){app.setPath('userData',debugRoot);app.setPath('sessionData',join(debugRoot,'browser'));}
+
+const windows=new Set(),lastRoutes=new WeakMap();
+const currentWindow=()=>{const focused=BrowserWindow.getFocusedWindow();return windows.has(focused)?focused:[...windows].find(w=>!w.isDestroyed());};
+
+if(!app.requestSingleInstanceLock())app.quit();
+else{
+ app.on('second-instance',()=>{currentWindow()?.show();currentWindow()?.focus();});
+ app.on('open-url',(event,url)=>{event.preventDefault();if(url==='atlas://open'||url==='atlas://open/'){currentWindow()?.show();currentWindow()?.focus();}});
+ app.whenReady().then(boot).catch(e=>dialog.showErrorBox('Atlas could not start',e.message));
+}
+async function boot(){
+ app.setName(debugMode?'Atlas Debug':'Atlas');
+ try{bootShellSignature=JSON.parse(await readFile(join(here,'shell-version.json'),'utf8')).signature;}catch{bootShellSignature=await shellSignature(codeRoot);}
+ if(debugMode)await initializeDebugProfile(debugRoot,sourceArgument?await inspectSourceFolder(sourceArgument):'');
+ const crypto=credentialCrypto(safeStorage);
+ settingsStore=new DesktopSettings(app.getPath('userData'),crypto);
+ updater=new DesktopUpdater({currentVersion:JSON.parse(await readFile(join(codeRoot,'package.json'),'utf8')).version,platform:process.platform,arch:process.arch,systemVersion:process.getSystemVersion?.()||'0.0.0',cacheDirectory:join(app.getPath('userData'),'Updates'),enabled:async()=>app.isPackaged&&!debugMode&&!(await settingsStore.read()).developer?.enabled});
+ installer=nativeInstaller({autoUpdater});
+ const initial=await settingsStore.read();nativeTheme.themeSource=['light','dark'].includes(initial.appearance)?initial.appearance:'system';if(initial.developer?.sourceRoot)approvedSources.add(initial.developer.sourceRoot);
+ for(const p of initial.plugins||[])approvedPlugins.set(p.manifestFile,p.digest);
+ session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
+ // Session secret stays outside page JavaScript and is never sent to an external site.
+ session.defaultSession.webRequest.onBeforeSendHeaders((details,callback)=>{const contents=details.webContentsId&&webContents.fromId(details.webContentsId),owner=contents&&BrowserWindow.fromWebContents(contents);const runtime=owner&&windowSessions.get(owner);if(runtime?.origin&&new URL(details.url).origin===runtime.origin)details.requestHeaders['X-Atlas-Session']=runtime.token;callback({requestHeaders:details.requestHeaders});});
+ window=createWindow();
+ nativeTheme.on('updated',()=>{for(const target of BrowserWindow.getAllWindows())if(!target.isDestroyed())target.setBackgroundColor(nativeTheme.shouldUseDarkColors?'#101218':'#f4f5f8');});
+ ipcMain.handle('atlas:appearance',event=>{trustedApp(event);return nativeTheme.themeSource;});
+ ipcMain.handle('atlas:set-appearance',async(event,value)=>{trustedApp(event);const saved=await settingsStore.updateAppearance(value);nativeTheme.themeSource=saved;for(const target of BrowserWindow.getAllWindows())if(!target.isDestroyed())target.webContents.send('atlas:appearance-changed',saved);return saved;});
+ ipcMain.handle('atlas:open-settings',event=>openSettings(trustedApp(event)));
+ ipcMain.handle('atlas:new-window',event=>newWindow(trustedApp(event)));
+ ipcMain.handle('atlas:graphs',async event=>{const owner=trustedApp(event),saved=await settingsStore.read();const catalog=await listGraphs(saved.library,windowSessions.get(owner)?.graphId||saved.graphId);for(const window of BrowserWindow.getAllWindows()){const runtime=windowSessions.get(window);if(!runtime||runtime.libraryPath!==saved.library.path)continue;const graph=catalog.graphs.find(g=>g.id===runtime.graphId);if(graph){runtime.name=graph.name;if(!window.isDestroyed())updateWindowTitle(window);}}return catalog;});
+ ipcMain.handle('atlas:switch-graph',async(event,id)=>{return changeGraph(trustedApp(event),id);});
+ ipcMain.handle('atlas:create-graph',async(event,name)=>{return changeGraph(trustedApp(event),null,name);});
+ ipcMain.handle('atlas:delete-graph',event=>deleteCurrentGraph(trustedApp(event)));
+ ipcMain.handle('atlas:developer-status',async event=>{const owner=trustedApp(event),saved=await settingsStore.read(),runtime=windowSessions.get(owner);const root=runtimePlan({appRoot:codeRoot,developer:saved.developer}).sourceRoot;const shellAction=shellUpdateAction({changed:(root!==codeRoot||!app.isPackaged)&&await shellSignature(root)!==bootShellSignature,packaged:app.isPackaged,appRoot:codeRoot,sourceRoot:root});return {enabled:!!saved.developer?.enabled,debug:debugMode,sourceRoot:runtime?.sourceRoot||codeRoot,refreshedAt:runtime?.refreshedAt||null,shellAction,restartRequired:shellAction==='restart',rebuildRequired:shellAction==='rebuild'};});
+ ipcMain.handle('atlas:refresh',async event=>{const owner=trustedApp(event),s=await settingsStore.read();return refreshWhenIdle({enabled:s.developer?.enabled,isBusy:()=>windowSessions.get(owner)?.busy()||Promise.resolve(false),restart:()=>refreshGraph(owner)});});
+ const handle=(name,fn)=>ipcMain.handle(name,async(event,...args)=>{
+  const owner=trustedApp(event);if(event.senderFrame.url!==settingsUrl(owner))throw Error('Settings are available only in the Atlas setup window.');
+  return fn(owner,...args);
+ });
+ handle('atlas:settings',async(window)=>{const s=await settingsStore.public();let suggestedLibrary=null;if(!app.isPackaged){try{suggestedLibrary=JSON.parse(await readFile(join(here,'../.local/storage.json'),'utf8')).dataRoot;}catch{}}
+  let codexBinary=s.codexBinary;for(const path of [join(homedir(),'.local/bin/codex'),'/opt/homebrew/bin/codex','/usr/local/bin/codex']){if(codexBinary)break;try{await access(path);codexBinary=path;}catch{}}
+  return {...s,sidecarStatus:sidecars.status(s.provider),integrationStatuses:Object.fromEntries((s.plugins||[]).filter(p=>p.manifest.capture).map(p=>[p.id,sidecars.status(p.id)])),debugMode,application:{location:app.isPackaged?process.execPath.split('/Contents/MacOS/')[0]:codeRoot,executable:process.execPath,appRoot:codeRoot,activeSourceRoot:windowSessions.get(window)?.sourceRoot||codeRoot,packaged:app.isPackaged,profile:settingsStore.directory},appRunning:!!windowSessions.get(window)?.origin,providerDefinitions:providerDefinitions(s.plugins),codexBinary,suggestedLibrary,platform:process.platform,graphCatalog:s.library?await listGraphs(s.library):null};
+ });
+ handle('atlas:update-status',()=>updater.status());
+ handle('atlas:update-check',()=>updater.check());
+ handle('atlas:update-download',()=>updater.download());
+ handle('atlas:update-install',()=>updater.install({prepare:(file,release)=>installer.prepare(file,release),restart:()=>requestQuit({install:true})}));
+ handle('atlas:update-cancel',()=>{updater.cancel();return {ok:true};});
+ handle('atlas:update-reveal',async()=>{const file=await updater.verifiedFile();shell.showItemInFolder(file);return {ok:true};});
+ handle('atlas:update-notes',async()=>{const state=await updater.status();if(state.phase==='disabled'||!state.release)throw Error('No update selected.');await shell.openExternal(state.release.releaseURL);});
+ handle('atlas:choose-source',async(window)=>{const d=await dialog.showOpenDialog(window,{title:'Choose trusted Atlas source code',properties:['openDirectory']});if(d.canceled)return null;const root=await inspectSourceFolder(d.filePaths[0]);const answer=await dialog.showMessageBox(window,{type:'question',message:'Run local Atlas code on refresh?',detail:'This folder’s backend runs with access to this app’s library and provider credentials. Choose only your trusted Atlas checkout.\n\n'+root,buttons:['Cancel','Use this source folder'],defaultId:0,cancelId:0});if(answer.response!==1)return null;approvedSources.add(root);return root;});
+ handle('atlas:save-developer',async(_window,input)=>{const value=developerSettings(input);if(value.sourceRoot&&!approvedSources.has(value.sourceRoot))throw Error('Choose and approve the source folder first.');if(value.sourceRoot)await inspectSourceFolder(value.sourceRoot);const saved=await settingsStore.updateDeveloper(value);if(saved.enabled)updater.cancel();return saved;});
+ handle('atlas:reveal-app',()=>shell.showItemInFolder(app.isPackaged?process.execPath.split('/Contents/MacOS/')[0]:codeRoot));
+ handle('atlas:models',async(_window,input)=>{
+  if(!input||typeof input.provider!=='string'||input.apiKey!==undefined&&typeof input.apiKey!=='string'||input.baseUrl!==undefined&&typeof input.baseUrl!=='string')throw Error('Invalid model catalog request.');
+  const saved=await settingsStore.read(),secrets=await settingsStore.secrets();
+  const apiKey=input.apiKey??secrets[input.provider+':apiKey']??'';
+  const plugin=(saved.plugins||[]).find(p=>p.id===input.provider);
+  if(plugin){try{const adapter=await loadPlugin(plugin);const config={provider:plugin.id,model:saved.profiles?.[plugin.id]?.model||'',apiKey,baseUrl:input.baseUrl||saved.fields?.[plugin.id]?.baseUrl||'',settings:saved.fields?.[plugin.id]||{},credentials:Object.fromEntries(Object.entries(secrets).filter(([k])=>k.startsWith(plugin.id+':')).map(([k,v])=>[k.slice(plugin.id.length+1),v]))};return {...modelChoices(plugin.id,await adapter.generation.models(config)),source:'plugin'};}catch{return {models:[],message:'Plugin catalog unavailable. Enter a custom model.'};}}
+  return discoverModels({provider:input.provider,apiKey,baseUrl:input.baseUrl||''},{codexModels:codexModelCatalog()});
+ });
+ handle('atlas:return-to-app',async(window)=>{const runtime=windowSessions.get(window);if(runtime?.origin)await window.loadURL(runtime.origin+routeFor(window));});
+ handle('atlas:export-library',async(window,graphIds)=>{
+  const saved=await settingsStore.read();if(!saved.library)throw Error('Open a library first.');
+  if(await busy())throw Error('Wait for active agents and artifact processing before exporting.');
+  const d=await dialog.showSaveDialog(window,{title:'Export selected graphs',defaultPath:'Atlas-'+new Date().toISOString().slice(0,10)+'.atlas-library',filters:[{name:'Atlas library',extensions:['atlas-library']}]});if(d.canceled)return null;
+  if(await busy())throw Error('Wait for active work before exporting.');
+  transferJobs++;try{return await exportLibrary({location:saved.library,graphIds,destination:d.filePath});}finally{transferJobs--;}
+ });
+ handle('atlas:import-library',async(window)=>{
+  const picked=await dialog.showOpenDialog(window,{title:'Import an Atlas library archive',properties:['openFile'],filters:[{name:'Atlas library',extensions:['atlas-library']}]});if(picked.canceled)return null;
+  const file=picked.filePaths[0],info=await inspectArchive(file),saved=await settingsStore.read();
+  const answer=await dialog.showMessageBox(window,{type:'question',message:'How would you like to import these graphs?',detail:info.graphs.map(g=>g.name).join('\n'),buttons:['Cancel','Restore as new library…',...(saved.library?['Update current library…']:[])],defaultId:saved.library?2:1,cancelId:0});if(answer.response===0)return null;
+  if(answer.response===2&&saved.library){
+   const plan=await planGraphImport(saved.library,file);
+   const approval=await dialog.showMessageBox(window,{type:'warning',message:'Apply this exported version to the current library?',detail:plan.graphs.map(g=>(g.action==='update'?'Update: ':'Add: ')+g.name).join('\n')+'\n\nMatching graphs are replaced by UUID, including their artifacts, discussions and layouts. Local edits are replaced, not merged. A recoverable backup is saved first. Other graphs stay unchanged.',buttons:['Cancel','Update graphs'],defaultId:0,cancelId:0});if(approval.response!==1)return null;
+   if(await busy())throw Error('Wait for active agents, imports and library transfers before updating graphs.');
+   starting=true;transferJobs++;
+   const ids=new Set(plan.graphs.map(g=>g.id)),targets=[...windows].filter(w=>ids.has(windowSessions.get(w)?.graphId)).map(w=>({window:w,graphId:windowSessions.get(w).graphId,route:routeFor(w),settings:w.webContents.getURL()===settingsUrl(w)}));
+   try{
+    for(const target of targets)if(!target.settings){lastRoutes.set(target.window,target.route);await loadSettings(target.window);}
+    for(const runtime of await pool.all())if(ids.has(runtime.graphId))await pool.remove(runtime.key);
+    return {mode:'update',...await updateLibrary({location:saved.library,file,expectedFingerprint:plan.fingerprint})};
+   }finally{
+    try{for(const target of targets){if(target.window.isDestroyed())continue;const runtime=await runtimeFor(target.graphId);windowSessions.set(target.window,runtime);if(!target.settings)await target.window.loadURL(runtime.origin+target.route);}}finally{starting=false;transferJobs--;}
+   }
+  }
+  const target=await dialog.showOpenDialog(window,{title:'Choose a parent folder for the restored library',properties:['openDirectory','createDirectory']});if(target.canceled)return null;
+  transferJobs++;try{return {mode:'restore',...await importLibrary({file,parent:target.filePaths[0]})};}finally{transferJobs--;}
+ });
+ handle('atlas:export-plugin-kit',async(window)=>{const picked=await dialog.showOpenDialog(window,{title:'Export the Atlas integration developer kit',properties:['openDirectory','createDirectory']});if(picked.canceled)return;const target=join(picked.filePaths[0],'Atlas Integration Kit');await mkdir(target);await cp(join(here,'../examples/private-provider'),join(target,'llm-provider'),{recursive:true});await cp(join(here,'../examples/google-drive'),join(target,'google-drive'),{recursive:true});await cp(join(here,'../examples/inbox-integration'),join(target,'inbox'),{recursive:true});await cp(join(here,'../examples/INTEGRATION-KIT.md'),join(target,'README.md'));await shell.openPath(target);});
+ handle('atlas:choose-library',async(window)=>{if(debugMode)throw Error('Debug windows use an isolated temporary library.');const d=await dialog.showOpenDialog(window,{title:'Choose Atlas Data folder (contains atlas.json)',properties:['openDirectory']});return d.canceled?null:await inspectLibrary({type:'folder',path:d.filePaths[0]});});
+ handle('atlas:create-library',async(window,name)=>{if(debugMode)throw Error('Debug windows use an isolated temporary library.');const d=await dialog.showOpenDialog(window,{title:'Choose where to create Atlas Library',properties:['openDirectory','createDirectory']});return d.canceled?null:await createLibrary(d.filePaths[0],name);});
+ handle('atlas:choose-codex',async(window)=>{const d=await dialog.showOpenDialog(window,{title:'Choose the Codex executable',properties:['openFile']});return d.canceled?null:d.filePaths[0];});
+ handle('atlas:install-plugin',async(window)=>{const d=await dialog.showOpenDialog(window,{title:'Choose plugin.json or provider.json from a trusted plugin',properties:['openFile'],filters:[{name:'Provider manifest',extensions:['json']}]});if(d.canceled)return null;const p=await inspectPlugin(d.filePaths[0]);const result=await dialog.showMessageBox(window,{type:'question',message:'Install '+p.manifest.label+'?',detail:'This local plugin runs Node code with access to your account’s files and receives the credentials and data for its declared capabilities. Install only code you trust.'+(p.manifest.sidecar?' This plugin also declares a bridge script to launch automatically with the inherited environment'+(p.manifest.sidecar.tokenFile?' and a private token file to import into encrypted credentials':'')+'.':'')+'\n\n'+p.manifestFile,buttons:['Cancel','Trust this plugin'],defaultId:0,cancelId:0});if(result.response!==1)return null;approvedPlugins.set(p.manifestFile,p.digest);return {id:p.manifest.id,manifestFile:p.manifestFile,digest:p.digest,manifest:p.manifest};});
+ handle('atlas:save-settings',async(window,input)=>{
+  if(debugMode)throw Error('Debug windows do not save real library or provider credentials. Use the App tab for developer controls.');
+  if(await busy())throw Error('Wait for active agents and artifact processing before changing settings.');
+  const old=await settingsStore.read();const library=(await inspectLibrary(input.library)).location;
+  // Only manifests independently inspected/confirmed above can be persisted.
+  const plugins=input.plugins||old.plugins||[];for(const plugin of plugins){if(approvedPlugins.get(plugin.manifestFile)!==plugin.digest)throw Error('Install and approve this plugin first.');const inspected=await inspectPlugin(plugin.manifestFile);if(inspected.digest!==plugin.digest||plugin.id!==inspected.manifest.id)throw Error('Provider changed; install it again.');}
+  const next=prepareProviderSettings({...input,library},old,await settingsStore.secrets(),plugins);
+  await settingsStore.save(next,input.secrets||{});await restartAll(old.library?.path!==next.library.path);return {ok:true};
+ });
+ Menu.setApplicationMenu(Menu.buildFromTemplate([
+  ...(process.platform==='darwin'?[{label:'Atlas',submenu:[{role:'about'},{label:'Settings…',accelerator:'CmdOrCtrl+,',click:()=>openSettings()},{type:'separator'},{role:'quit'}]}]:[]),
+  {label:'File',submenu:[{label:'New window',accelerator:'CmdOrCtrl+N',click:()=>void newWindow()},{label:'Settings…',accelerator:'CmdOrCtrl+,',click:()=>openSettings()},{label:'Open library folder',click:async()=>{const s=await settingsStore.read();if(s.library)await shell.openPath(s.library.path);}},{role:'close'}]},
+  {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
+  {label:'View',submenu:[{role:'reload'},{role:'togglefullscreen'},...(!app.isPackaged?[{role:'toggleDevTools'}]:[])]}
+ ]));
+ if(app.isPackaged&&!debugMode)app.setAsDefaultProtocolClient('atlas');
+
+ app.on('activate',()=>{const owner=currentWindow();owner?.show();owner?.focus();});
+ const saveRestartWindows=async()=>{const s=await settingsStore.read();await writeFile(join(settingsStore.directory,'restart-session.json'),JSON.stringify(restartSession(s.library?.path,[...windows].map(w=>({graphId:windowSessions.get(w)?.graphId,route:routeFor(w)})))),{mode:0o600});};
+ const requestQuit=createQuitCoordinator({isBusy:busy,onBusy:()=>dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:'Wait for active agents, artifact processing or library transfers before quitting.',buttons:['Keep running']}),stop:async()=>{updater.cancel();await stopCaptureBridge?.();await pool.close();await sidecars.close();},prepareInstall:saveRestartWindows,relaunch:async()=>{await saveRestartWindows();app.relaunch();},quit:({install}={})=>{quitting=true;if(install)installer.quitAndInstall();else app.quit();},onError:error=>dialog.showErrorBox('Atlas could not close cleanly',error.message)});
+ const requestRestart=createRestartPrompt({isBusy:busy,notifyBusy:()=>dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:'Wait for active work to finish, then try Restart again.',buttons:['OK']}),confirm:async()=>{const result=await dialog.showMessageBox(currentWindow(),{type:'question',message:'Restart Atlas to load app changes?',detail:'Atlas will reopen your graph windows at their current locations. Active work must finish before restarting.',buttons:['Not now','Restart Atlas'],defaultId:1,cancelId:0});return result.response===1;},requestQuit});
+ ipcMain.handle('atlas:request-restart',event=>{trustedApp(event);return requestRestart();});
+ app.on('before-quit',event=>{if(quitting)return;event.preventDefault();void requestQuit();});
+ const existing=await settingsStore.read();let resume=[];
+ if(existing.library){try{const saved=JSON.parse(await readFile(join(settingsStore.directory,'restart-session.json'),'utf8')),catalog=await listGraphs(existing.library);resume=restoredWindows(saved,existing.library.path,catalog.graphs.map(g=>g.id));}catch{} }
+ await unlink(join(settingsStore.directory,'restart-session.json')).catch(()=>{});
+ if(resume.length){for(const [index,target] of resume.entries())await startBackend(target.route,index===0?window:createWindow(),target.graphId);}
+ else if(existing.library)await startBackend();else await loadSettings(window);
+ void updater.start().then(state=>{if(state.phase==='available'&&Notification.isSupported()){const notice=new Notification({title:'Atlas update available',body:'Atlas '+state.release.version+' is available. Open Settings → App to download.'});notice.on('click',async()=>{await openSettings();const owner=currentWindow();await owner?.webContents.executeJavaScript("document.getElementById('app-tab')?.click()");});notice.show();}}).catch(()=>{});
+ if(process.platform==='darwin'&&(app.isPackaged&&!debugMode||debugMode&&process.argv.includes('--atlas-capture-smoke'))){
+  const socketPath=debugMode?join(app.getPath('userData'),'capture.sock'):await installCaptureHost({directory:app.getPath('userData'),home:homedir(),executable:process.execPath,hostScript:join(here,'capture-host.mjs'),bundle:process.execPath.split('/Contents/MacOS/')[0]});
+  const handle=captureActions({confirmDuplicate:async()=>{const result=await dialog.showMessageBox({type:'warning',message:'This source is already saved.',buttons:['Open saved artifact','Cancel'],defaultId:0,cancelId:1});return result.response===0;},getRuntime:async id=>{if(starting)throw Error('Atlas is updating its library. Try capture again shortly.');const owner=BrowserWindow.getFocusedWindow();return runtimeFor(id||windowSessions.get(owner)?.graphId||(await settingsStore.read()).graphId);},openArtifact:async(runtime,id)=>{let owner=[...windows].find(w=>windowSessions.get(w)?.key===runtime.key);if(!owner)owner=createWindow();await startBackend('/artifact/'+id,owner,runtime.graphId);owner.show();owner.focus();}});
+  stopCaptureBridge=await startCaptureBridge({socketPath,handle:async message=>{if(starting)throw Error('Atlas is changing graphs. Retry capture shortly.');captureJobs++;try{return await handle(message);}finally{captureJobs--;}}});
+ }
+
+}
+async function busy(){return starting||captureJobs>0||transferJobs>0||await pool.busy();}
+async function runtimeFor(graphId){
+ const saved=await settingsStore.read(),catalog=await listGraphs(saved.library,graphId||saved.graphId),id=catalog.currentGraphId;
+ const key=catalog.libraryId+':'+id;
+ return pool.get(key,async()=>{
+  const plan=runtimePlan({appRoot:codeRoot,developer:saved.developer,debug:debugMode});
+  if(saved.developer?.enabled&&saved.developer.sourceRoot)await inspectSourceFolder(plan.sourceRoot);
+  const prepareProvider=async providerId=>{
+   const plugin=(saved.plugins||[]).find(p=>p.id===providerId);
+   if(!plugin||!(plugin.id===saved.provider||plugin.manifest.capture&&saved.integrationEnabled?.[plugin.id]!==false))throw Error('Provider is not enabled.');
+   if(plugin.manifest.sidecar){const inspected=await inspectPlugin(plugin.manifestFile);if(inspected.digest!==plugin.digest)throw Error('Provider files changed. Approve the plugin again.');await sidecars.ensure({...inspected,id:plugin.id,config:providerConfig({...saved,provider:plugin.id},await settingsStore.secrets()),enabled:saved.sidecarEnabled?.[plugin.id]!==false,saveCredential:(field,value)=>settingsStore.updateCredential(plugin.id,field,value)});}
+   return providerConfig({...saved,provider:providerId},await settingsStore.secrets());
+  };
+  const runtime=await launchBackend({settings:{...saved,graphId:id},secrets:await settingsStore.secrets(),configDirectory:settingsStore.directory,sourceRoot:plan.sourceRoot,debug:debugMode,key,prepareProvider});runtime.name=catalog.graphs.find(graph=>graph.id===id).name;return runtime;
+ });
+}
+async function startBackend(route='/',owner=currentWindow(),graphId){
+ try{const runtime=await runtimeFor(graphId);windowSessions.set(owner,runtime);lastRoutes.set(owner,route);await owner.loadURL(runtime.origin+route);}catch(error){await loadSettings(owner);throw error;}
+}
+async function refreshGraph(owner){
+ if(starting)throw Error('Atlas is already refreshing.');starting=true;
+ try{const previous=windowSessions.get(owner);if(!previous)return startBackend('/',owner);
+ const affected=[...windows].filter(w=>windowSessions.get(w)===previous),routes=new Map(affected.map(w=>[w,routeFor(w)]));
+ await pool.remove(previous.key);const fresh=await runtimeFor(previous.graphId);fresh.refreshedAt=new Date().toISOString();for(const w of affected)await startBackend(routes.get(w),w,previous.graphId);
+ }finally{starting=false;}
+}
+async function restartAll(changedLibrary){
+ starting=true;
+ try{const saved=await settingsStore.read(),targets=[...windows].map(w=>({w,id:changedLibrary?saved.graphId:windowSessions.get(w)?.graphId,route:changedLibrary?'/':routeFor(w)}));await pool.close();await sidecars.close();for(const {w,id,route} of targets)await startBackend(route,w,id);}
+ finally{starting=false;}
+}
+
+function updateWindowTitle(window,pageTitle=window.webContents.getTitle()){
+ window.setTitle(windowTitle({url:window.webContents.getURL(),graph:windowSessions.get(window)?.name,pageTitle,debug:debugMode}));
+}
+function createWindow(){
+ const window=new BrowserWindow({width:1440,height:950,minWidth:800,minHeight:600,title:debugMode?'Atlas Debug — temporary library':'Atlas',backgroundColor:nativeTheme.shouldUseDarkColors?'#101218':'#f4f5f8',webPreferences:{preload:join(here,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ window.webContents.on('page-title-updated',(event,title)=>{event.preventDefault();updateWindowTitle(window,title);});
+ window.webContents.on('did-finish-load',()=>updateWindowTitle(window));
+ window.webContents.setWindowOpenHandler(({url})=>{const origin=windowSessions.get(window)?.origin;if(/^https?:/.test(url)){if(origin&&new URL(url).origin===origin){if(focusStudyWindow({windows,sessions:windowSessions,pending:pendingStudyUrls,url,runtime:windowSessions.get(window)}))return {action:'deny'};const standalone=['/study.html','/dashboard.html'].includes(new URL(url).pathname);const child=standalone?createWindow():new BrowserWindow({parent:window,width:1000,height:800,webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true}});if(!standalone){child.webContents.setWindowOpenHandler(()=>({action:'deny'}));child.webContents.on('will-navigate',(e,target)=>{if(new URL(target).origin!==origin){e.preventDefault();if(/^https?:/.test(target))shell.openExternal(target);}});}windowSessions.set(child,windowSessions.get(window));pendingStudyUrls.set(child,url);child.loadURL(url).catch(()=>{}).finally(()=>pendingStudyUrls.delete(child));}else shell.openExternal(url);}return {action:'deny'};});
+ window.webContents.on('will-navigate',(event,url)=>{const origin=windowSessions.get(window)?.origin;if(url===settingsUrl(window)||origin&&new URL(url).origin===origin)return;event.preventDefault();if(/^https?:/.test(url))shell.openExternal(url);});
+ window.webContents.on('will-attach-webview',event=>event.preventDefault());
+ windows.add(window);
+ window.on('closed',()=>windows.delete(window));
+ window.on('close',event=>{if(!quitting&&windows.size===1){event.preventDefault();if(debugMode)app.quit();else window.hide();}});
+ return window;
+}
+function routeFor(owner){const url=owner.webContents.getURL(),origin=windowSessions.get(owner)?.origin;return origin&&url.startsWith(origin)?url.slice(origin.length)||'/':lastRoutes.get(owner)||'/';}
+async function loadSettings(owner){const saved=await settingsStore.read();const url=await settingsPage({appRoot:codeRoot,developer:saved.developer});settingsPages.set(owner,url);await owner.loadURL(url);}
+async function openSettings(owner=currentWindow()){lastRoutes.set(owner,routeFor(owner));await loadSettings(owner);}
+async function newWindow(owner=currentWindow()){if(starting)throw Error('Wait for Atlas to finish refreshing.');const next=createWindow(),runtime=windowSessions.get(owner);if(runtime){windowSessions.set(next,runtime);await next.loadURL(runtime.origin+routeFor(owner));}else await loadSettings(next);return {ok:true};}
+function trustedApp(event){const owner=BrowserWindow.fromWebContents(event.sender),origin=owner&&windowSessions.get(owner)?.origin;if(!windows.has(owner)||event.senderFrame!==owner.webContents.mainFrame||!(event.senderFrame.url===settingsUrl(owner)||origin&&new URL(event.senderFrame.url).origin===origin))throw Error('Unavailable outside Atlas.');return owner;}
+
+const changingGraphs=new WeakSet();
+async function changeGraph(owner,id,name){
+ if(changingGraphs.has(owner)||starting)throw Error('Atlas is already switching graphs.');changingGraphs.add(owner);
+ try{
+  const saved=await settingsStore.read(),previous=windowSessions.get(owner),catalog=await listGraphs(saved.library,previous?.graphId||saved.graphId);
+  if(name!==undefined)id=(await addGraph(saved.library,name)).id;
+  else if(!catalog.graphs.some(graph=>graph.id===id))throw Error('Graph not found.');
+  if(id===catalog.currentGraphId)return {ok:true};
+  const next=await runtimeFor(id); // Fail without navigating or stopping the previous graph.
+  await settingsStore.updateGraph(saved.library.path,id);windowSessions.set(owner,next);lastRoutes.set(owner,'/');await owner.loadURL(next.origin+'/');
+  return {ok:true};
+ }finally{changingGraphs.delete(owner);}
+}
+
+async function deleteCurrentGraph(owner){
+ if(await busy())throw Error('Wait for active agents, captures and library operations before deleting a graph.');
+ const saved=await settingsStore.read(),runtime=windowSessions.get(owner);
+ if(!runtime)throw Error('Open the graph before deleting it.');
+ const catalog=await listGraphs(saved.library,runtime.graphId),graph=catalog.graphs.find(g=>g.id===runtime.graphId);
+ const {atlasPaths}=await import('../lib/storage-paths.mjs');
+ const paths=await atlasPaths('',{config:{dataRoot:saved.library.path},graphId:graph.id});
+ try{const state=JSON.parse(await readFile(paths.workspace,'utf8'));if(state.value?.['atlas:graph-read-only']==='true')throw Error('Unlock this graph before deleting it.');}catch(error){if(error.code!=='ENOENT')throw error;}
+ const answer=await dialog.showMessageBox(owner,{type:'warning',message:'Delete “'+graph.name+'” and all its data?',detail:'This permanently removes its topics, artifacts and saved files, discussions, journals, Understanding revisions, Studies, layouts and Inbox receipts. This cannot be undone. Existing exported backups and custom external inbox folders are not removed.'+(catalog.graphs.length===1?'\n\nThis is your last graph. A new empty graph will be opened.':''),buttons:['Cancel','Delete graph and data'],defaultId:0,cancelId:0,noLink:true});
+ if(answer.response!==1)return {cancelled:true};
+ if(await busy()||windowSessions.get(owner)!==runtime||changingGraphs.has(owner))throw Error('Atlas is busy or the selected graph changed. Please retry.');
+ starting=true;transferJobs++;
+ const targets=[...windows].filter(w=>windowSessions.get(w)===runtime);let deleted=false,nextId;
+ try{
+  nextId=catalog.graphs.find(g=>g.id!==graph.id)?.id||(await addGraph(saved.library,'New graph')).id;
+  for(const w of targets)if(!w.isDestroyed()){lastRoutes.set(w,'/');await loadSettings(w);}
+  await pool.remove(runtime.key);
+  const result=await deleteGraph(saved.library,graph.id);deleted=true;
+  await settingsStore.updateGraph(saved.library.path,nextId);
+  if(result.cleanupPending.length)await dialog.showMessageBox(owner,{type:'warning',message:'Graph removed; some files could not be deleted.',detail:result.cleanupPending.join('\n'),buttons:['OK']});
+  return {ok:true};
+ }finally{
+  try{const next=await runtimeFor(deleted?nextId:graph.id);for(const w of targets)if(!w.isDestroyed()){windowSessions.set(w,next);await w.loadURL(next.origin+'/');}}finally{starting=false;transferJobs--;}
+ }
+}

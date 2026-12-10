@@ -1,0 +1,20 @@
+name: Chrome capture
+on:
+  push:
+    paths: ['dist/presentation/**', 'desktop/assets/icon.svg', 'scripts/build-icons.mjs', 'modules/browser-capture/**', '.github/workflows/chrome-capture.yml']
+  pull_request:
+    paths: ['dist/presentation/**', 'desktop/assets/icon.svg', 'scripts/build-icons.mjs', 'modules/browser-capture/**', '.github/workflows/chrome-capture.yml']
+  workflow_dispatch:
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm --prefix modules/browser-capture run release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-chrome-capture
+          path: .release/browser-capture/*.zip

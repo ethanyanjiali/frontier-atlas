@@ -1,0 +1,56 @@
+import {app,BrowserWindow} from 'electron';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';import {pathToFileURL} from 'node:url';
+const dir=await mkdtemp(join(tmpdir(),'atlas-artifact-host-'));app.setPath('userData',join(dir,'profile'));
+app.whenReady().then(async()=>{app.dock?.hide();let w;try{
+ const file=p=>pathToFileURL(resolve(p)).href;
+ const styles=['style.css','artifacts/style.css','discussions/style.css','understanding/style.css','recent-work/style.css','inbox/style.css'].map(p=>`<link rel="stylesheet" href="${file('dist/'+p)}">`).join('');
+ await writeFile(join(dir,'index.html'),`${styles}<button id="open">Store</button><section id="recent-workspace" hidden><div id="host"></div></section><script type="module">
+ import {mountArtifactStore} from '${file('dist/artifacts/index.js')}';
+ window.atlasDesktop={};window.reviewAdded=true;window.reviewPosts=0;window.fetch=async(url,options)=>{if(String(url).startsWith('/api/studies/excerpts'))return {ok:true,json:async()=>({excerpts:[{artifactId:'fixture',annotationId:'highlight',title:'Fixture podcast',quote:'Explicit highlight',createdAt:'2026-01-01'},{artifactId:'other',annotationId:'other-highlight',title:'Other artifact',quote:'Other highlight',createdAt:'2026-01-02'}].filter(e=>!String(url).includes('?artifact=')||e.artifactId==='fixture')})};if(!String(url).startsWith('/api/planning/review-later'))throw Error('Unexpected fixture request');if(options?.method==='POST'){window.reviewPosts++;window.reviewAdded=true;return {ok:true,json:async()=>({created:true})};}return {ok:true,json:async()=>({added:window.reviewAdded})};};
+ const item={id:'fixture',title:'Fixture podcast',kind:'document',read:true,starred:true,filename:'episode.pdf',mimeType:'application/pdf',size:100,createdAt:'2026-01-01',nodeIds:[],source:{originalUrl:'https://example.com/episode'},eventDate:{value:'2026-01-01'},summary:'Saved description'};
+ window.store=mountArtifactStore({button:document.querySelector('#open'),api:{list:async()=>[item,{...item,id:'other',title:'Other artifact'}],nodes:async()=>[],get:async()=>item,download:()=> 'about:blank',content:()=> 'about:blank'}});store.openArtifact('fixture');
+ window.snapshot=()=>[...document.querySelectorAll('.artifact-detail .artifact-file-actions .artifact-button')].map(el=>{const s=getComputedStyle(el);return {label:el.getAttribute('aria-label'),tag:el.tagName,style:Object.fromEntries(['color','backgroundColor','borderWidth','borderColor','borderRadius','width','height','padding','display','textDecorationLine','opacity','outlineStyle','outlineColor'].map(k=>[k,s[k]]))};});
+ </script>`);
+ w=new BrowserWindow({show:false,width:1400,height:900,webPreferences:{sandbox:true,contextIsolation:true}});await w.loadFile(join(dir,'index.html'));const run=s=>w.webContents.executeJavaScript(s);
+ await w.webContents.insertCSS('*{transition:none!important}');w.webContents.sendInputEvent({type:'mouseMove',x:0,y:0});
+ for(let i=0;i<100&&!await run('!!document.querySelector(".artifact-file-actions")');i++)await new Promise(r=>setTimeout(r,25));
+ assert.equal(await run('document.querySelector(".artifact-review-later").getAttribute("aria-pressed")'),'true','Existing task must show added state on opening');
+ assert.equal(await run('document.querySelector(".artifact-review-later").title'),'Already in Planning');
+ await run('document.querySelector(".artifact-review-later").click()');assert.equal(await run('reviewPosts'),0,'Already-added click must not create a duplicate');
+ await run('reviewAdded=false;store.openArtifact("fixture")');
+ for(let i=0;i<100&&await run('document.querySelector(".artifact-review-later").getAttribute("aria-pressed")!=="false"');i++)await new Promise(r=>setTimeout(r,25));
+ assert.equal(await run('document.querySelector(".artifact-review-later").title'),'Review later');
+ await run('document.querySelector(".artifact-review-later").click()');
+ for(let i=0;i<100&&await run('document.querySelector(".artifact-review-later").getAttribute("aria-pressed")!=="true"');i++)await new Promise(r=>setTimeout(r,25));
+ assert.equal(await run('reviewPosts'),1);assert.equal(await run('document.querySelector(".artifact-review-later").getAttribute("aria-pressed")'),'true');
+ await run('document.querySelector(".artifact-excerpts-button").click()');
+ for(let i=0;i<100&&!await run('document.querySelector(".artifact-excerpt")');i++)await new Promise(r=>setTimeout(r,25));
+ assert.equal(await run('document.querySelectorAll(".artifact-excerpt").length'),1);
+ assert.equal(await run('document.querySelector(".artifact-excerpts [data-scope]").textContent'),'Fixture podcast');
+ assert.equal(await run('document.querySelector(".artifact-excerpts-button small").textContent'),'1');
+ await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+ if(process.env.ATLAS_SMOKE_SCREENSHOTS==='1')await writeFile('/tmp/atlas-artifact-excerpts.png',(await w.webContents.capturePage()).toPNG());
+ await run('document.querySelector(".artifact-excerpts [data-all]").click()');
+ for(let i=0;i<100&&await run('document.querySelectorAll(".artifact-excerpt").length!==2');i++)await new Promise(r=>setTimeout(r,25));
+ assert.equal(await run('document.querySelectorAll(".artifact-excerpt").length'),2);
+ await run('document.querySelector(".artifact-excerpts [data-close]").click()');
+ await w.webContents.insertCSS('body{pointer-events:none}');
+ const before=await run('snapshot()');assert.ok(before.filter(x=>x.tag==='A').length>=3,'Study, download and PDF links included');
+ await run(`store.close();document.querySelector('#recent-workspace').hidden=false;new Promise(resolve=>document.dispatchEvent(new CustomEvent('atlas:artifact-detail-mount',{detail:{id:'fixture',host:document.querySelector('#host'),resolve}})))`);
+ assert.equal(await run('getComputedStyle(document.querySelector(".artifact-detail")).backgroundColor'),'rgba(0, 0, 0, 0)','Portable detail must blend into the Workspace canvas');
+ const after=await run('snapshot()');assert.deepEqual(after,before,'Shared toolbar must retain all computed styles in Workspace');
+ for(const state of ['disabled','focus']){
+  const measure=async()=>run(`(()=>{const el=document.querySelector('[data-refetch]');${state==='disabled'?'el.disabled=true':'el.focus()'};return snapshot()})()`);
+  const embedded=await measure();await run(`document.dispatchEvent(new CustomEvent('atlas:artifact-detail-release'));document.querySelector('#recent-workspace').hidden=true;document.querySelector('.artifact-dialog').showModal()`);
+  assert.deepEqual(await measure(),embedded,state+' styles must travel with the component');
+  await run(`document.querySelector('.artifact-dialog').close();document.querySelector('#recent-workspace').hidden=false;new Promise(resolve=>document.dispatchEvent(new CustomEvent('atlas:artifact-detail-mount',{detail:{id:'fixture',host:document.querySelector('#host'),resolve}})))`);
+ }
+ if(process.env.ATLAS_SMOKE_SCREENSHOTS==='1')await writeFile('/tmp/atlas-artifact-host.png',(await w.webContents.capturePage()).toPNG());
+ await run('document.documentElement.dataset.appearance="dark";document.activeElement.blur()');const darkEmbedded=await run('snapshot()');
+ await run('document.dispatchEvent(new CustomEvent("atlas:artifact-detail-release"));document.querySelector("#recent-workspace").hidden=true;document.querySelector(".artifact-dialog").showModal();document.activeElement.blur()');
+ assert.deepEqual(await run('snapshot()'),darkEmbedded,'Dark toolbar styles must also travel with the portable component');
+ if(process.env.ATLAS_SMOKE_SCREENSHOTS==='1')await writeFile('/tmp/atlas-artifact-store-dark.png',(await w.webContents.capturePage()).toPNG());
+ console.log('PASS: real shared pane retains light/dark link/button geometry, colors, borders, disabled and focus styles across Store and Workspace hosts.');
+ }catch(error){console.error(error);process.exitCode=1;}finally{w?.destroy();await rm(dir,{recursive:true,force:true});app.exit(process.exitCode||0);}});

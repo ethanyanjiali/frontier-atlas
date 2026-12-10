@@ -1,0 +1,26 @@
+/* Low-specificity defaults; feature CSS owns layout and intentional variants. */
+:where(body) { font-family: var(--ui-font); -webkit-font-smoothing: antialiased; }
+:where(button,input,select,textarea) { font-family: inherit; color: var(--ui-text); }
+:where(button,[role=button],a,input,select,textarea,summary):focus-visible {
+  outline: 2px solid var(--ui-accent); outline-offset: 3px;
+}
+:where(button,[role=button]) { touch-action: manipulation; }
+:where(button,a,input,textarea,select) { transition: background-color var(--ui-motion), border-color var(--ui-motion), box-shadow var(--ui-motion), color var(--ui-motion); }
+:where(a) { color: var(--ui-accent); text-underline-offset: 3px; }
+:where(button:disabled) { opacity: .45; cursor: default; }
+:where(input,textarea,select) { accent-color: var(--ui-accent-fill); }
+:where(input)::placeholder,:where(textarea)::placeholder { color: var(--ui-muted); opacity: 1; }
+:where(input[type=checkbox],input[type=radio]) { accent-color: var(--ui-accent-fill); }
+:where(dialog) { color: var(--ui-text); background: var(--ui-surface); border: 1px solid var(--ui-line); box-shadow: var(--ui-shadow-dialog); border-radius: var(--ui-radius-dialog); }
+:where(dialog)::backdrop { background: var(--ui-scrim); backdrop-filter: blur(8px); }
+:where(button,a[role=button]) > svg { flex-shrink: 0; }
+.ui-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.ui-appearance { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ui-soft); border: 1px solid var(--ui-line-soft); }
+.ui-appearance button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--ui-control); padding: 8px 12px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ui-secondary); font: inherit; cursor: pointer; }
+.ui-appearance button:hover { background: var(--ui-hover); }
+.ui-appearance button[aria-pressed=true] { background: var(--ui-surface); color: var(--ui-accent); border-color: var(--ui-line); box-shadow: 0 1px 3px var(--ui-shadow-color); }
+.ui-theme-menu { padding: 16px; min-width: 270px; }
+.ui-theme-menu h2 { margin: 0 0 16px; font-size: 18px; }
+.ui-theme-menu .ui-theme-close { display: block; margin: 16px 0 0 auto; border: 0; padding: 8px 12px; color: var(--ui-accent); background: var(--ui-soft); border-radius: var(--ui-radius); font: inherit; cursor: pointer; }
+.ui-appearance-error { font-size: 13px; color: var(--ui-danger); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: 0s !important; scroll-behavior: auto !important; } }

@@ -1,0 +1,29 @@
+name: Mobile regression tests
+on:
+  push:
+    paths: ['dist/presentation/**', 'dist/graph-theme.js', 'mobile/**', 'dist/graph-map*', 'modules/planning/**', 'modules/library/**', 'modules/studies/**', 'modules/artifacts/**', 'modules/understanding/**', 'modules/discussions/**', 'modules/notes/**', 'package.json', 'package-lock.json', '.github/workflows/mobile.yml']
+  pull_request:
+    paths: ['dist/presentation/**', 'dist/graph-theme.js', 'mobile/**', 'dist/graph-map*', 'modules/planning/**', 'modules/library/**', 'modules/studies/**', 'modules/artifacts/**', 'modules/understanding/**', 'modules/discussions/**', 'modules/notes/**', 'package.json', 'package-lock.json', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - run: node mobile/build-web.mjs
+      - run: node --test mobile/*.test.mjs mobile/Web/*.test.mjs
+      - run: xvfb-run -a node_modules/.bin/electron --no-sandbox mobile/reader-smoke.cjs
+  core:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path mobile/Core

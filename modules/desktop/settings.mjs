@@ -1,0 +1,23 @@
+import {developerSettings} from './development.mjs';
+import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
+import {join,isAbsolute} from 'node:path';
+import {randomUUID} from 'node:crypto';
+export class DesktopSettings{
+ constructor(directory,crypto){this.directory=directory;this.crypto=crypto;this.queue=Promise.resolve();}
+ async read(){try{return JSON.parse(await readFile(join(this.directory,'settings.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;return {schema:1,library:null,provider:'codex',model:'',codexBinary:'',plugins:[],fields:{}};}}
+ updateAppearance(value){if(!['system','light','dark'].includes(value))throw Error('Invalid appearance.');const task=this.queue.then(async()=>{const current=await this.read();await mkdir(this.directory,{recursive:true});const target=join(this.directory,'settings.json'),temp=target+'.'+randomUUID()+'.tmp';await writeFile(temp,JSON.stringify({...current,appearance:value},null,2),{mode:0o600});await rename(temp,target);return value;});this.queue=task.catch(()=>{});return task;}
+ updateDeveloper(value){const normalized=developerSettings(value);const task=this.queue.then(async()=>{const current=await this.read();const next={...current,developer:normalized};await mkdir(this.directory,{recursive:true});const temp=join(this.directory,'settings.'+randomUUID()+'.tmp');await writeFile(temp,JSON.stringify(next,null,2),{mode:0o600});await rename(temp,join(this.directory,'settings.json'));return normalized;});this.queue=task.catch(()=>{});return task;}
+ updateGraph(libraryPath,graphId){const task=this.queue.then(async()=>{const current=await this.read();if(current.library?.path!==libraryPath)throw Error('The library changed. Try again.');if(!/^[0-9a-f-]{36}$/i.test(graphId))throw Error('Invalid graph ID.');const next={...current,graphId};const target=join(this.directory,'settings.json'),temp=target+'.'+randomUUID()+'.tmp';await writeFile(temp,JSON.stringify(next,null,2),{mode:0o600});await rename(temp,target);});this.queue=task.catch(()=>{});return task;}
+ async secrets(){try{return JSON.parse(await this.crypto.decrypt(await readFile(join(this.directory,'credentials.enc'))));}catch(e){if(e.code!=='ENOENT')throw e;return {};}}
+ updateCredential(provider,key,value){const task=this.queue.then(async()=>{if(!/^[-a-z0-9]{2,64}$/.test(provider)||!/^\w{1,60}$/.test(key)||typeof value!=='string'||value.length>32768)throw Error('Invalid provider credential.');const secrets={...await this.secrets(),[provider+':'+key]:value},target=join(this.directory,'credentials.enc'),temp=target+'.'+randomUUID()+'.tmp';await mkdir(this.directory,{recursive:true});await writeFile(temp,await this.crypto.encrypt(JSON.stringify(secrets)),{mode:0o600});await rename(temp,target);});this.queue=task.catch(()=>{});return task;}
+ async public(){const s=await this.read(),secrets=await this.secrets();return {...s,credentialKeys:Object.keys(secrets).filter(k=>secrets[k])};}
+ save(settings,changes={}){const task=this.queue.then(async()=>{
+  if(settings.schema!==1||settings.library?.type!=='folder'||!isAbsolute(settings.library.path)||!/^[-a-z0-9]{2,64}$/.test(settings.provider))throw Error('Choose a library folder and model provider.');
+  if(!changes||typeof changes!=='object'||Array.isArray(changes)||Object.entries(changes).some(([k,v])=>!/^[-a-z0-9]{2,64}:\w{1,60}$/.test(k)||typeof v!=='string'||v.length>32768))throw Error('Invalid credential fields.');
+  settings={...settings,appearance:(await this.read()).appearance||'system'};
+  const secrets={...await this.secrets(),...changes};for(const k of Object.keys(secrets))if(!secrets[k])delete secrets[k];
+  const encrypted=await this.crypto.encrypt(JSON.stringify(secrets));await mkdir(this.directory,{recursive:true});
+  for(const [name,bytes] of [['credentials.enc',encrypted],['settings.json',JSON.stringify(settings,null,2)],['storage.json',JSON.stringify({dataRoot:settings.library.path})]]){const target=join(this.directory,name),temp=target+'.'+randomUUID()+'.tmp';await writeFile(temp,bytes,{mode:0o600});await rename(temp,target);}
+ });this.queue=task.catch(()=>{});return task;}
+}
+export function providerConfig(settings,secrets){return {provider:settings.provider,economyModel:settings.economyModel||'',model:settings.model||(settings.provider==='codex'?'codex-default':''),apiKey:secrets[settings.provider+':apiKey']||'',baseUrl:settings.fields?.[settings.provider]?.baseUrl||settings.baseUrl||'',codexBinary:settings.codexBinary||'codex',settings:settings.fields?.[settings.provider]||{},credentials:Object.fromEntries(Object.entries(secrets).filter(([k])=>k.startsWith(settings.provider+':')).map(([k,v])=>[k.slice(settings.provider.length+1),v]))};}

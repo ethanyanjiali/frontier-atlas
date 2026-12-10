@@ -1,0 +1,34 @@
+.local/
+node_modules/
+.DS_Store
+
+.env
+.env.local
+.env.*.local
+dist/server/
+.release/
+
+dist/discussions/vendor/
+
+modules/browser-capture/.release-output.json
+
+/desktop-release/
+
+/desktop-builds/
+
+/mobile/.build/
+/mobile/Core/.build/
+/mobile/Web/*.bundle.js
+/mobile/AtlasReader.xcodeproj/xcuserdata/
+/mobile/Web/Fixture/
+
+/mobile/Resources/
+/mobile/.release/
+
+# Xcode-generated local workspace; shared build scheme remains tracked.
+/mobile/AtlasReader.xcodeproj/project.xcworkspace/
+
+/mobile/.build-planning/
+
+# Local generated deliverables may contain private source material.
+/output/

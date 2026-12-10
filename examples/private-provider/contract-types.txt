@@ -1,0 +1,22 @@
+/** Atlas provider API v1: feature modules depend on this service, never a vendor SDK. */
+export type Purpose = 'projects.progress-question' | 'projects.progress-summary' | 'planning.closure' | 'planning.turn' | 'planning.priorityLinks' | 'import.title' | 'import.extract' | 'import.cleanup' | 'import.correct' | 'dashboard.icon' | 'dashboard.routine' | 'study.images' | 'study.structure' | 'study.turn' | 'artifact.enrich' | 'artifact.suggest-topics' | 'artifact.research-date' | 'artifact.find-podcast-transcript' | 'artifact.verify-podcast-transcript' | 'journal.title' | 'discussion.title' | 'discussion.turn' | 'graph.icon' | 'understanding.revise' | 'understanding.diagram';
+export interface Model { id:string; label?:string; efforts?:string[]; costTier?:'economy' }
+export interface Activity { id:string; tool:'web_search'|'open_page'|'internal_search'|'internal_read'; status:'running'|'complete'; query?:string; url?:string; sources?:{title:string;url:string}[] }
+export interface AgentPolicy { webSearch:boolean; internalTools:boolean; toolAccess:'all-available'|'none'; instructions:string }
+export interface Request { agentPolicy?:AgentPolicy; purpose?:Purpose; instructions:string; input:string; model?:string; modelClass?:'economy'; reasoningEffort?:string; images?:string[]; jsonSchema?:Record<string,unknown>; maxOutputTokens?:number; onActivity?:(activity:Activity)=>Promise<void>|void }
+export interface Config {provider:string;model:string;economyModel?:string;apiKey?:string;baseUrl?:string;settings:Record<string,string>;credentials:Record<string,string>}
+export interface Result {text:string;model:string;provider:string;reasoningEffort?:string;usage?:unknown}
+export interface Adapter {models(config:Config):Promise<Model[]>|Model[];available?(config:Config):Promise<boolean>|boolean;requiresKey?:boolean;defaultEffort?:string;generateText(config:Config,request:Request):Promise<Result>}
+export interface Plugin {createProvider(host:{apiVersion:1}):Promise<ProviderAdapters>|ProviderAdapters}
+export interface ModelService {models():Promise<{provider:string;defaultModel:string;economyModel:string;defaultEffort:string;models:Model[];capabilities:{webSearch:boolean}}>;status():Promise<{configured:boolean;provider:string;model:string}>;generateText(request:Request):Promise<Result>}
+
+/** Optional third createProvider result. Manifest capture.hosts lists exact hosts. */
+export interface SourcePerson {name?:string;email?:string}
+export interface SourceComment {text:string;author?:string|SourcePerson;authorEmail?:string;createdAt?:string;resolved?:boolean;replies?:SourceComment[]}
+export interface CaptureResult {title:string;text:string;mimeType:'text/markdown'|'text/plain'|'text/html';metadata?:{resourceType?:'post'|'document';documentId?:string;author?:string;authorEmail?:string;authors?:SourcePerson[];owners?:SourcePerson[];contributors?:SourcePerson[];lastModifiedBy?:SourcePerson;createdAt?:string;modifiedAt?:string;publishedAt?:string};comments?:SourceComment[];coverage?:string}
+export interface CaptureAdapter { fetch(config:Config,request:{url:string;maxBytes:number;signal:AbortSignal}):Promise<CaptureResult> }
+export interface SourcePlugin {createPlugin(host:{apiVersion:1}):{capture:CaptureAdapter}|Promise<{capture:CaptureAdapter}>}
+export interface ProviderAdapters {generation:Adapter;conversation:Adapter;capture?:CaptureAdapter}
+
+/** Optional provider.json/plugin.json field; does not alter model adapters. */
+export interface AgentLauncher {protocol:'codex'|'claude-code'|'grok'|'antigravity';executable:string;args?:string[];auth?:'chatgpt'|'native';modelProvider?:string}

@@ -1,0 +1,16 @@
+{
+  "apiVersion": 1,
+  "id": "private-codex",
+  "label": "Private Codex",
+  "version": "1.0.0",
+  "kind": "plugin",
+  "entry": "plugin.mjs",
+  "fields": [],
+  "capabilities": {"models": false, "webSearch": false},
+  "agent": {
+    "protocol": "codex",
+    "executable": "private-codex",
+    "args": [],
+    "auth": "native"
+  }
+}

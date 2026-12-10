@@ -1,0 +1,40 @@
+import {entity,entityKey} from './store.mjs';
+import {HttpError} from '../../lib/http.mjs';
+
+// All cross-feature reads are injected. Never imports another feature's store.
+export function discussionContext({store,getNodes,listArtifacts,readArtifact,readArtifactFile,getArtifact=async()=>null}){
+  async function catalog(){
+    const [nodes,artifacts,data]=await Promise.all([getNodes(),listArtifacts().catch(()=>[]),store.all()]);
+    const active=n=>{const seen=new Set();while(n){if(n.archivedAt||seen.has(n.id))return false;seen.add(n.id);n=nodes.find(p=>p.id===n.parent);}return true;};
+    return {nodes:nodes.map(n=>({...n,active:active(n)})),artifacts,threads:Object.values(data.threads),questions:Object.values(data.questions)};
+  }
+  async function read(ref){
+    if(ref.type==='thread'){
+      let t;try{t=await store.get(ref.id);}catch(e){if(e.status===404)return {ref,title:'Missing thread',missing:true,text:''};throw e;}return {ref,title:t.title,version:t.updatedAt,text:JSON.stringify({owner:t.owner,draft:t.draft,draftVersion:t.draftVersion,messages:t.messages.filter(m=>m.role!=='tool').slice(-30)}).slice(0,24000),partial:true};
+    }
+    entity(ref);const c=await catalog();
+    if(ref.type==='node'){
+      const n=c.nodes.find(n=>n.id===ref.id);return n?{ref,title:n.title,version:JSON.stringify([n.parent,n.updatedAt,n.archivedAt]),text:JSON.stringify({node:n,questions:c.questions.filter(q=>entityKey(q.owner)===entityKey(ref))}),partial:false}:{ref,title:'Missing node',missing:true,text:''};
+    }
+    const a=c.artifacts.find(a=>a.id===ref.id)||await getArtifact(ref.id).catch(()=>null);if(!a)return {ref,title:'Missing artifact',missing:true,text:''};
+    let content;try{content=ref.fileKey&&readArtifactFile?await readArtifactFile(a.id,ref.fileKey):await readArtifact(a.id);}catch{return {ref,title:a.title,missing:true,text:'Saved artifact content is unavailable.'};}
+    const files=[{key:'original',filename:a.filename,mimeType:a.mimeType,size:a.size},...(a.source?.attachments||[]).map(f=>({key:f.key,filename:f.filename,mimeType:f.mimeType,size:f.size})),...(a.pdf?.status==='ready'?[{key:'reading-pdf',filename:'Reading copy.pdf',mimeType:'application/pdf'}]:[])];
+    return {ref,files,title:a.title,version:a.sha256+':'+a.updatedAt,text:content.text?.slice(0,24000)||a.summary||'',images:content.images||[],partial:!!content.partial||(content.text?.length||0)>24000,basis:content.basis,reason:content.reason};
+  }
+  async function attach(id,ref){
+    const source=await read(ref);if(source.missing)throw new HttpError('Source no longer exists.',404);
+    return store.update(id,t=>{if(t.contexts.some(c=>c.ref.type===ref.type&&c.ref.id===ref.id))return;if(t.contexts.length>=8)throw new HttpError('Use at most eight explicit sources per thread.');t.contexts.push({id:crypto.randomUUID(),ref:{type:ref.type,id:ref.id},title:source.title});});
+  }
+  async function assemble(t){
+    const c=await catalog(),owner=await read(t.owner),own=c.questions.filter(q=>entityKey(q.owner)===entityKey(t.owner));
+    const related=new Set([t.owner.id]);
+    if(t.owner.type==='node'){let changed=true;while(changed){changed=false;for(const n of c.nodes)if(n.active&&related.has(n.parent)&&!related.has(n.id)){related.add(n.id);changed=true;}}}
+    const linked=new Set(c.artifacts.filter(a=>t.owner.type==='node'&&a.nodeIds.some(id=>related.has(id))).map(a=>a.id));
+    const relatedThreads=c.threads.filter(x=>!x.archivedAt&&x.id!==t.id&&(t.owner.type==='node'&&x.owner.type==='node'&&related.has(x.owner.id)||x.owner.type==='artifact'&&linked.has(x.owner.id)||entityKey(x.owner)===entityKey(t.owner)));
+    const sources=[];for(const a of t.contexts)sources.push(await read(a.ref));
+    const journals=c.artifacts.filter(a=>a.source?.note&&t.owner.type==='node'&&a.nodeIds.some(id=>related.has(id))).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+    for(const journal of journals.filter(a=>a.nodeIds.includes(t.owner.id)).slice(0,4))if(!sources.some(s=>s.ref.type==='artifact'&&s.ref.id===journal.id)){const source=await read({type:'artifact',id:journal.id});sources.push({...source,text:source.text.slice(0,6000),partial:source.partial||source.text.length>6000,basis:'journal'});}
+    return {journals:journals.slice(0,100).map(a=>({id:a.id,title:a.title,nodeIds:a.nodeIds,updatedAt:a.updatedAt})),owner,questions:own,currentQuestion:own.find(q=>q.id===t.questionId)||null,relatedDiscussions:relatedThreads.slice(0,50).map(x=>({id:x.id,owner:x.owner,title:x.title,updatedAt:x.updatedAt,takeaway:x.messages.filter(m=>m.role==='assistant').at(-1)?.text.slice(0,500)||x.draft.slice(0,500),openQuestions:c.questions.filter(q=>q.status==='open'&&entityKey(q.owner)===entityKey(x.owner)).map(q=>q.title)})),linkedArtifacts:c.artifacts.filter(a=>t.owner.type==='node'&&a.nodeIds.some(id=>related.has(id))).map(a=>({id:a.id,title:a.title,summary:a.summary?.slice(0,800)})).slice(0,60),sources};
+  }
+  return {catalog,read,attach,assemble};
+}

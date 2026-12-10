@@ -1,0 +1,17 @@
+import {HttpError,readJson,sendJson} from '../../lib/http.mjs';
+export function notesService({ready,getNodes,generateTitle}){
+ const jobs=new Set(),pending=new Map();
+ function schedule(note){
+  const baseline=note.item.source.journalTitleLength||0;if(!generateTitle||!note.markdown.trim()||baseline>0&&note.markdown.length<baseline*2)return note;
+  const {id}=note.item,token=Symbol();pending.set(id,token);
+  const job=Promise.resolve().then(()=>generateTitle(note.markdown)).then(title=>storeTitle(id,note.version,title,note.markdown.length)).catch(()=>{}).finally(()=>{jobs.delete(job);if(pending.get(id)===token)pending.delete(id);});
+  jobs.add(job);return {...note,titlePending:true};
+ }
+ async function storeTitle(id,baseVersion,title,contentLength){return (await ready).titleNote(id,{baseVersion,title,contentLength});}
+ const withPending=note=>({...note,titlePending:pending.has(note.item.id)});
+ const fallback=args=>({...args,title:args.title?.trim()||args.markdown?.split('\n').find(s=>s.trim())?.slice(0,100)||'Untitled entry'});
+ async function topic(id,write=false){const nodes=await getNodes(),node=nodes.find(n=>n.id===id||n.uuid===id);if(!node)throw new HttpError('Topic not found.',404);if(write){let p=node;const seen=new Set();while(p&&!seen.has(p.id)){seen.add(p.id);if(p.archivedAt)throw new HttpError('Restore this topic before editing notes.',409);p=nodes.find(n=>n.id===p.parent);}}return node;}
+ async function run(args){const store=await ready;if(args.action==='list'){const n=await topic(args.nodeId);return (await store.all({deleted:args.deleted===true})).filter(a=>a.source.note&&a.nodeIds.includes(n.id)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));}if(args.action==='create'){const n=await topic(args.nodeId,true);return schedule(await store.createNote({...fallback(args),nodeIds:[n.id]}));}if(args.action==='restore'){const item=(await store.all({deleted:true})).find(a=>a.id===args.id&&a.source.note);if(!item)throw new HttpError('Deleted note not found.',404);for(const id of item.nodeIds)await topic(id,true);return store.restore(args.id);}
+ const note=await store.readNote(args.id,args.version);if(args.action==='read')return withPending(note);for(const id of note.item.nodeIds)await topic(id,true);if(args.action==='update')return schedule(await store.writeNote(args.id,fallback({...args,...(generateTitle?{title:note.title}:{})})));if(args.action==='delete')return store.remove(args.id);throw new HttpError('Choose list, read, create, update or delete.');}
+ return {isBusy:()=>jobs.size>0,settled:()=>Promise.all([...jobs]),run,tool:async(thread,args)=>{if(['delete','restore'].includes(args.action))throw new HttpError('Delete notes through the Notes view.');return run({...args,nodeId:args.nodeId||(thread.owner.type==='node'?thread.owner.id:undefined)});},route:async(req,res,path)=>{if(!/^\/api\/notes(?:\/|$)/.test(path))return false;const id=path.split('/')[3],url=new URL(req.url,'http://localhost');let args;if(req.method==='GET')args=id?{action:'read',id,version:url.searchParams.get('version')}:{action:'list',nodeId:url.searchParams.get('nodeId'),deleted:url.searchParams.get('deleted')==='true'};else if(req.method==='POST'&&id&&path.endsWith('/restore'))args={action:'restore',id};else if(req.method==='POST'&&!id)args={...await readJson(req),action:'create'};else if(req.method==='PUT'&&id)args={...await readJson(req),action:'update',id};else if(req.method==='DELETE'&&id)args={action:'delete',id};else return false;sendJson(res,200,await run(args));return true;}};
+}

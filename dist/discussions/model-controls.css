@@ -1,0 +1,3 @@
+@import url("../presentation/tokens.css");
+@import url("../presentation/controls.css");
+.chat-model-controls{display:flex;align-items:center;gap:12px;flex-shrink:0;min-width:0;flex-wrap:wrap}.chat-model-controls select{font:600 16px var(--ui-font)!important;color:inherit;border:0!important;background:transparent!important;padding:6px 20px 6px 0!important;min-width:0;max-width:65%;cursor:pointer}.chat-model-controls select.discussion-effort{font:400 12px var(--ui-font)!important;border:1px solid var(--line,var(--ui-line))!important;border-radius:16px;padding:6px 12px!important;background:var(--soft,var(--ui-soft))!important;max-width:40%}

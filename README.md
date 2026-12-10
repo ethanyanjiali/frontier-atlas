@@ -1,36 +1,68 @@
-# Atlas desktop downloads
+# Frontier Atlas
 
-Atlas is a personal knowledge workspace with graph and hex-tile visualizations, saved sources, research discussions, revision-based Understanding documents, a separate Study reader for long sources, reviewed photo/audio imports, graph-scoped Planning, Projects with curated context for external agents, highlighted excerpts, podcast transcript supplements, and a Dashboard that opens inside the main window.
+A local-first AI knowledge workspace with two independent graph presentations, saved sources and entity-owned discussions.
 
-**[Download Atlas 0.12.0 for Apple Silicon Macs](https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.12.0)**
+## Documentation
 
-This repository contains downloads and release notes only. Development source remains private. No personal library, API keys or account sessions are included.
+Start with the [documentation map](docs/README.md), [current feature guide](docs/FEATURES.md), and [provider/platform compatibility](docs/COMPATIBILITY.md). The [demo and article outline](docs/PUBLISHING-GUIDE.md) organizes features into reproducible user journeys. The [December 9 audit](docs/REVIEW-2026-12-09.md) separates verified coverage from remaining release checks. These describe the working tree; they do not imply a new published build.
 
-## Install or update
+## Desktop app
 
-- Apple Silicon Mac (M1 or newer), macOS 13 or newer.
-- Download `Atlas-0.12.0-mac-arm64.zip` from release Assets and unzip it. Install Atlas.app in Applications, or replace your existing Atlas.app at its current location after quitting it.
-- Existing data stays in your chosen library folder. Settings, credentials and provider plugins stay in the installation profile. Do not delete your library or uninstall the profile when replacing the app.
-- This build is **not Developer ID signed or notarized**. macOS may block first launch. After verifying your download, use System Settings → Privacy & Security → Open Anyway if offered. Managed computers may prevent launch. Do not disable Gatekeeper globally.
-- First launch: open the Data folder containing `atlas.json`, or create a library. Choose a model provider and enter your own credentials. On another computer, configure credentials again and import a library archive from Settings → Library if needed.
-- Later: use the Settings gear or Cmd+, for Library, LLM provider and App settings. File → New window opens another window; each can select a different graph.
+Download the macOS Apple Silicon build from [public downloads](https://github.com/ethanyanjiali/frontier-atlas-downloads/releases). The public repository contains audited source and releases; earlier private development history is not included. Open or create a folder library on first launch. Later use Settings → Library, LLM provider, or App. Credentials stay OS-encrypted in the installation profile. Atlas 1.0.0 is Developer ID signed and notarized. Settings → App provides download, install and restart for subsequent signed updates; older unsigned previews need one final manual replacement. See [release verification](docs/RELEASE-1.0-READINESS.md). See [desktop guide](desktop/README.md).
 
-Atlas 0.5.0 checks public releases once on launch outside developer mode. Settings → App offers checks, release notes, progress/cancellation and verified downloads. The unsigned build requires manual app replacement; a restart alone does not install an update. Older versions need a manual download of 0.5.0 first. Desktop backends use dynamic ports, so a browser development server need not be stopped unless it is writing the same graph.
+## Run locally
 
-## Providers and integration
+```sh
+npm ci
+npm run dev
+```
 
-Built-in choices: Codex/ChatGPT sign-in, OpenAI, OpenRouter, Muse (Meta Model API), Claude and Gemini. Billing and model availability belong to the chosen provider; there is no automatic billing-provider fallback. Codex needs a separately installed, signed-in Codex CLI. Main/background model selectors use available catalogs with custom IDs as a fallback. Credentials remain OS-encrypted on this computer.
+Open http://127.0.0.1:4173. Requires Node.js 24+. Browser modules are buildless; `npm ci` generates local Markdown/Mermaid vendor bundles. Restart the development server after source edits, or use desktop **Refresh Atlas**: each running backend serves a matching snapshot of its frontend, including lazy imports. `npm test` runs offline fixture tests; it never uses credentials or edits personal data.
 
-Settings → App exports an integration developer kit: provider contracts/scaffold/tests plus an independent Inbox URL producer for iCloud, Google Drive or local managed folders. Install only trusted model plugins: they execute local code and receive their configured prompts/credentials.
+## Current experience
 
-## Phone and Chrome sharing
+- **Tiles:** shared hex grid, compact multi-cell parent capitals, hierarchy shades, animated river roads, selection highlighting and whole-sibling semantic zoom. **Graph:** original free-form coordinates and curved links. Their layouts/cameras are separate from underlying graph data.
+- Node details share the desktop window with the map; mobile details use a bottom sheet. Dragging reparents a branch; graph-only Undo and Re-layout stay in the map toolbar.
+- Node timelines show linked artifacts by event date, newest first, with separate undated entries. Dates retain source precision; timestamp display uses UTC calendar dates.
+- Add an artifact through compact URL/file intake. URLs require confirmation; files upload directly. Originals remain local and summaries, titles, event dates and topic suggestions (prefer specific children, allow relevant parent and author matches) are generated separately. Suggested topics use Parent › Topic labels, toggles, explicit Apply and Suggest more.
+- Artifact details provide recoverable Trash/Restore, Read and Star icons, PDF/new-tab and download actions, and linked-topic navigation. Timeline cards have no Read/Star controls. Metadata changes can be requested through artifact chat.
+- Discuss resumes the last thread for a node or artifact; Manage threads supports side conversations and forks. Local chat uses a separate web-enabled agent runtime plus bounded Atlas tools. Model/effort are selectable. Replies support Markdown, code, diagrams and citations. Question-list UI is paused.
+- Stable UUID URLs restore node/artifact details and conversations on refresh.
 
-Settings → Library contains the one-time iPhone Shortcut guide. It writes a URL into a fixed per-graph Inbox folder without asking for a path on every share. Desktop Atlas must be running to collect. Review pending captures in Workspace → Inbox, then Keep or Discard. Reading does not publish the artifact.
+- **Workspace and Inbox:** resume saved work and conversations; review staged captures before Keep publishes them to the store.
+- **Study and Excerpts:** read saved material, ask contextual questions, save personal notes, or explicitly highlight excerpts collected across artifacts.
+- **Planning:** graph-scoped priorities and task sections, shared assistant, linked source pills, context timeline and searchable archive.
+- **Dashboard:** saved visual tiles with conversations and entry-triggered refresh intervals.
+- **Projects:** curate live graph/artifact context for one external Codex, Claude Code, Grok Build, Antigravity or compatible launcher session; focus/resume it and inspect LLM-generated progress. Work files stay in the external workspace.
+- **Import & Review:** extract photos/audio into editable drafts, apply glossary corrections, then explicitly save an artifact.
+- **Mobile Reader:** separate read-only iPhone/iPad app for saved graph content and Planning; no mobile assistant or task writes.
 
-The optional [Chrome Capture 0.7.2 ZIP](https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.7.2) is available separately. Open Atlas once and Load unpacked from the extracted atlas-chrome-capture-0.7.2 folder. The extension identity is unchanged from 0.3.0. It saves into the desktop app and wakes it when closed. No localhost browser tab is required. Permissions are unchanged from 0.7.1. Pair this extension with Atlas 0.12.0 for the latest source capture and reading fixes. Unpacked extensions require replacing the extracted folder and clicking Reload in chrome://extensions. Windows native-host integration and Chrome Web Store updates are not included.
+## Local data and configuration
 
-## Storage and limits
+Personal records live in `iCloud Drive/Agents/Atlas/Data/Graphs/<name>--<short UUID>/`: graph, artifacts, discussions, Understanding, layouts and workspace preferences are independent per graph. `.local/storage.json` is the installation's data locator; old `.local` records are recovery copies. Back up the whole Data directory and its manifest; never commit it. See [Storage](docs/STORAGE.md).
 
-Use a local library or a folder managed by iCloud Drive/Google Drive. Use one writing computer at a time, wait for synchronization before switching, and keep backups. Export/import transfers selected graphs and their content; it does not transfer credentials or plugins. Inbox v1 accepts URL envelopes, not arbitrary local files. Photos / audio import stages sources for extraction, glossary cleanup and review before saving an artifact. Optional audio transcription requires a separately configured, separately billed API credential. The iOS app has a separate TestFlight release process; this download updates only the Mac app.
+For browser development, the ignored `.env.local` contains provider configuration. Desktop installations instead use Settings and encrypted credentials; they do not automatically import that file. The current generation provider uses Codex/ChatGPT sign-in; API-key billing is a separate opt-in. See [LLM](modules/llm/README.md) and [conversation runtime](modules/conversation-runtime/README.md). `X_BEARER_TOKEN` enables official X API capture; without it, capture uses a labeled partial embed preview. Configured API failures are reported, not silently downgraded. Reviewed audio import is available with a separately configured transcription credential; arbitrary video transcription remains outside that workflow.
 
-Windows/Intel builds, signed automatic installation and simultaneous multi-device conflict resolution are not included. Runtime JavaScript is minified but Electron applications can be inspected. This packaged distribution is not an open-source license grant; third-party components retain their licenses.
+## Releases
+
+[Source and downloads](https://github.com/ethanyanjiali/frontier-atlas-downloads)
+
+Publish only when explicitly requested; use patch versions for fixes and minor versions for compatible new features. Desktop, extension and mobile have separate lifecycles. `npm run build:snapshot` captures graph/artifacts and original bytes into an ignored Worker, without changing local records. `npm run preview:snapshot` serves it on port 4174. Hosted releases are read-only: no uploads, edits, model calls or live chat; discussion histories remain local. Use `npm run build:snapshot -- --text-only` for the current metadata/text-only release: saved tile placements are included, but originals/PDFs stay local and their download controls are hidden. Source pushes do not publish. Credentials, personal data, generated Workers and release archives stay out of GitHub. See [release module](modules/release/README.md).
+
+## Development guide
+
+Start with [AGENTS.md](AGENTS.md), [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md), and the relevant module README. Features own their storage/UI/routes/tests and connect through events or injected interfaces. Maintain documentation and reasoning alongside changes. [Current code review](docs/REVIEW-2026-12-09.md) records verification and limits.
+
+Chrome capture is independently versioned and released; see [extension module](modules/browser-capture/README.md). Saved HTML can receive a separate reading PDF with embedded available charts; arXiv links capture the official PDF. Originals remain unchanged and missing images are reported. See [storage proposal](docs/STORAGE.md) before expanding hosted storage.
+
+## Desktop Understanding workspace prototype
+Open **Workspace** from the graph for a mixed recent-artifact/discussion feed. The right pane switches between the selected discussion and a topic's Understanding. Node details also expose Artifacts/Understanding. Ask any discussion to revise the topic’s Understanding; review additions/removals and **Approve revision** to create an official checkpoint. Multiple threads share one pending proposal and approved history. History and reviewed restoration preserve earlier understanding; references to other topics retain the approved source revision used. No direct editor or Preview tab. Workspace is disabled on mobile. Workspace has Recent work, Discussions and Inbox queues. iPhone Shortcuts or independent producers can drop URL envelopes into the graph’s managed-folder Inbox. Collection runs on entry and every five minutes while its desktop backend is running. Captures stay pending until Keep; opening only marks the Inbox receipt read.
+
+Understanding data lives in the selected graph’s `Understanding/understanding.json`; include it in library backups. This prototype is local-only and not exported by the existing read-only snapshot. Module entry points: [recent work](modules/recent-work/README.md), [Understanding](modules/understanding/README.md), [revision agent](modules/revision-agent/README.md).
+
+## Portable data
+
+Personal data now lives in `iCloud Drive/Agents/Atlas/Data`, with independent readable directories keyed by graph UUID, and sibling `Backups/`. The source installation stores only a data-folder locator and local credentials. Tile Re-layout Undo survives refresh/restart; randomized alternatives preserve each top-level topic's direction within 30 degrees. See [Storage](docs/STORAGE.md) and [Library module](modules/library/README.md) for migration and opening the library on another computer. The desktop graph dock and File → New window support independent graph windows. Settings → Library exports selected graphs as one archive and imports updates by UUID with a backup. The portable library excludes installation credentials and plugins.
+
+## Historical desktop 0.10.0 readiness
+The desktop release includes staged photo/audio import, linked-page artifact collection and same-window Dashboard with entry-triggered freshness checks. See [download/install instructions](docs/DESKTOP-DOWNLOADS.md), [release notes](docs/releases/0.10.0.md), and the [module/interface readiness review](docs/REVIEW-2026-11-26.md) before adding features. Source pushes run tests; desktop publication and iOS/TestFlight distribution remain separate explicit operations.

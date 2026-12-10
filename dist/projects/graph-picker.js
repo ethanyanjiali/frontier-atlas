@@ -1,0 +1,26 @@
+import {projectApi as api} from './api.js';
+// Project-owned staging UI. The graph owns selection rendering and pointer behavior.
+export function mountProjectGraphPicker({document:doc=document,onDone=()=>{},onCancel=()=>{}}={}){
+ let current=null,choices=new Map(),bar,chooser,pendingSource,busy=false,epoch=0;
+ const emit=(type,detail)=>doc.dispatchEvent(new CustomEvent(type,{detail}));
+ function stop(){epoch++;current=null;choices.clear();bar?.remove();bar=null;emit('atlas:graph-pick-mode',{active:false,ids:[]});}
+ function cancel(){if(busy)return;const id=current?.project.id;stop();if(id)onCancel(id);}
+ function render(){if(!current)return;if(!bar){bar=doc.createElement('section');bar.className='project-branch-picker';bar.setAttribute('aria-label','Choose project branches');doc.body.append(bar);}bar.replaceChildren();
+ const heading=doc.createElement('div');heading.className='project-pick-heading';const title=doc.createElement('strong');title.textContent=current.project.name;const hint=doc.createElement('span');hint.textContent='Select branches';heading.append(title,hint);bar.append(heading);
+ const selected=doc.createElement('div');selected.className='project-pick-chips';for(const [id,node]of choices){const b=doc.createElement('button');b.textContent=node.title+' ×';b.title='Remove '+node.title;b.disabled=busy;b.onclick=()=>{choices.delete(id);render();};selected.append(b);}if(choices.size)bar.append(selected);
+ const controls=doc.createElement('div');controls.className='project-pick-controls';const cancelButton=doc.createElement('button');cancelButton.textContent='Cancel';cancelButton.disabled=busy;cancelButton.onclick=cancel;const save=doc.createElement('button');save.className='primary';save.textContent=busy?'Adding…':choices.size?'Add '+choices.size+(choices.size===1?' branch':' branches'):'Add branches';save.disabled=busy||!choices.size;save.onclick=commit;controls.append(cancelButton,save);bar.append(controls);
+ const error=doc.createElement('p');error.className='project-pick-error';error.setAttribute('role','status');error.hidden=true;bar.append(error);emit('atlas:graph-pick-mode',{active:true,ids:[...choices.keys()]});
+ }
+ async function commit(){if(busy||!choices.size)return;busy=true;render();const id=current.project.id;try{await api('/'+id+'/branches',{version:current.project.version,ids:[...choices.keys()]});busy=false;stop();onDone(id);}catch(e){busy=false;render();const error=bar.querySelector('.project-pick-error');error.hidden=false;error.textContent=e.message;try{current=await api('/'+id);}catch{}}}
+ async function start(id,source){const token=++epoch;const next=await api('/'+id);if(token!==epoch)return;if(!next.canWrite)throw Error('This graph is read-only.');current=next;choices=new Map();if(source)choices.set(source.uuid||source.id,source);emit('atlas:workspace-close');emit('atlas:artifact-close',{navigation:false});emit('atlas:discussion-close',{});render();}
+ function select(event){if(!current||busy)return;const node=event.detail,id=node?.uuid||node?.id;if(!id)return;choices.has(id)?choices.delete(id):choices.set(id,node);render();}
+ doc.addEventListener('atlas:graph-picked',select);
+ doc.addEventListener('keydown',e=>{if(current&&e.key==='Escape'&&!e.target.closest?.('#graph-search')&&!e.defaultPrevented&&!doc.querySelector('dialog[open]')){e.preventDefault();e.stopImmediatePropagation();cancel();}},true);
+ async function choose(source){pendingSource=source;if(!chooser){chooser=doc.createElement('dialog');chooser.className='project-destination';doc.body.append(chooser);}chooser.replaceChildren();const header=doc.createElement('header'),title=doc.createElement('h2');title.textContent='Add branch to project';const close=doc.createElement('button');close.className='icon';close.textContent='×';close.setAttribute('aria-label','Close');close.onclick=()=>chooser.close();header.append(title,close);chooser.append(header);const list=doc.createElement('div');list.className='project-destination-list';chooser.append(list);chooser.showModal();
+ const error=doc.createElement('p');error.className='project-pick-error';error.setAttribute('role','status');chooser.append(error);
+ try{const state=await api();if(!state.canWrite)throw Error('This graph is read-only.');const projects=state.projects.filter(p=>!['completed','abandoned'].includes(p.status)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));for(const p of projects){const b=doc.createElement('button');b.textContent=p.name;b.onclick=async()=>{try{await start(p.id,pendingSource);chooser.close();}catch(e){error.textContent=e.message;}};list.append(b);}
+ const form=doc.createElement('form'),input=doc.createElement('input'),create=doc.createElement('button');input.placeholder='New project';input.setAttribute('aria-label','New project name');input.required=true;input.maxLength=160;create.textContent='Create';form.append(input,create);chooser.append(form);form.onsubmit=async e=>{e.preventDefault();create.disabled=true;try{const p=await api('',{name:input.value});await start(p.id,pendingSource);chooser.close();}catch(e){error.textContent=e.message;}finally{create.disabled=false;}};
+ }catch(e){error.textContent=e.message;}
+ }
+ return {start,choose,stop};
+}

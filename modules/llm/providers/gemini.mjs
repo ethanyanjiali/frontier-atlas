@@ -1,0 +1,5 @@
+import {configuredModels,endpoint,jsonRequest,imageData,result} from './api-common.mjs';
+export function geminiProvider({fetcher=fetch}={}){return {models:configuredModels,defaultEffort:'default',async generateText(config,{instructions,input,images=[],jsonSchema,maxOutputTokens=700}){
+ const data=await jsonRequest(fetcher,endpoint(config,'https://generativelanguage.googleapis.com/v1beta')+'/models/'+encodeURIComponent(config.model.replace(/^models\//,''))+':generateContent',{'x-goog-api-key':config.apiKey},{systemInstruction:{parts:[{text:instructions}]},contents:[{role:'user',parts:[{text:input},...images.map(url=>({inlineData:imageData(url)}))]}],generationConfig:{maxOutputTokens,...(jsonSchema?{responseMimeType:'application/json',responseJsonSchema:jsonSchema}:{})}});
+ if(data.candidates?.[0]?.finishReason==='MAX_TOKENS')throw Error('Gemini output limit reached.');return result((data.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join(''),config,'gemini',data.usageMetadata);
+}};}

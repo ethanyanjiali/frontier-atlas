@@ -1,0 +1,4 @@
+import {checkExtensionUpdate} from './updates.js';
+const version=chrome.runtime.getManifest().version,status=document.querySelector('#status'),download=document.querySelector('#download');document.querySelector('#version').textContent='Installed version '+version;
+async function check(){download.hidden=true;status.textContent='Checking GitHub…';try{const next=await checkExtensionUpdate(version);status.textContent=next?'Version '+next.version+' is available.':'No newer published extension version found.';if(next){download.href=next.url;download.hidden=false;}}catch(e){status.textContent=e.message;}}
+document.querySelector('#check').onclick=check;document.querySelector('#reload').onclick=async()=>{try{const result=await chrome.runtime.sendMessage({type:'atlas:reload-extension'});if(result?.error)status.textContent=result.error;}catch{status.textContent='Extension reloaded. You can close this tab.';}};await check();

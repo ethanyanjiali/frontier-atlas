@@ -1,0 +1,12 @@
+{
+  "sidecar": {
+    "command": "python3",
+    "script": "bridge-example.py",
+    "args": ["--port", "9000"],
+    "healthUrl": "http://127.0.0.1:9000/health",
+    "urlField": "endpoint",
+    "credentialField": "token",
+    "tokenFile": "~/.atlas-example-bridge/token",
+    "readyTimeoutMs": 10000
+  }
+}

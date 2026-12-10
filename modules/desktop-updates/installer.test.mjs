@@ -1,0 +1,12 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {EventEmitter} from 'node:events';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {nativeInstaller} from './installer.mjs';
+async function fixture(t,behavior){const dir=await mkdtemp(join(tmpdir(),'atlas-native-update-'));t.after(()=>rm(dir,{recursive:true,force:true}));const file=join(dir,'app.zip');await writeFile(file,'verified fixture');const autoUpdater=new EventEmitter();let feed,quits=0;autoUpdater.setFeedURL=x=>{feed=x.url;};autoUpdater.checkForUpdates=()=>{void behavior(autoUpdater,()=>feed).catch(e=>autoUpdater.emit('error',e));};autoUpdater.quitAndInstall=()=>quits++;return {file,autoUpdater,feed:()=>feed,quits:()=>quits,installer:nativeInstaller({autoUpdater,timeout:1000})};}
+test('native installation serves only the verified archive behind a private loopback feed',async t=>{
+ const f=await fixture(t,async(native,feed)=>{
+  const url=feed();assert.equal(new URL(url).hostname,'127.0.0.1');assert.equal((await fetch(new URL('/app.zip',url))).status,404);
+  const metadata=await (await fetch(url)).json();assert.equal(new URL(metadata.url).origin,new URL(url).origin);assert.equal((await fetch(metadata.url,{method:'POST'})).status,404);assert.equal(await (await fetch(metadata.url)).text(),'verified fixture');native.emit('update-downloaded');
+ });assert.throws(()=>f.installer.quitAndInstall(),/Prepare/);await Promise.all([f.installer.prepare(f.file,{size:16,version:'1.0.0'}),f.installer.prepare(f.file,{size:16,version:'1.0.0'})]);assert.equal(f.quits(),0);f.installer.quitAndInstall();assert.equal(f.quits(),1);await assert.rejects(fetch(f.feed()));assert.equal(f.autoUpdater.listenerCount('update-downloaded'),0);
+});
+test('signature failure leaves restart unavailable and native diagnostics private',async t=>{const f=await fixture(t,async native=>native.emit('error',Error('secret /private/path')));await assert.rejects(f.installer.prepare(f.file,{size:16,version:'1.0.0'}),e=>/matching Developer ID/.test(e.message)&&!e.message.includes('secret'));assert.throws(()=>f.installer.quitAndInstall(),/Prepare/);await assert.rejects(fetch(f.feed()));});
+test('changed or missing archive never reaches native installer',async t=>{const f=await fixture(t,async()=>assert.fail());await assert.rejects(f.installer.prepare(f.file,{size:17}),/no longer available/);assert.equal(f.feed(),undefined);});

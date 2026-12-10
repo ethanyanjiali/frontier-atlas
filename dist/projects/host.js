@@ -1,0 +1,12 @@
+import {mountProjectGraphPicker} from './graph-picker.js';
+export function mountProjects({document:doc=document,window:win=window}={}){
+ let dialog,frame,previousTitle,opener,ready=false,pendingProject=null;
+ const style=doc.createElement('link');style.rel='stylesheet';style.href='/projects/host.css';doc.head.append(style);
+ const picker=mountProjectGraphPicker({document:doc,onDone:id=>open({projectId:id}),onCancel:id=>open({projectId:id})});
+ const showProject=()=>{if(ready&&pendingProject){frame.contentWindow.postMessage({type:'atlas-projects-show',projectId:pendingProject},win.location.origin);pendingProject=null;}};
+ const active=()=>frame?.contentWindow?.postMessage({type:'atlas-projects-active',active:dialog.open},win.location.origin);
+ function restore(){if(dialog?.open)return;active();doc.title=previousTitle;opener?.focus();}
+ function close(){if(dialog?.open){dialog.close();restore();}}
+ function open({projectId}={}){if(projectId)pendingProject=projectId;picker.stop();if(!dialog){dialog=doc.createElement('dialog');dialog.className='projects-host';dialog.setAttribute('aria-label','Projects');frame=doc.createElement('iframe');frame.title='Projects';frame.src='/projects.html?embedded=1';dialog.append(frame);doc.body.append(dialog);dialog.addEventListener('cancel',e=>{e.preventDefault();frame.contentWindow?.postMessage({type:'atlas-projects-escape'},win.location.origin);});dialog.addEventListener('close',restore);win.addEventListener('message',e=>{if(e.origin===win.location.origin&&e.source===frame.contentWindow){if(e.data?.type==='atlas-projects-close')close();if(e.data?.type==='atlas-projects-navigate'&&/^[-\w]{1,160}$/.test(e.data.artifactId||'')){close();doc.dispatchEvent(new CustomEvent('atlas:artifact-open',{detail:{id:e.data.artifactId}}));}if(e.data?.type==='atlas-projects-ready'){ready=true;active();showProject();}if(e.data?.type==='atlas-projects-pick'){const id=e.data.projectId;if(!/^[0-9a-f-]{36}$/.test(id||''))return;picker.start(id).then(close).catch(error=>frame.contentWindow.postMessage({type:'atlas-projects-error',message:error.message},win.location.origin));}}});}if(!dialog.open){previousTitle=doc.title;opener=doc.activeElement;dialog.showModal();doc.title='Atlas Projects';}active();showProject();frame.focus();}
+ doc.addEventListener('atlas:projects-open',e=>open(e.detail||{}));return {open,close,addBranch:source=>picker.choose(source)};
+}

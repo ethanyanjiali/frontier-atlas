@@ -1,0 +1,5 @@
+import {configuredModels,endpoint,jsonRequest,result} from './api-common.mjs';
+export function openrouterProvider({fetcher=fetch}={}){return {models:configuredModels,defaultEffort:'default',async generateText(config,{instructions,input,images=[],jsonSchema,maxOutputTokens=700}){
+ const data=await jsonRequest(fetcher,endpoint(config,'https://openrouter.ai/api/v1')+'/chat/completions',{Authorization:`Bearer ${config.apiKey}`},{model:config.model,provider:{require_parameters:true,allow_fallbacks:false},messages:[{role:'system',content:instructions},{role:'user',content:[{type:'text',text:input},...images.map(url=>({type:'image_url',image_url:{url}}))]}],max_tokens:maxOutputTokens,...(jsonSchema?{response_format:{type:'json_schema',json_schema:{name:'atlas_result',strict:true,schema:jsonSchema}}}:{})});
+ if(data.error)throw Error('OpenRouter request failed.');if(data.choices?.[0]?.finish_reason==='length')throw Error('OpenRouter output limit reached.');return {...result(data.choices?.[0]?.message?.content,config,'openrouter',data.usage),model:data.model||config.model};
+}};}

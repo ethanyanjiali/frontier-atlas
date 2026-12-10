@@ -1,0 +1,41 @@
+name: Module and contract tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:provider-kit
+      - name: Print preview CSP regression
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-print-csp-smoke.mjs
+      - name: Shared artifact presentation regression
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-artifact-host-smoke.mjs
+      - name: Podcast supplement regression
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-podcast-supplements-smoke.mjs
+      - name: Dashboard navigation regression
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-dashboard-host-smoke.mjs
+      - name: Projects handoff and navigation regression
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-projects-smoke.mjs
+      - name: Study captions and creator chapters regression
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-study-smoke.mjs
+      - name: Study PDF supplement switching regression
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-study-sources-smoke.mjs
+      - name: Inline Study images
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-study-images-smoke.mjs
+      - name: Desktop source refresh and API revision regression
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-refresh-smoke.mjs
+      - name: Shared appearance and navigation Escape
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-presentation-smoke.mjs
+      - name: Planning appearance and interactions
+        run: xvfb-run -a ./node_modules/.bin/electron --no-sandbox scripts/desktop-planning-smoke.mjs

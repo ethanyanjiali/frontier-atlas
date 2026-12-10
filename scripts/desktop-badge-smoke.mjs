@@ -1,0 +1,12 @@
+import {app,BrowserWindow} from 'electron';import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {join,resolve} from 'node:path';import {tmpdir} from 'node:os';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
+app.whenReady().then(async()=>{app.dock?.hide();const dir=await mkdtemp(join(tmpdir(),'atlas-badges-')),w=new BrowserWindow({show:false,width:900,height:500,webPreferences:{sandbox:true,contextIsolation:true}});
+try{
+ const styles=['dist/style.css','dist/artifacts/style.css','dist/recent-work/style.css'].map(p=>`<link rel="stylesheet" href="${pathToFileURL(resolve(p)).href}">`).join('');
+ await writeFile(join(dir,'index.html'),`<!doctype html>${styles}<div class="recent-header" style="margin:40px"><div class="recent-queue-toggle"><button>Recent work</button><button>Discussions</button><button id="inbox" class="workspace-inbox-indicator">Inbox<span class="workspace-inbox-badge">99+</span></button></div></div><nav class="graph-library-actions"><button id="workspace" class="artifact-float workspace-inbox-indicator">Workspace<span class="workspace-inbox-badge">1</span></button><button class="artifact-float">Artifacts</button><button class="artifact-float">Settings</button><button class="artifact-float">Refresh</button></nav>`);
+ await w.loadFile(join(dir,'index.html'));
+ const results=await w.webContents.executeJavaScript(`['workspace','inbox'].map(id=>{const button=document.getElementById(id),badge=button.querySelector('span'),b=button.getBoundingClientRect(),r=badge.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(button.firstChild);const text=range.getBoundingClientRect();return {id,clear:r.bottom<=text.top||text.right<=r.left,own:badge.offsetParent===button,floating:r.top<b.top&&r.right>b.right&&r.right-b.right<=10&&b.top-r.top<=10};})`);
+ for(const result of results){assert.ok(result.clear,result.id+' badge must not cover label');assert.ok(result.own,result.id+' badge must be anchored to its button');assert.ok(result.floating,result.id+' badge must float just over its own corner');}
+ await writeFile('/private/tmp/atlas-badges.png',(await w.webContents.capturePage()).toPNG());console.log('PASS: Workspace and Inbox numeric badges float over their own corners without overlapping labels.');
+}finally{w.destroy();await rm(dir,{recursive:true,force:true});app.quit();}
+
+}).catch(error=>{console.error(error);app.exit(1);});

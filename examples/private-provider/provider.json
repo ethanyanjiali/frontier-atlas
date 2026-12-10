@@ -1,0 +1,27 @@
+{
+  "apiVersion": 1,
+  "id": "private-lab",
+  "label": "Private lab",
+  "entry": "provider.mjs",
+  "fields": [
+    {
+      "key": "endpoint",
+      "label": "API base URL",
+      "type": "text"
+    },
+    {
+      "key": "token",
+      "label": "Access token",
+      "type": "secret",
+      "required": true
+    }
+  ],
+  "capabilities": {
+    "webSearch": false
+  },
+  "version": "1.0.0",
+  "conversation": {
+    "instructions": "Use internal evidence when configured and relevant. Distinguish internal sources from public web research.",
+    "internalTools": false
+  }
+}

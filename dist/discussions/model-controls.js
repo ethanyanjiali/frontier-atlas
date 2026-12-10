@@ -1,0 +1,5 @@
+// Shared model/effort presentation; callers own saved conversation settings.
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const effortLabel=value=>(value==='xhigh'?'Extra high':value.charAt(0).toUpperCase()+value.slice(1))+' effort';
+export function modelOptions(catalog,model){const selected=model||catalog.defaultModel||'',options=[...(catalog.models||[])];if(selected&&!options.some(m=>m.id===selected))options.push({id:selected,label:selected+' (unavailable)'});return options.map(m=>`<option value="${esc(m.id)}" ${m.id===selected?'selected':''}>${esc(m.label||m.id)}</option>`).join('')||'<option value="">Configured provider</option>';}
+export function effortOptions(catalog,model,effort){const levels=catalog.models?.find(m=>m.id===(model||catalog.defaultModel))?.efforts||[catalog.defaultEffort||'none'],selected=levels.includes(effort)?effort:levels.includes(catalog.defaultEffort)?catalog.defaultEffort:levels[0];return levels.map(v=>`<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(effortLabel(v))}</option>`).join('');}

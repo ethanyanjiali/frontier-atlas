@@ -1,0 +1,33 @@
+import {articleContent} from './article.mjs';
+import {decodeEntities} from '../../lib/text-entities.mjs';
+import {youtubeTranscript} from './youtube-chapters.mjs';
+export {decodeEntities} from '../../lib/text-entities.mjs';
+export function htmlText(html){return decodeEntities(html.replace(/<!--[\s\S]*?-->/g,'').replace(/<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<(?:br\b[^>]*|\/(?:p|div|h[1-6]|li|section|article))>/gi,'\n').replace(/<[^>]+>/g,' ')).replace(/[ \t]+/g,' ').trim();}
+export function sourceContent(raw,mimeType){
+  if(mimeType==='text/html'){
+    return articleContent(raw);
+  }
+  if(mimeType==='application/json'){
+    try{
+      const value=JSON.parse(raw);
+      if(value.schema==='atlas.x.v1'){
+        const post=value.data,author=value.includes?.users?.find(u=>u.id===post.author_id);
+        const teaser=post.note_tweet?.text||post.text||'',article=post.article;
+        const body=typeof article?.plain_text==='string'?article.plain_text.trim():'';
+        const articleLink=post.entities?.urls?.some(link=>{try{const u=new URL(link.expanded_url);return ['x.com','twitter.com'].includes(u.hostname)&&/^\/i\/article\/\d+/.test(u.pathname);}catch{return false;}});
+        const hasArticle=!!article||!!articleLink;
+        return {title:(article?.title||teaser.split('\n')[0]).slice(0,120),text:[author?`${author.name} (@${author.username})`:'',post.created_at||'',article?.title||'',body||teaser].filter(Boolean).join('\n\n'),basis:hasArticle?(body?'article':'article-preview'):'post',partial:hasArticle&&!body};
+      }
+      if(value.schema==='atlas.youtube.v1'){
+        const transcript=youtubeTranscript(value);
+        return {...transcript,title:value.metadata?.title||'',text:transcript.text||value.metadata?.description||'',basis:transcript.text?'transcript':'metadata-only',...(transcript.text?{textFormat:'youtube-captions-v2'}:{}),partial:!!value.transcript?.partial};
+      }
+    }catch{}
+    try{const value=JSON.parse(raw);if(value.html&&typeof value.html==='string'&&value.provider_name){const text=htmlText(value.html);return {title:text.split('\n')[0].slice(0,120),text:`${value.author_name||''}\n${text}`,basis:value.provider_name==='X'||value.provider_name==='Twitter'?'embed-preview':'text',partial:value.provider_name==='X'||value.provider_name==='Twitter'};}}catch{}
+  }
+  if(mimeType==='application/pdf'){
+    const title=raw.match(/\/Title\s*\(((?:\\.|[^\\)])*)\)/)?.[1]?.replace(/\\([()\\])/g,'$1')||'';
+    return {title,text:''};
+  }
+  return {title:'',text:/^(text\/|application\/(json|xml|javascript))/.test(mimeType)?raw:''};
+}

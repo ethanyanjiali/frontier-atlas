@@ -1,0 +1,74 @@
+# Artifact storage: current contract and proposed next step
+
+## Current behavior — 2026-11-18
+
+Atlas now uses one portable library at `iCloud Drive/Agents/Atlas/Data`. The manifest `atlas.json` identifies the library and registered graphs. Each `Graphs/<name>--<short UUID>/` directory owns graph data, artifacts, discussions, Understanding revisions, tile layouts/Undo history and workspace preferences. See [the library module](../modules/library/README.md) for exact paths, schemas, migration, failure boundaries and second-installation setup.
+
+The installation's ignored `.local/storage.json` is only a locator (`dataRoot`), not user content. Credentials remain installation-local and are not included in migration. Legacy project records remain recovery copies; the duplicate former `Atlas/Artifacts` folder was hash-verified against Data and moved to macOS Trash at the user’s request. New writes use Data. `Backups/` contains a verified migration report, record/config backups and the recovered browser layout snapshots.
+
+The library is single-writer. iCloud synchronizes files but is not a cross-computer transaction/merge service. The Electron sidebar creates and switches independent graphs. Each window chooses its graph, and same-graph windows share one writer backend. The registry remains portable; the last graph selection is an installation preference. Browser state imports once for the migrated graph. Subsequent layouts and re-layout Undo history are server-owned, so an old tab cannot silently overwrite newer persisted state.
+
+On explicit publication, the release module resolves this same library and verifies/embeds active artifact bytes into a read-only Worker snapshot. It does not read the Mac or iCloud after deployment. The packaging guard remains 20 MiB including sidecars; hosted object storage remains the separate proposal below. The current release uses explicit text-only publication: metadata and extracted saved text plus tile placement, without binary files. Remote object storage remains deferred.
+
+## Decision proposed 2026-11-16
+
+Keep iCloud as the local archive. Add private object storage (prefer Cloudflare R2 through the hosting platform) for published artifact copies when implementing the next storage revision. No migration or storage binding is activated in this release.
+
+Apple offers iCloud Drive sharing links, but those are a sharing interface rather than a direct personal-Drive filesystem mount for our hosted Worker. CloudKit JS supports an app's CloudKit databases; it does not expose this existing personal Drive folder. Avoid public share links as the app's private artifact backend.
+
+Proposed replaceable storage contract: `put(key, bytes, expectedHash)`, `head(key)`, and `get(key, range)` behind a server-side adapter. Keep stable artifact UUIDs; derive immutable blob keys from SHA-256 and retain content type/size/hash metadata. Keep local disk and hosted R2 adapters separate from capture, enrichment and graph code.
+
+Publication should upload only missing immutable objects, verify them, then activate a versioned metadata manifest atomically. Failed uploads must leave the previous release readable. Serve authenticated same-origin file endpoints with byte ranges; never expose bucket credentials or a public bucket. Confirm the hosting authentication boundary before enabling any blob endpoint. The initial remote version can remain read-only; a database and write concurrency protocol are separate work if hosted editing is later requested.
+
+Trash and old snapshots retain blobs until a separately designed retention policy can prove they are unreferenced. No automatic purge. Back up the metadata manifest along with blobs; object storage alone is not a complete backup. Estimate storage/operation costs once expected collection size and access pattern are known.
+
+## Sources
+
+- [Apple: share iCloud Drive files and folders](https://support.apple.com/guide/icloud/share-files-and-folders-mm708256356b/1.0/icloud/1.0)
+- [Apple: CloudKit JS](https://developer.apple.com/documentation/cloudkitjs)
+- [Cloudflare: R2 pricing and operation categories](https://developers.cloudflare.com/r2/pricing/)
+
+Motivation: avoid repeatedly bundling every PDF into application code while keeping offline originals, explicit publication, private access and replaceable modules.
+
+## Desktop 0.10.0 additions — 2026-11-26
+Per-graph `Imports/drafts.json` owns the glossary and unfinished photo/audio review; UUID source and compact image files live beside it. Explicit approval creates an artifact through an injected interface; only after commit are duplicate new-image draft blobs removed. `Dashboard/config.json` owns configuration and `Dashboard/<UUID>.json` owns conversations, output history and refresh plans/timestamps. All are included in current `.atlas-library` transfers; arbitrary files, credentials and temporary write files remain excluded. Old archives still import; transferring new Dashboard records requires 0.10.0 or newer on the receiving installation. No migration or automatic rewriting of an existing library is performed by this release.
+
+## Planning — 2026-11-26
+Each graph owns `Planning/planning.json`: separate priorities, tasks, append-only context history, completed/abandoned archive and continuous planning chat. `atlasPaths` resolves its directory, including the legacy single-graph fallback. There is no library-wide Planning store or cross-graph task assignment. Selected-graph `.atlas-library` transfers preserve this file byte-for-byte; sibling graphs and temporary files remain excluded. New archives containing Planning require an app with this allowlist addition; older archives without Planning remain valid. Opening an older graph creates an empty store, without changing graph/artifact records.
+
+### Inbox drafts — 2026-11-28
+Unaccepted Inbox captures are physically stored in `Graphs/<graph>/Inbox/Drafts/{index.json,objects/}`. They never enter the saved `Artifacts/index.json` or artifact Trash until Keep publishes them. Normal URL captures do not deduplicate against drafts. Keep verifies/copies bytes before committing the saved record, then removes the draft; restart reconciles an already-published Keep receipt. Library export/import preserves and validates both stores. Draft deletion removes its bytes without adding a Trash artifact.
+
+## Projects — 2026-12-04
+
+Each graph owns `Projects/projects.json` (schema 1): names/objectives, status, scope/exclusions, one current session reference, historical checkpoint attribution, checkpoints and last-shared source fingerprints. Optional additive fields hold the current-state summary, first-start time, automatic-check preference and exact-session activity baseline (hashed identity/byte count/mtime, no log content). Planned/Active is derived; terminal states persist and legacy Paused is normalized only on a normal write. Progress checks also persist their running/error/complete state and bounded agent reply evidence; interrupted checks become retryable after restart. No project work files, generated source summaries or client credentials are stored there. Selected sources remain in their original feature stores. Library transfer preserves project bytes and excludes auxiliary connection/temporary files. The external handoff token registry is memory-only, scoped and short-lived; a local or downloaded CONTEXT.md contains a token and is not a portable library record. See [Projects storage and access contract](../modules/projects/README.md).
+
+2026-12-05: session records optionally add an absolute external `directory`, `launchState` (`prepared`/`opened`) and `openedAt`. The native ID is persisted before Terminal dispatch and reused after failure; prepared-only sessions do not imply Active. Native clients own their history and work files. Automatic handoff files live in private OS temporary directories and are cleaned when the adapter closes; they are not exported with the library.
+
+2026-12-05 silent resume: session records may also carry `contextFile`, a non-secret absolute pointer to the original private handoff. New handoffs now live under local Application Support; legacy OS temporary paths remain supported. The document/token is still excluded from library storage and transfer. The adapter checks the dedicated local connection root or legacy OS temp root, Atlas directory prefix, current owner, permissions and symlinks before renewing it. This allows prompt-free resumes and backend restarts to retain the same path the agent already knows.
+
+2026-12-05 — Disconnect clears currentSessionId/check/activity/handoff state and revokes live capabilities, preserving source selections, summaries, historical sessions and checkpoint attribution. Agent clients may be plugin:<stable-plugin-id>; executable paths/arguments stay in machine-local approved plugin manifests. An unavailable plugin does not invalidate saved project JSON or trigger fallback.
+
+### Supplemental-file removal — 2026-12-06
+
+Artifact supplement deletion atomically removes the selected `supplemental:true` entry from the active attachment inventory before unlinking its object. Original capture files cannot be deleted individually. The summary is invalidated and regenerated from remaining evidence. Bytes still referenced by another record or a historical capture remain retained; active attachment and project file access follows only the current inventory. Existing Study snapshots/annotations remain historical evidence. See the Artifact module's `removeSupplement` contract and regression tests.
+
+
+### Study PDF variants — 2026-12-07
+
+`Studies/studies.json` remains schema 1. Its default records retain artifact UUID keys; individually selected PDF supplements add `<artifactId>:<attachmentKey>` entries. `Study.id` stays the artifact UUID and `sourceKey` identifies the file. The library archive already transfers this entire independent store, so no copy/migration of source files or old annotations occurs. Source removal retains historical Study text but denies current page access. Canonical thread metadata and graph-scoped reader preferences carry the optional source key.
+
+### Planning closure queue — 2026-12-07
+Completion notes and additive per-item `enrichment` jobs commit together in `Planning/planning.json`. Pending/running jobs recover at startup; completed jobs do not replay. Job identity and item version guard late updates. Captured source excerpts/provenance live only in that task's context timeline; no artifact copies are created. Existing schema-1 records and graph-local transfer remain compatible.
+
+Study contextual image placement (2026-12-07) is additive `imageLayout` state alongside the pinned source, keyed by a fingerprint of source hash and image identities. It stores validated paragraph-end offsets and provenance (`contextual`), job/error status and unmatched count. Source bytes, section boundaries and annotation offsets are unchanged. Running jobs become retryable errors at startup; completed layouts are reused.
+
+2026-12-07: Import draft schema 1 adds optional `titleSource` (`generated`/`manual`) and safe `titleError`. Legacy records remain valid. Generated titles are persisted during extraction; explicit manual edits/clears win. Discard atomically removes one draft record before reclaiming only its UUID source/preview files; approved artifact records and originals outside Atlas are untouched.
+
+Project final entries (2026-12-07) add `kind: closure`, `outcome: completed|abandoned`, and `artifacts: [{id,title}]` to existing progress records. IDs reference saved Artifact Store items; titles are historical snapshots. Status and final entry share one atomic write. Reopening retains prior final entries. No artifact blobs or pending upload state are stored in Projects; existing schema-1 records remain valid.
+
+### 2026-12-08 — Topic codebase shortcuts
+
+Each graph's `Workspace/state.json` may contain `atlas.workspace.node-codebase.<node UUID>` with an absolute local codebase folder. The value is empty after unlinking. Stable topic identity preserves the association across rename/move/archive/restore; graph Undo and artifact operations do not rewrite it. These preferences may travel with the private library, but a path must exist on the current Mac to open. They are omitted from public snapshots. No repository contents are imported, copied or deleted by this feature.
+
+2026-12-08: Linked CONTEXT.md files persist locally across shutdown; Projects replaces credentials with an offline notice and regenerates the live connection on writable graph startup. New files live under `~/Library/Application Support/frontier-atlas/agent-context/`, outside iCloud/library transfer. `contextRevoked` persists explicit revocation so restart never reconnects a revoked or disconnected session. Agent credentials remain absent from Projects JSON and published snapshots.

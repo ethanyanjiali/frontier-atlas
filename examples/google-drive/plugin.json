@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "kind": "plugin",
+  "id": "google-drive-source",
+  "label": "Google Drive",
+  "version": "1.0.0",
+  "entry": "plugin.mjs",
+  "fields": [{"key":"executable","label":"Authenticated CLI executable","type":"text"}],
+  "capabilities": {"models": false, "webSearch": false},
+  "capture": {"hosts": ["docs.google.com", "drive.google.com"]}
+}

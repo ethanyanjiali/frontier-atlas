@@ -1,0 +1,95 @@
+# Atlas Electron prototype
+
+## Run and package
+
+`npm install`, then `npm run desktop`. `npm run desktop:pack` creates a local Mac application under `desktop-release/mac-arm64/Atlas.app`; `npm run desktop:release` additionally creates a ZIP. Windows packaging is configured but unverified. Desktop graph backends bind OS-assigned ports. Canonical graph/artifact writer leases prevent duplicate writers independently of ports; the browser development server defaults to 4173.
+
+First launch opens setup. Open the existing **Data folder containing atlas.json**, or create a new library in a chosen parent folder. A new `Atlas Library` child is created exclusively; existing files are never overwritten. Settings are available through Atlas/File → Settings (Cmd/Ctrl+,). Model choice and credentials belong to this installation; the portable library stays unchanged. Codex mode requires a separately installed, signed-in Codex executable (and its runtime requirements). It does not import `.env.local` keys or native auth sessions. API billing is explicit, never automatic fallback.
+
+## Modules and lifecycle
+
+- `main.mjs`: native lifecycle, picker/trust dialogs, menus, safeStorage and backend process; rejects untrusted settings IPC frames.
+- `preload.cjs`: narrow setup IPC only, no general filesystem/IPC bridge.
+- `backend.mjs`: utility process composition; injects credentials and provider adapters into `startAtlas`, never through argv. Browser code retains existing same-origin feature contracts.
+- `ui/`: setup-only HTML/CSS/JS with local CSP.
+- `modules/desktop`: testable settings/credential namespace rules.
+- `modules/provider-plugins`: versioned external adapter boundary.
+- `modules/library/location.mjs`: vendor-independent folder open/create boundary.
+
+Renderer sandbox and context isolation are on; Node integration is off. Loopback requests require an unpredictable per-launch header injected by the Electron session, invisible to page JS. External HTTP links open in the system browser. Saved PDFs open in a sandboxed app window. Library files remain behind existing declared HTTP routes; no generic file access exists. Close hides the main window so in-flight work can finish; Quit checks active model/artifact jobs. Native `atlas://open` focuses the installed app; it carries no artifact payload or credential.
+
+## Current limits
+
+Desktop releases are available through the public downloads repository. Extension 0.3.0 now uses a separate native capture/wake bridge on macOS; older extensions retain browser-server transport. Open the updated packaged app once to register its local host, then install the new extension. Do not weaken desktop authentication to work around this. Phone sharing uses the folder Inbox; email ingestion remains deferred. A phone Shortcut runs in Apple's Shortcuts app without an Atlas iPhone app; future email or file capture can enqueue items for desktop ingestion.
+
+The app bundle is unsigned for local development. Distribution to another computer needs signing/notarization or explicit local installation handling; OS credential prompts may repeat when unsigned builds change. Update discovery and verified downloads are included; unsigned app replacement is manual. No cloud conflict merge engine is included. The selected iCloud/Google Drive folder relies on its sync client. Use one writer and wait for uploads/downloads before switching computers. No iCloud account SDK or Google Drive OAuth is needed for a managed folder.
+
+## Verification and revision reasoning
+
+Offline settings/plugin/library/security tests run in `npm test`. Packaging excludes `.local`, env files, snapshots, tests and private library data. Actual external providers require user configuration; normal tests do not call them. Frontend, graph geometry and saved data schemas are unchanged.
+
+2026-11-18: Added Electron shell around existing modules to preserve graph/artifact functionality. Kept folder synchronization independent of installation and model plugins independent of feature code. Chose an isolated utility process and narrow setup bridge instead of exposing Node to the renderer. Reserved the backend port before initialization to protect active stores from a competing instance.
+
+## Provider update (0.2.0)
+
+A Settings gear beside the graph's library actions and Cmd/Ctrl+, reopen settings at any time. The LLM provider tab offers Codex, OpenAI API, OpenRouter, Muse, Claude, Gemini and installed private plugins. Each provider has its own credentials, endpoint and model profile. API keys for these new adapters are not configured or live-tested by the developer. Use exact model IDs supporting the requested structured output/images/research features. The optional economical model handles background work; otherwise the selected default is used. New API adapters currently expose vendor-default effort rather than guessing unsupported effort controls.
+
+Credentials are in one dynamic section with explicit removal and custom keys. Secret values never reappear in the UI and never enter the library. Export the integration developer kit from the App tab to hand a future agent the scaffold, feature contract matrix, types and offline tests. Research+structured responses can require two requests; search services may carry separate charges.
+
+First-run setup is one page with Library, provider and credentials together. Tabs appear only when reopening Settings after a library has been configured. The floating gear is available in the visualizer. The 0.2.0 public preview is unsigned/unnotarized; GitHub hosting does not require an Apple Developer ID. Production builds now minify runtime JavaScript and omit internal documentation/source maps while retaining the readable plugin kit.
+
+## Debug windows and release cadence
+The normal app is single-instance: a second launch focuses the existing window. One process manages normal windows, each with its own graph selection and dynamically allocated backend port. Debugging must use a separate fixture window with temporary state and an ephemeral backend port, never the user's active window/library. The UI smoke window mocks IPC and the backend smoke creates a temporary library on port 0. Release only on explicit request; every requested release also mirrors the identical ZIP/checksum/notes to iCloud Drive/Agents/Atlas/Releases/Desktop-<version>.
+
+### Developer windows and refresh (supersedes the independent-instance limitation above)
+Enable **App → Developer mode** to expose Refresh. The CLI-only debug window is a separate process with a fresh temporary profile/library and an ephemeral port; no account credentials/plugins are copied and model calls are disabled. Use `npm run desktop:debug` for source debugging without interacting with the user's window. The normal production profile remains single-instance. Never open two backend writers against the same graph. Normal windows share its existing backend.
+
+Select a trusted local source checkout under App settings to pick up frontend/backend edits with Refresh. Without it, a packaged app reloads its bundled snapshot, not development files. Refresh restarts the backend only when idle and preserves the current URL route. Electron shell/preload changes need a build/restart; approved-source Settings UI changes load when reopened. Application and running-code paths are shown separately. Settings saves the developer toggle immediately without re-encrypting credentials.
+
+Fixed Settings reopen on Electron 45: async safeStorage decrypt returns `{result,shouldReEncrypt}`, not a string. The credential adapter now extracts `result`; encrypted credential files remain unchanged.
+
+### Free desktop ports — supersedes port 4173 restriction
+All desktop backends now bind port 0 and use the OS-assigned URL; the browser development server retains its usual port 4173. The main process uses the returned URL for authentication and navigation. A busy unrelated port no longer prevents opening Atlas. Same-data safety is now a canonical-directory writer lease in the shared backend, acquired before store initialization, rather than relying on a shared HTTP port. Different libraries/debug fixtures can run concurrently. An already-open graph still requires a single backend; multi-window sharing of one production backend is separate from isolated debugging.
+
+## Independent graph windows — 2026-11-18
+
+File → New window (Cmd/Ctrl+N), or App settings → Open another window, creates a normal window. The isolated debug launcher is no longer user-facing; agents use `npm run desktop:debug`.
+
+Each window keeps its own graph and page route. The left graph dock lists the library registry, switches only that window, and creates empty graphs. The last chosen graph is saved locally for the next app launch, without changing the synced manifest default. All graph-owned stores, including artifacts, resolve through that graph UUID. The sidebar is native-only; it appears in the visualizer and is hidden in Workspace to avoid covering the queue. The existing modal artifact store can be closed to return to the sidebar.
+
+`modules/desktop/session-pool.mjs` deduplicates concurrent same-graph startup promises. `backend-host.mjs` encapsulates the authenticated utility process, job queries and graceful stop. Backends for visited graphs remain warm until app quit, so switching windows never cancels another graph's jobs. This uses additional memory for each visited graph; idle eviction is not yet implemented. Same-graph windows share storage, but live UI synchronization is not promised: stale presentation writes retain existing optimistic revision checks.
+
+The header injector associates each webContents with its graph runtime and only sends that runtime's token to its own origin. Native IPC validates the owning managed window/main frame. Saved PDFs inherit their owning runtime without native IPC. Settings and provider changes are installation-wide and restart all graph runtimes after the global busy check. Developer Refresh restarts only the selected graph, preserving routes in all windows displaying it; unrelated graph windows stay untouched. Library changes deliberately move all windows to the new library.
+
+Verification: `scripts/desktop-graphs-smoke.mjs` uses the actual main/preload/backend with a disposable debug profile. It checks same-graph sharing, AI/Golf window independence, artifact isolation, cross-origin authentication, switching back, refresh and Settings, plus captures a sidebar image. Unit tests cover session-pool deduplication/failure cleanup and registry safety. No personal data or model calls are used.
+
+2026-11-18 — Library transfer: Settings → Library lists graph export checkboxes and native export/import actions. The restricted setup bridge calls the library transfer module; renderer receives only graph metadata/results, never arbitrary filesystem methods. Import restores a new library and stages it as the chosen folder until Save and open Atlas. Export rejects active model/artifact work and detects intervening file changes. No release is implied by this local implementation.
+
+### 2026-11-19 — In-app iPhone sharing guide
+Settings → Library → Share from iPhone contains the complete one-time Shortcut instructions, destination graph selector, and its exact intake path (including an iPhone-friendly iCloud path). Guide selection does not switch the active graph or enable capture. Collection starts automatically for writable graphs when their backend opens. Hide this post-installation guide during first-run setup; library changes hide stale graph paths until the new library is saved/reopened. `desktop/ui/phone-sharing.js` owns this read-only rendering; offline tests cover UUID paths, graph selection and non-iCloud libraries. Settings assets load from the approved source checkout in developer mode; otherwise they use the installed bundle.
+
+### 2026-11-19 — Necessary local builds authorized
+The user identified low battery as the earlier slowdown and now authorizes builds whenever required. Routine source-refresh changes still need no build. Use `ATLAS_DESKTOP_OUTPUT` to build into a separate ignored directory (for example desktop-builds/<revision>) instead of replacing a running bundle. The packaged runtime smoke accepts the same output override. Publication/version bumps/iCloud release copies still require an explicit release request.
+
+2026-11-19: Settings and Inbox now share the pure inboxFolderName function. The Settings renderer is an ES module, uses the readable graph-name/short-ID path, and leaves legacy Shortcut compatibility to the backend collector. No native shell changes are required when approved source UI/backend loading is enabled.
+
+App updates: Settings → App hosts the isolated desktop-updates service. Packaged non-dev startup checks public releases once and notifies without blocking. The unsigned preview supports verified ZIP download and manual replacement only; it never rewrites library data. Developer mode uses local Refresh instead.
+
+### 2026-11-20 — Graph rename consistency
+Graph catalog responses refresh names of open windows belonging to the same library, including cached runtime names. Catalog name reconciliation fixes existing stale labels on startup/focus without changing graph identifiers or paths.
+
+### Provider readiness isolation — 2026-11-20
+Graph backend startup and existing-session lookup no longer probe or start provider bridges. Backend provider adapters request readiness from the native host only for models, availability, generation or source fetch. Exact-host source matching stays synchronous. The host validates the enabled plugin and approved digest, manages the sidecar, then returns scoped refreshed credentials (including first-run token import) over private utility-process IPC. Readiness failure affects that provider operation, not local graph loading. Capture capabilities/uploads do not wait for unrelated LLM bridges. Plugin factories should construct adapters without making network/model calls.
+
+Verification: `modules/desktop/provider-readiness.test.mjs` covers blocked readiness, credential refresh, selected-model preservation and source matching after readiness failure. Artifact store regression holds model discovery/generation unresolved while opening storage and saving/reopening a URL.
+
+### 2026-11-22 — Dashboard window (historical)
+
+Superseded on November 26: the main Dashboard action now opens a same-window host, with nested Escape handling. The standalone route remains supported for compatibility.
+The visualizer's Dashboard action opens `/dashboard.html` as another managed window associated with the same graph runtime, like Study. It retains developer Refresh, authentication and route restoration. The module owns tile layout, discussions and generated visuals, and contributes to busy/quit checks. Dashboards start empty and make model calls only when a tile message is sent. No new release is required to use the local prototype, but the native standalone-window route change requires a local build.
+
+Window titles identify Main, Dashboard, or Study, followed by the graph name; Study also includes its reading title. Native title handling preserves that distinction across page loads and graph renames instead of overriding every surface with the graph name alone. `modules/desktop/window-title.mjs` owns the formatting, with fixture-only unit coverage.
+
+2026-11-22 — The Dock icon uses connected hexagonal tiles in Atlas's green palette, replacing the temporary letter A. The SVG in desktop/assets is the editable source; its 1024px PNG is the packaged macOS icon.
+
+2026-11-23 — Opening Study for an already-open artifact focuses/restores that window without reloading its reader or drafts. Matching uses the graph runtime key plus artifact ID, including windows still loading; separate graphs/artifacts remain independent. The desktop-owned study-windows helper is fixture-tested for loading, minimized, closed and cross-graph cases. This is a native-shell change requiring a rebuilt app.

@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Save to Atlas",
+  "version": "0.7.2",
+  "description": "Save pages, screenshots, selected text and custom captures to Atlas.",
+  "minimum_chrome_version": "118",
+  "permissions": [
+    "activeTab",
+    "debugger",
+    "scripting",
+    "nativeMessaging",
+    "contextMenus",
+    "storage",
+    "downloads"
+  ],
+  "action": {
+    "default_title": "Save to Atlas",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https: http:; img-src 'self' https: http: data:; font-src 'self' https: http: data:; connect-src https: http:; object-src 'none'; base-uri 'none'"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2Dg63Q5jcd2zJ70tV1wFL+HvSLrbf4k/olzQ6+gKJHlgKxJzHk1wav/VuhVsA3lIXlJy5TJvhrU8Olwsv2v+8RY9ghsyQDKQ5RmA1AZLuxlREQJflIvXavRV1a96ny2ECIF4EjVqLsGfHvakzFN9kP/a9x3XTOWaKAFCwvZq0h97lujvuZOVKOjYO6KaYjQrqn5TpXu7Nwq88PlJNaOk9LUlWh1Uue4iXfj4bvG+vs9ogqhQjdCZFEFQxQijI1vIbK5RuujWm9V4UhUaWQSeT29VgNSIckK5MRLQbuDJRA/R0UrirRcpWVteDjpEixtcC75oaWEH9ed31BlEpWyY7QIDAQAB",
+  "host_permissions": [
+    "https://*.hf.space/*",
+    "https://cdn.syndication.twimg.com/*"
+  ],
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  }
+}

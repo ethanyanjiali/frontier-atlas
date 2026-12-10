@@ -1,0 +1,82 @@
+import {mkdtemp,mkdir,readFile,writeFile,chmod,rm,realpath,stat,lstat,rename,access} from 'node:fs/promises';
+import {constants} from 'node:fs';
+import {join,isAbsolute,dirname,basename} from 'node:path';
+import {tmpdir,homedir} from 'node:os';
+import {randomUUID} from 'node:crypto';
+import {createCodexThread} from './codex-thread.mjs';
+import {createAntigravitySession} from './antigravity.mjs';
+import {focusRunningTerminal,runningAgentTerminals} from './terminal-focus.mjs';
+
+export const shellQuote=value=>"'"+String(value).replaceAll("'","'\\''")+"'";
+export function terminalCommand({binary,directory,client,reference,contextFile,fresh=false,prefixArgs=[]}){
+ const prompt='Read the Atlas project context at '+contextFile+'. Fetch its live CONTEXT.md before working, review the objective and sources, then help me continue this project. Keep project files in the working folder.';
+ const args=client==='codex'?['resume',reference,'-C',directory]:client==='antigravity'?['--conversation',reference]:[fresh?'--session-id':'--resume',reference];
+ if(fresh)args.push(...(client==='antigravity'?['--prompt-interactive',prompt]:[prompt]));
+ return 'cd -- '+shellQuote(directory)+' && exec '+[binary,...prefixArgs,...args].map(shellQuote).join(' ');
+}
+const chooser='on run argv\ntry\nreturn POSIX path of (choose folder with prompt (item 1 of argv))\non error number -128\nreturn ""\nend try\nend run';
+const openTerminal='on run argv\ntell application "Terminal"\nset targetTab to do script (item 1 of argv)\nactivate\nreturn tty of targetTab\nend tell\nend run';
+
+const defaultContextRoot=()=>join(homedir(),'Library','Application Support','frontier-atlas','agent-context');
+async function privateRoot(root){
+ await mkdir(root,{recursive:true,mode:0o700});const info=await lstat(root);
+ if(!info.isDirectory()||info.isSymbolicLink()||info.uid!==process.getuid?.()||(info.mode&0o777)!==0o700)throw Error('The agent context root is not private.');
+ return realpath(root);
+}
+async function replaceContext(contextFile,markdown,contextRoot){
+ const directory=dirname(contextFile),root=await realpath(tmpdir());
+ const parent=await realpath(dirname(directory));
+ if(basename(contextFile)!=='CONTEXT.md'||!/^atlas-agent-context-[a-zA-Z0-9]+$/.test(basename(directory))||parent!==root&&parent!==await privateRoot(contextRoot))throw Error('The agent context path is unavailable.');
+ await mkdir(directory,{mode:0o700}).catch(e=>{if(e.code!=='EEXIST')throw e;});
+ const info=await lstat(directory);if(!info.isDirectory()||info.isSymbolicLink()||(info.mode&0o777)!==0o700||info.uid!==process.getuid?.())throw Error('The agent context folder is not private.');
+ const existing=await lstat(contextFile).catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+ if(existing&&(!existing.isFile()||existing.isSymbolicLink()||existing.size>1024*1024))throw Error('The agent context file is unavailable.');
+ const previous=existing?await readFile(contextFile):null;
+ const write=async value=>{const temporary=join(directory,randomUUID()+'.tmp');try{await writeFile(temporary,value,{flag:'wx',mode:0o600});await rename(temporary,contextFile);}finally{await rm(temporary,{force:true});}};
+ await write(markdown);
+ return async()=>previous===null?rm(contextFile,{force:true}):write(previous);
+}
+export function terminalLauncher({readConfig,runner,resolveBinary,sessionReference=s=>s.reference,env,platform=process.platform,createThread=createCodexThread,createAntigravity=createAntigravitySession,now=Date.now,profile={},contextRoot=defaultContextRoot()}){
+ const starting=new Map(),contexts=new Map();
+ const profileIdentity=()=>({processNames:profile.executable?[basename(profile.executable)]:[],prefixArgs:profile.args||[]});
+ const contextPaths=session=>contexts.get(session.client+':'+sessionReference(session))||(session.contextFile?[session.contextFile]:[]);
+ async function executable(client){const config=await readConfig();if(config.provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');if(!['codex','claude-code','grok','antigravity'].includes(client))throw Error('Terminal launch is available for Codex, Claude Code, Grok Build and Antigravity.');const binary=profile.executable?await resolveBinary(profile.executable):client==='codex'&&config.codexBinary&&config.codexBinary!=='codex'?config.codexBinary:await resolveBinary(client==='codex'?'codex':client==='grok'?'grok':client==='antigravity'?'agy':'claude');if(!isAbsolute(binary))throw Error('Install '+(client==='codex'?'Codex':client==='grok'?'Grok Build':client==='antigravity'?'Antigravity CLI (agy)':'Claude Code')+' on this Mac first.');try{await access(binary,constants.X_OK);}catch{throw Error('The selected agent executable is unavailable.');}return binary;}
+ return {
+  async isRunning(session){
+   if(platform!=='darwin'||(await readConfig()).provider==='debug-disabled')return null;
+   const reference=sessionReference(session),opening=starting.get(session.client+':'+reference);
+   const processes=await runningAgentTerminals({client:session.client,reference,...profileIdentity()},runner);
+   return processes.some(p=>p.tty!==null)||!!(opening&&now()-opening.at<5000);
+  },
+  async focus(session){
+   if((await readConfig()).provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');
+   if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');
+   const reference=sessionReference(session),key=session.client+':'+reference,opening=starting.get(key);
+   if(opening&&now()-opening.at>=5000)starting.delete(key);
+   return focusRunningTerminal({client:session.client,reference,...profileIdentity()},runner,{startingTTY:starting.get(key)?.tty,onFound:processes=>{const paths=processes.map(p=>p.contextFile).filter(Boolean);if(paths.length)contexts.set(key,paths);}});
+  },
+  async refreshContext(session,markdown){
+   const paths=[...new Set(contextPaths(session))];if(!paths.length)return false;
+   const undo=[];
+   try{for(const contextFile of paths){undo.push(await replaceContext(contextFile,markdown,contextRoot));}}
+   catch(error){for(const restore of undo.reverse())await restore();throw error;}
+   return {contextFile:paths[0]};
+  },
+  async prepare({client,session,name}){
+   const binary=await executable(client),reference=session&&(session.reference||session.url)?sessionReference(session):null;let directory=session?.directory;
+   if(!directory){const picked=await runner('/usr/bin/osascript',['-e',chooser,'Choose a working folder for '+name],{timeout:180000});if(picked.code!==0)throw Error('Could not choose the project working folder.');directory=picked.stdout.replace(/\r?\n$/,'');if(!directory)return null;}
+   if(!isAbsolute(directory))throw Error('Choose an absolute working folder.');directory=await realpath(directory);if(!(await stat(directory)).isDirectory())throw Error('The project working folder is unavailable.');return {client,binary,directory,reference};
+  },
+  async create(prepared,name){const options={cwd:prepared.directory,name,env,prefixArgs:profile.args||[]};return prepared.client==='codex'?createThread(prepared.binary,options):prepared.client==='antigravity'?createAntigravity(prepared.binary,options):randomUUID();},
+  async open(prepared,session,{markdown,fresh=false}){
+   const remembered=contextPaths(session)[0],directory=remembered?dirname(remembered):await mkdtemp(join(await privateRoot(contextRoot),'atlas-agent-context-'));
+   if(!remembered)await chmod(directory,0o700);
+   const contextFile=remembered||join(directory,'CONTEXT.md');let restore;
+   try{restore=await replaceContext(contextFile,markdown,contextRoot);const command=terminalCommand({...prepared,reference:session.reference,contextFile,fresh,prefixArgs:profile.args||[]});const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});if(result.code!==0)throw Error('Could not open Terminal. Allow Atlas to control Terminal in macOS Automation settings, then retry.');const key=session.client+':'+session.reference;contexts.set(key,[contextFile]);const tty=result.stdout?.trim();if(/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty||''))starting.set(key,{tty,at:now()});return {opened:true,contextFile};}
+   catch(error){if(restore)await restore();if(!remembered)await rm(directory,{recursive:true,force:true});throw error;}
+  },
+  // Projects replaces live credentials with an offline notice before closing.
+  // Keep the original path so an external session can rediscover the next bridge.
+  async close(){starting.clear();contexts.clear();}
+ };
+}

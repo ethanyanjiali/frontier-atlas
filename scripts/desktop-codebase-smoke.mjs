@@ -1,0 +1,47 @@
+// Isolated shortcut UI with real graph/preferences routes and a fake OS launcher.
+import {app,BrowserWindow} from 'electron';import assert from 'node:assert/strict';
+import {createServer} from 'node:http';import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {GraphStore} from '../store.mjs';import {codebaseRoutes} from '../modules/graph/codebase.mjs';
+import {PresentationStore,validatePreferences,presentationRoutes} from '../modules/library/state.mjs';
+import {readOnlyGuard} from '../modules/library/read-only.mjs';import {createApplication} from '../lib/application.mjs';import {assets} from '../lib/assets.mjs';
+const root=await mkdtemp(join(tmpdir(),'atlas-codebase-ui-'));app.setPath('userData',join(root,'profile'));app.on('window-all-closed',()=>{});
+app.whenReady().then(async()=>{app.dock?.hide();let win,server;try{
+ const graph=await new GraphStore(join(root,'graph.json')).init(),workspace=await new PresentationStore(join(root,'preferences.json'),{validate:validatePreferences}).init();
+ const topic=(await graph.read()).nodes.find(n=>n.title==='Technology'),other=(await graph.read()).nodes.find(n=>n.id!==topic.id),launches=[];
+ const route=codebaseRoutes({readGraph:()=>graph.read(),readPreferences:async()=>(await workspace.read()).value||{},launch:async source=>launches.push(source)});
+ const styles=(await readFile(new URL('../dist/index.html',import.meta.url),'utf8')).match(/<link\b[^>]*rel="stylesheet"[^>]*>/g).join('');
+ const wrapper=`<!doctype html><html><head>${styles}</head><body style="padding:32px;background:#f7f8f3"><h2>SGLang</h2><div class="node-actions"><button class="action node-action-icon" id="neighbor" aria-label="Understanding"><svg viewBox="0 0 24 24"><path d="M12 5C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 1v16"/></svg></button><span id="fixture-codebase"></span></div><script type="module">import {mountCodebase} from '/graph-codebase.js';mountCodebase({host:document.getElementById('fixture-codebase')});window.selectTopic=uuid=>document.dispatchEvent(new CustomEvent('atlas:node-selected',{detail:{uuid}}));selectTopic(${JSON.stringify(topic.uuid)});</script></body></html>`;
+ let handler;server=createServer((req,res)=>handler(req,res));await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port,url='http://127.0.0.1:'+port;
+ handler=createApplication({port,handlers:[readOnlyGuard({workspace}),presentationRoutes({graphId:'fixture',workspace}),route],assets,readAsset:file=>file==='index.html'?wrapper:readFile(new URL('../dist/'+file,import.meta.url))});
+ win=new BrowserWindow({show:false,width:1000,height:650,webPreferences:{sandbox:true,contextIsolation:true}});const run=s=>win.webContents.executeJavaScript(s);
+ const wait=async s=>{for(let i=0;i<100;i++){if(await run(s))return;await new Promise(r=>setTimeout(r,20));}throw Error('Timed out: '+s);};
+ await win.loadURL(url);await wait(`document.querySelector('[data-codebase-open]')&&!document.querySelector('#fixture-codebase').hidden`);
+ await run(`document.querySelector('[data-codebase-open]').click()`);await wait(`document.querySelector('.codebase-dialog').open`);
+ await run(`document.querySelector('#codebase-source').value='https://example.com';document.querySelector('.codebase-query-option').click();document.querySelector('.codebase-dialog form').requestSubmit()`);await wait(`!document.querySelector('.codebase-error').hidden`);assert.equal(launches.length,0);
+ const source=root+"/repo with spaces & 分析",link='codeviz: //open?source='+encodeURIComponent(source)+'&backend=fixture-devbox&path=scheduler%2Fpolicy&sel=intake';
+ await run(`document.querySelector('#codebase-source').value=${JSON.stringify(link)};document.querySelector('#codebase-source').dispatchEvent(new Event('input',{bubbles:true}))`);assert.equal(await run(`document.querySelector('.codebase-error').hidden`),true);
+ await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await new Promise(r=>setTimeout(r,100));
+ await writeFile(join(tmpdir(),'atlas-codebase-dialog.png'),(await win.webContents.capturePage()).toPNG());
+ await run(`document.querySelector('.codebase-dialog form').requestSubmit()`);await wait(`!document.querySelector('.codebase-dialog').open`);
+ const saved=(await workspace.read()).value['atlas.workspace.node-codebase.'+topic.uuid];
+ assert.deepEqual(Object.fromEntries(new URL(saved).searchParams),{source,backend:'fixture-devbox',path:'scheduler/policy',sel:'intake'},'Save must retain the full Codeviz destination');
+ assert.equal((await workspace.read()).value['atlas.workspace.node-codebase-query.'+topic.uuid],saved);
+ await win.loadURL(url);await wait(`document.querySelector('[data-codebase-open]')?.title==='Open codebase in Codeviz'`);
+ assert.equal(await run(`(()=>{const [a,b]=document.querySelectorAll('#fixture-codebase button');return a.getBoundingClientRect().height===b.getBoundingClientRect().height})()`),true);
+ const geometry=await run(`(()=>{const host=document.querySelector('#fixture-codebase'),arrow=host.querySelector('[data-codebase-settings]'),icon=arrow.querySelector('svg'),h=host.getBoundingClientRect(),a=arrow.getBoundingClientRect(),i=icon.getBoundingClientRect();return {height:h.height,neighbor:document.querySelector('#neighbor').getBoundingClientRect().height,x:Math.abs(i.x+i.width/2-a.x-a.width/2),y:Math.abs(i.y+i.height/2-a.y-a.height/2),border:getComputedStyle(arrow).borderWidth,padding:getComputedStyle(arrow).padding}})()`);
+ assert.equal(geometry.height,geometry.neighbor);assert.ok(geometry.x<.5&&geometry.y<.5,'The settings arrow must be centered with the full app stylesheet cascade');assert.equal(geometry.border,'0px');assert.equal(geometry.padding,'0px');
+ await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+ await writeFile(join(tmpdir(),'atlas-codebase-linked-button.png'),(await win.webContents.capturePage({x:16,y:16,width:300,height:135})).toPNG());
+ await run(`document.querySelector('[data-codebase-open]').click();document.querySelector('[data-codebase-open]').click()`);await wait(`!document.querySelector('[data-codebase-open]').disabled`);assert.deepEqual(launches,[saved]);
+ await run(`selectTopic(${JSON.stringify(other.uuid)})`);await wait(`document.querySelector('[data-codebase-open]').title==='Link codebase'`);await run(`selectTopic(${JSON.stringify(topic.uuid)})`);await wait(`document.querySelector('[data-codebase-settings]').hidden===false`);
+ await run(`document.querySelector('[data-codebase-settings]').click()`);await wait(`document.querySelector('.codebase-dialog').open`);assert.equal(await run(`document.querySelector('#codebase-source').value`),saved);assert.equal(await run(`document.querySelector('.codebase-query-option').getAttribute('aria-checked')`),'true');
+ win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});await wait(`!document.querySelector('.codebase-dialog').open`);
+ const state=await workspace.read();await workspace.update(state.revision,{...state.value,'atlas:graph-read-only':'true'});await run(`document.body.classList.add('graph-locked')`);await wait(`document.querySelector('[data-codebase-settings]').hidden`);
+ await run(`document.querySelector('[data-codebase-open]').click()`);await wait(`!document.querySelector('[data-codebase-open]').disabled`);assert.equal(launches.length,2);
+ // Refresh aligns the browser's revision after the fixture's direct lock change.
+ const locked=await workspace.read();await workspace.update(locked.revision,{...locked.value,'atlas:graph-read-only':'false'});await win.loadURL(url);await wait(`document.querySelector('[data-codebase-settings]')?.hidden===false`);
+ await run(`document.querySelector('[data-codebase-settings]').click();document.querySelector('.codebase-remove').click()`);await wait(`!document.querySelector('.codebase-dialog').open`);
+ assert.equal((await workspace.read()).value['atlas.workspace.node-codebase.'+topic.uuid],'');assert.equal(await run(`document.querySelector('[data-codebase-open]').title`),'Link codebase');
+ assert.equal((await fetch(url+'/api/nodes/'+topic.uuid+'/codebase/open',{method:'POST',headers:{Origin:'https://unrelated.test'}})).status,403);
+ console.log('PASS: Codeviz backend/level/selection survive save, reload, edit and launch; shortcuts isolate topics, close with Esc, open while locked and remove cleanly.');
+ }catch(error){console.error(error);process.exitCode=1;}finally{win?.destroy();if(server)await new Promise(r=>server.close(r));await rm(root,{recursive:true,force:true});app.exit(process.exitCode||0);}});
