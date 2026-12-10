@@ -14,4 +14,3 @@ export function runCodex(binary,args,{input='',cwd,env,timeout=120000,onEvent}={
   child.on('close',code=>{done=true;clearTimeout(timer);resolve({code,stdout,stderr});});
   child.stdin.on('error',()=>{});child.stdin.end(input);
 });}
-

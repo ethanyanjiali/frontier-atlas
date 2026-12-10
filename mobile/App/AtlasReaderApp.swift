@@ -49,7 +49,7 @@ struct ReaderRoot: View {
             }
         }
         .background(AtlasPalette.canvas)
-        .task { if UIDevice.current.userInterfaceIdiom == .pad { tab = 1 }; 
+        .task { if UIDevice.current.userInterfaceIdiom == .pad { tab = 1 };
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--atlas-fixture"), let url = Bundle.main.url(forResource: "Fixture", withExtension: nil, subdirectory: "Web") { await model.open(url) } else { await model.open() }
             #else
