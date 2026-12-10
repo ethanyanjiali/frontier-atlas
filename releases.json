@@ -1,7 +1,36 @@
 [
   {
+    "tag_name": "v1.0.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.0.1",
+    "body": "# Atlas 1.0.1 — Antigravity progress and unified repository\n\n- Antigravity projects can check progress from their exact saved conversation without injecting a prompt into the active session. Atlas’s configured model summarizes the evidence; previous Codex checkpoints remain intact. Compatible Antigravity launchers are supported.\n- Manual and three-day automatic checks are supported for Antigravity. Activity-based triggers remain limited to Codex and Claude Code.\n- Source, documentation, tests and downloads share one public Atlas repository. Release discovery and download links use its new name.\n- Improved cross-platform UI test fixtures for appearance, keyboard focus and Planning expansion.\n\n## Installation and verification\n\nmacOS Apple Silicon. Developer ID signed and Apple notarized. Existing library data and credentials are preserved. Because the public repository was renamed, existing installations may require a one-time manual replacement with this version; subsequent signed updates use Settings → App.\n\nProject/session regression checks include client switching, exact-session replay, custom launchers, Unicode text, history bounds and failure handling. A scoped live replay verified the requested Antigravity session without a new model turn. Reports remain conversation evidence, not independent verification of project outputs. Chrome and mobile releases remain separately versioned.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-1.0.1-mac-arm64.zip",
+        "size": 202083789,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.1/Atlas-1.0.1-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.1/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 1414,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.1/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.1/SHA256SUMS"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.0.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v1.0.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.0.0",
     "body": "# Atlas 1.0.0 — A connected knowledge workspace\n\nAtlas 1.0.0 brings the refreshed light/dark interface, connected project workflows and signed Mac distribution together. Audited source and downloads now share one public repository; earlier private development history and personal libraries are not included.\n\n## Changes\n\n- A consistent visual system across graph navigation, Planning, Projects, Workspace, Study and Settings, preserving the familiar hex tiles. Search is wider and stays available when choosing project branches; the navigation rail sits on the right edge.\n- Projects follow verified Claude conversation continuations, include the previous Atlas checkpoint when checking progress, and show background results when reopened. Progress failures distinguish usage limits and other actionable causes. Agent metadata and dates use consistent typography.\n- Artifact summaries can use supported image attachments as visual evidence. Linked Codeviz topics use the Codeviz app icon in their cards and connection controls and optional scoped agent questions through the local gateway.\n- Developer ID signing and Apple notarization. Settings → App can download, verify, install and restart future signed updates, preserving the library and restoring graph windows. Active work prevents premature quit.\n- Expanded regression coverage for keyboard handling, context synchronization, provider boundaries, signed update staging and public-source export. Fixtures use synthetic data.\n\n## Installation\n\nApple Silicon Mac, macOS 13 or newer. Download `Atlas-1.0.0-mac-arm64.zip`, unzip and place Atlas.app in Applications. Quit an existing Atlas installation before replacing it. An upgrade from an unsigned preview needs this one-time manual replacement; later signed updates use the in-app installer.\n\nYour chosen library folder, saved files, settings and provider credentials stay in place. Model providers and external agent clients require your own configured access. The separately versioned Chrome extension remains compatible; this release does not install a Chrome or iOS update.\n\nSigned installation and launch checks use isolated fixtures. A provider usage-limit failure can still delay a live project check; Atlas now reports that cause instead of claiming that the session is missing.\n",
     "draft": false,
     "prerelease": false,
@@ -9,28 +38,28 @@
       {
         "name": "Atlas-1.0.0-mac-arm64.zip",
         "size": 202083045,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v1.0.0/Atlas-1.0.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.0/Atlas-1.0.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v1.0.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.0/atlas-update.json"
       },
       {
         "name": "RELEASE.md",
         "size": 2300,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v1.0.0/RELEASE.md"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.0/RELEASE.md"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v1.0.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.12.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.12.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.12.0",
     "body": "# Atlas 0.12.0 — Connected projects and richer reading\n\n## Changes\n\n- Projects keep the same agent connection file across Atlas restarts. Reopening the owning graph renews access without a replacement handoff or opening prompt. Show focuses the existing agent Terminal tab, including when another tab is selected. Live source changes remain available through the shared context.\n- Projects can close with links to existing saved artifacts, recorded as final timeline pills. Progress checks now consider 32 KiB of new session activity with a one-hour minimum gap. Antigravity and compatible custom launchers join the agent choices; Antigravity progress querying remains unavailable.\n- Planning can discover projects, read their summaries and timelines, and attach them through the @ picker. Completing a task with links starts background source enrichment through the configured provider, including compatible custom providers.\n- Study can use a selected PDF or other supported supplemental source. Article images appear beside the relevant text, PDF text selection handles fonts without normal metrics, and each artifact offers its own excerpts with removal from the highlighted passage.\n- Photo imports accept images up to 32 MiB, extract text before compressing the saved PDF, generate a title on first extraction, and support discarding drafts and sorting pages by filename. Natural filename ordering prevents reversed or inconsistent multi-file imports.\n- Topics can link to a local codebase and open it in Codeviz. Tile overview zoom can fit the whole graph. Artifact topic suggestions more reliably find specific existing topics, including résumé topics.\n- Inbox reading copies preserve stylesheet-defined SVG chart lines and colors, and normalize paragraph whitespace without flattening explicit line breaks, code or tables. ChatGPT-hosted sites provide a browser capture path when direct retrieval cannot access the displayed page. Chrome 0.7.2 fixes distorted images in cleaned-page PDFs.\n- Added regression coverage for project reconnection and scope changes, source-specific Study content, imports, capture layout, provider contracts and shared UI behavior. Module documentation and the UI refresh proposal are updated; this release does not apply a broad visual redesign.\n\n## Compatibility and verification\n\nRelease gates cover offline module/provider contracts, isolated desktop flows, packaged startup, archive contents and matching release checksums. Tests use disposable libraries, fixture websites and injected agent/provider adapters. They do not certify every live website, private integration or signed-in agent client.\n\nExisting libraries are retained. Use one writing computer per library and let folder synchronization finish before switching. Linked agents cannot fetch live context while Atlas is closed; they reconnect after Atlas reopens the owning graph. Antigravity launch behavior follows its CLI/ACP contracts and fixture tests; a signed-in installation was not available for live acceptance.\n\nPair with Save to Atlas 0.7.2. Existing malformed captures are not rewritten automatically: use Refetch source in Inbox or recapture from Chrome. Unpacked Chrome extensions require replacing their folder and reloading. Mobile remains the separately released read-only 0.1.5 app.\n\nmacOS Apple Silicon only. This build is not Developer ID signed or notarized. Verify SHA256SUMS and follow the download instructions.\n",
     "draft": false,
     "prerelease": false,
@@ -38,28 +67,28 @@
       {
         "name": "Atlas-0.12.0-mac-arm64.zip",
         "size": 200083476,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.12.0/Atlas-0.12.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.12.0/Atlas-0.12.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 326,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.12.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.12.0/atlas-update.json"
       },
       {
         "name": "RELEASE.md",
         "size": 3443,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.12.0/RELEASE.md"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.12.0/RELEASE.md"
       },
       {
         "name": "SHA256SUMS",
         "size": 93,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.12.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.12.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.7.2",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.7.2",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.7.2",
     "body": "# Save to Atlas 0.7.2 — Hosted pages and image proportions\n\n- Capture the visible page state of ChatGPT-hosted sites from the open browser tab, including directory entry labels and visible profile details. This avoids blank print output or failed direct URL retrieval for browser-rendered pages.\n- Preserve image proportions in cleaned reading PDFs. Removing stale lazy-image sizing hints prevents landscape and portrait images from being squeezed into a placeholder size.\n- Add fixture tests for hosted-page capture and actual printed image proportions.\n\n## Install and compatibility\n\nExtract the ZIP and load its folder in chrome://extensions. To update an unpacked installation, replace its folder and click Reload. Permissions, stable extension identity and native protocol are unchanged from 0.7.1.\n\nUse Atlas 0.12.0 for the accompanying Inbox formatting, SVG chart and source capture fixes. Existing saved PDFs are not automatically rewritten; recapture affected pages after updating.\n\nHosted-page capture includes only the currently displayed state. Hidden profiles, unloaded records and other interactive states are not captured, and access restrictions are not bypassed. Offline fixtures and isolated desktop checks do not certify every website or installed Chrome profile. Chrome Web Store distribution is not included.\n",
     "draft": false,
     "prerelease": false,
@@ -67,18 +96,18 @@
       {
         "name": "atlas-chrome-capture-0.7.2.zip",
         "size": 69332,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.2/atlas-chrome-capture-0.7.2.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.2/atlas-chrome-capture-0.7.2.zip"
       },
       {
         "name": "atlas-chrome-capture-0.7.2.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.2/atlas-chrome-capture-0.7.2.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.2/atlas-chrome-capture-0.7.2.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "v0.11.1",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.11.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.11.1",
     "body": "# Atlas 0.11.1 — Projects and source reliability\n\n## Changes\n\n- Projects curate graph branches and individual artifacts for one external agent session. Live context includes existing summaries and available files, tracks source and hierarchy changes, and supports Codex, Claude Code, Grok Build and compatible custom launchers. Working files remain in the external project folder.\n- Project controls focus an existing terminal or resume its exact session without repeating the opening prompt. Progress checks use session activity, show a current summary and retain a timeline with explicit failure/retry feedback.\n- Study preserves valid creator-defined chapters, including YouTube chapter timestamps, and handles longer transcripts and encoded characters. Notes and discussions have distinct presentation.\n- Supplemental files can be removed from the shared artifact view. Artifact chat can save supplemental text verbatim. Deletion and failed writes preserve originals, while refreshed extraction and project context reflect the current attachments.\n- Source integration failures now distinguish known authentication, executable, bridge, timeout, network and malformed-content causes without exposing private URLs or CLI output. The same diagnostic reaches Artifact Store and Chrome capture. This does not bypass document access restrictions or certify access to private Google Docs.\n- UI assets stay paired with their running backend revision; Refresh Atlas loads the updated UI and API together. Planning can discover saved artifacts and reflect existing review tasks. RedNote media capture supports known CDN hosts, a 256 MiB limit and saved publication evidence.\n- Expanded regression tests, integration-kit guidance, feature documentation and module-boundary checks. The provider kit preserves cancellation and sanitizes response-body errors; already-installed private plugins need to adopt those transport fixes separately.\n\n## Compatibility and verification\n\nRelease gates cover offline module/provider contracts, isolated Dashboard and import-review flows, packaged startup, archive contents and matching release checksums. Additional fixture coverage exercises project context changes, agent lifecycle, Study chapters, supplemental-file ownership and source-error transport. These checks use synthetic data and do not establish authentication or behavior for every live source or private agent client.\n\nExisting libraries are retained. Use one writing computer per library and let folder synchronization finish before switching. Pair with Save to Atlas 0.7.1 for the current Chrome fixes. Mobile remains the separately released read-only 0.1.5 app.\n\nmacOS Apple Silicon only. This build is not Developer ID signed or notarized. Verify SHA256SUMS and follow the download instructions.\n",
     "draft": false,
     "prerelease": false,
@@ -86,28 +115,28 @@
       {
         "name": "Atlas-0.11.1-mac-arm64.zip",
         "size": 200060964,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.1/Atlas-0.11.1-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.11.1/Atlas-0.11.1-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 326,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.1/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.11.1/atlas-update.json"
       },
       {
         "name": "RELEASE.md",
         "size": 2797,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.1/RELEASE.md"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.11.1/RELEASE.md"
       },
       {
         "name": "SHA256SUMS",
         "size": 93,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.1/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.11.1/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.7.1",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.7.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.7.1",
     "body": "# Save to Atlas 0.7.1 — X media and capture reliability\n\n- Fix Download video / audio on public X posts whose player exposes only a blob or playlist URL: resolve the selected post's available direct MP4 from public embed metadata, without requiring playback. Multiple videos require selecting the intended video; unavailable or protected sources fail explicitly.\n- Preserve RedNote publication evidence during automatic media capture, including the selected post's visible date and valid source timestamp. This lets Atlas estimate dates from saved evidence rather than share-link timestamps.\n- Ship regression coverage for source ownership, quality selection, navigation changes, metadata limits, publication evidence and packaging.\n\n## Install and compatibility\n\nExtract the ZIP and load its folder in chrome://extensions. The stable extension identity and native protocol are unchanged. Chrome may ask you to accept the added permission for `cdn.syndication.twimg.com`, used only for public X video metadata.\n\nUse Atlas 0.11.1 for automatic RedNote media attachments and the new source-integration error diagnostics. Those diagnostics are a desktop change; reloading only the extension does not update the backend or resolve private-document authentication. Existing saved captures are not silently rewritten.\n\nDirect downloads use Chrome's save dialog. This release does not implement segmented-stream assembly, protected playback, audio extraction, transcription or automatic X video attachment. Offline tests cover adapter behavior; the reported public X source was probed successfully during development, but installed-profile permission acceptance and every website are not certified. Chrome Web Store distribution is not included.\n",
     "draft": false,
     "prerelease": false,
@@ -115,18 +144,18 @@
       {
         "name": "atlas-chrome-capture-0.7.1.zip",
         "size": 67890,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.1/atlas-chrome-capture-0.7.1.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.1/atlas-chrome-capture-0.7.1.zip"
       },
       {
         "name": "atlas-chrome-capture-0.7.1.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.1/atlas-chrome-capture-0.7.1.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.1/atlas-chrome-capture-0.7.1.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.7.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.7.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.7.0",
     "body": "# Save to Atlas 0.7.0 — Video and audio capture\n\n- Right-click the extension and choose Download video / audio to save a direct media file through Chrome's save dialog. RedNote's blob player can resolve its underlying MP4 without playing the entire video.\n- Automatic RedNote capture can save post text and original video/audio together in an artifact when used with the updated Atlas backend. Known RedNote CDN HTTP URLs upgrade to HTTPS; media is bounded to 256 MiB on that backend.\n- Improved source detection, selected-post scoping, navigation checks and explicit download failures. Playlists and protected/ambiguous streams are not saved as fake media files.\n\n## Install and compatibility\n\nLoad the extracted atlas-chrome-capture-0.7.0 folder in chrome://extensions. The extension identity is unchanged. Chrome requires the new downloads permission.\n\nDirect downloads work independently of Atlas. Automatic RedNote media attachment requires Atlas source/backend changes dated December 4, 2026; the public desktop 0.11.0 binary does not contain them yet. Existing non-media capture modes remain available. No automatic transcription, HLS/DASH assembly or Chrome Web Store publication is included.\n\nThe example RedNote MP4 was downloaded and verified as 165.65 seconds with H.264 video and AAC audio. Offline regression tests cover media discovery, navigation changes and download initiation; a live Chrome save-dialog end-to-end test was not performed.\n",
     "draft": false,
     "prerelease": false,
@@ -134,18 +163,18 @@
       {
         "name": "atlas-chrome-capture-0.7.0.zip",
         "size": 64018,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.0/atlas-chrome-capture-0.7.0.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.0/atlas-chrome-capture-0.7.0.zip"
       },
       {
         "name": "atlas-chrome-capture-0.7.0.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.7.0/atlas-chrome-capture-0.7.0.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.0/atlas-chrome-capture-0.7.0.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "v0.11.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.11.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.11.0",
     "body": "# Atlas 0.11.0 — Planning, excerpts and richer source capture\n\n## Changes\n\n- Graph-scoped Planning combines pinned long-term priorities, draggable A–D task groups, a shared planning assistant, linked context timelines and searchable archived items. Tasks show priority badges and freshness indicators; priorities can expand independently.\n- Highlight excerpts in Study and review them across artifacts. Notes remain separate from Ask AI. Artifact sorting switches between source date and time added.\n- Find podcast transcripts as supplemental files, with background search, explicit failure feedback, access/completeness verification and an inline reader. Discovery depends on source availability and the configured provider; it does not bypass login or paywalls.\n- Inbox captures remain staged until Keep. Discard, missing-source recovery and refresh selection handling are corrected; duplicate ingestion warns about an existing saved artifact.\n- Improved Hugging Face Space capture, article tables/code/images, X image handling and Chrome scrolling screenshots. Interactive media and website restrictions can still limit captures.\n- Dashboard remembers the selected dashboard and offers a compact expandable activity rail. The title and rail stay fixed while tiles scroll. The configured model selects saved dashboard icons; an unavailable icon module no longer blocks startup. Tile links open externally.\n- Graph Escape handling and visibility controls, shared artifact toolbar styles, source pills and conversation controls are more consistent.\n- Expanded feature, compatibility, publishing and regression-test documentation; provider contracts include optional dashboard icon generation.\n\n## Verification and compatibility\n\nThe release pipeline runs offline module/provider checks, isolated Dashboard and import-review checks, packaged startup and archive auditing. Additional isolated capture, artifact and transcript fixtures guard the reported regressions. These checks use synthetic data; they do not establish live provider quality or access to every website.\n\nExisting libraries are retained. Planning and excerpts are additive records. Use one writing computer at a time and let cloud synchronization finish before switching. Mobile remains the separately released read-only 0.1.5 app; this release does not enable mobile writes.\n\nmacOS Apple Silicon only. This build is not Developer ID signed or notarized. Verify SHA256SUMS and follow the download instructions. The separately distributed Save to Atlas extension is version 0.6.3.\n",
     "draft": false,
     "prerelease": false,
@@ -153,28 +182,28 @@
       {
         "name": "Atlas-0.11.0-mac-arm64.zip",
         "size": 200010533,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.0/Atlas-0.11.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.11.0/Atlas-0.11.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 326,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.11.0/atlas-update.json"
       },
       {
         "name": "RELEASE.md",
         "size": 2550,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.0/RELEASE.md"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.11.0/RELEASE.md"
       },
       {
         "name": "SHA256SUMS",
         "size": 93,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.11.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.11.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.6.3",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.6.3",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.6.3",
     "body": "# Save to Atlas 0.6.3 — Space capture and scrolling screenshot fixes\n\n- Fix scrolling screenshots failing with “Failed to fetch” under the extension content security policy.\n- Resolve Hugging Face Space article content and capture its scrolling surface while preserving the original source URL.\n- Preserve article formatting and handle print-preview media without blocked remote playback requests.\n- Add regression coverage for Space resolution, screenshot transfer and print-preview behavior.\n\nUse with Atlas desktop 0.11.0. Load the extracted versioned folder through Chrome's Load unpacked action. The extension identity remains unchanged. This release adds scoped hf.space access; Chrome may require permission approval. Videos and interactive applications are not archived as playable offline media. Chrome Web Store publication is not included.\n",
     "draft": false,
     "prerelease": false,
@@ -182,18 +211,18 @@
       {
         "name": "atlas-chrome-capture-0.6.3.zip",
         "size": 60804,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.3/atlas-chrome-capture-0.6.3.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.6.3/atlas-chrome-capture-0.6.3.zip"
       },
       {
         "name": "atlas-chrome-capture-0.6.3.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.3/atlas-chrome-capture-0.6.3.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.6.3/atlas-chrome-capture-0.6.3.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "v0.10.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.10.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.10.0",
     "body": "# Atlas 0.10.0 — Reviewed imports and same-window Dashboard\n\nAtlas 0.10.0 brings the recent desktop work together with a module/interface review and regression fixes before the next feature cycle.\n\n## Changes\n\n- Photos / audio intake stages original sources for extraction, glossary-guided cleanup and combined-document review. Nothing enters the artifact store until approval; failed saves retain drafts. Image originals are used for extraction while compact PDFs preserve the reviewed pages.\n- Artifact discussions can inspect a saved page's explicit contents list and, when requested, collect linked pages into a reading PDF. Original capture bytes and prior reading copies remain available. Static extraction reports unsupported or abbreviated content honestly.\n- Dashboard opens inside the main window. Back or Esc returns to the previous view and draft; open tile dialogs dismiss first. The native title identifies Dashboard and its graph.\n- Dashboard freshness is checked on entry/return, preserves Daily/Weekly settings, and reuses saved fetch plans. Unchanged public evidence skips model work. There is no background schedule while Dashboard is closed.\n- Library exports now preserve Dashboard conversations, visual history, fetch plans and freshness metadata, as well as import drafts and glossary.\n- Import shutdown waits for in-progress artifact approval. Read APIs isolate glossary state from callers. Installers share one verified bundle-copy implementation.\n- Topic timelines include active descendants without duplicate artifacts, summary regeneration remains available, and dismissed Workspace activity stays dismissed until new activity.\n\n## Engineering verification\n\n604 offline tests and 5 provider-kit contract tests passed. Isolated Dashboard and Import & Review fixtures verified same-window return, draft preservation, freshness checks, combined PDF preview stability and explicit artifact approval. Module boundaries, provider documentation and release checks were updated. Packaged startup and archive audit are required before publication.\n\n## Compatibility and limits\n\nExisting libraries remain in place; no destructive migration is required. Older library archives remain readable. New archives containing Dashboard UUID records require Atlas 0.10.0 or later on the receiving installation.\n\nThis is the macOS Apple Silicon desktop release. It does not change the iOS/TestFlight or Chrome extension version. The Mac build is not Developer ID signed or notarized; verify SHA256SUMS and follow the download page's installation instructions.\n\nPhoto extraction uses the selected generation provider. Optional audio transcription requires a separately configured, separately billed credential. Linked-page collection is bounded to 40 selected same-origin contents links and does not execute publisher JavaScript or download every cited source. Actual OCR/model quality, authenticated source access and cloud synchronization remain outside offline test guarantees. Use one writing computer at a time.\n",
     "draft": false,
     "prerelease": false,
@@ -201,28 +230,28 @@
       {
         "name": "Atlas-0.10.0-mac-arm64.zip",
         "size": 199975422,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.10.0/Atlas-0.10.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.10.0/Atlas-0.10.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 326,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.10.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.10.0/atlas-update.json"
       },
       {
         "name": "RELEASE.md",
         "size": 3025,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.10.0/RELEASE.md"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.10.0/RELEASE.md"
       },
       {
         "name": "SHA256SUMS",
         "size": 93,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.10.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.10.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.9.2",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.9.2",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.9.2",
     "body": "# Atlas 0.9.2\n\nStudy conversations now show their highlighted source passage above the messages when opened in the shared artifact discussion panel, including Workspace. The quote is taken directly from the canonical conversation, preserves line breaks, and is escaped safely. Ordinary conversations do not show an empty quote block.\n\nThis fixes presentation only; the agent already received the saved selection as context. Existing conversations, highlights and library data are preserved.\n",
     "draft": false,
     "prerelease": false,
@@ -230,23 +259,23 @@
       {
         "name": "Atlas-0.9.2-mac-arm64.zip",
         "size": 199946051,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.2/Atlas-0.9.2-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.2/Atlas-0.9.2-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.2/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.2/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.2/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.2/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.9.1",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.9.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.9.1",
     "body": "# Atlas 0.9.1\n\n- Study and artifact discussions now share one canonical conversation store, with safe backup and idempotent import of existing Study conversations. Replies, titles and archive state are shared across views.\n- Workspace opens conversations in its discussion panel instead of unexpectedly opening Study.\n- Study’s back control shows the conversation list; the composer appears only when starting or reading a conversation.\n- Compact Study toolbar icons preserve space and keep reading controls together.\n- The provider developer kit documents Dashboard tile requests, structured visual responses and tool access, with a runnable contract example.\n\nLibrary data and credentials stay separate from the app update.\n",
     "draft": false,
     "prerelease": false,
@@ -254,23 +283,23 @@
       {
         "name": "Atlas-0.9.1-mac-arm64.zip",
         "size": 199945786,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.1/Atlas-0.9.1-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.1/Atlas-0.9.1-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.1/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.1/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.1/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.1/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.9.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.9.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.9.0",
     "body": "# Atlas 0.9.0 — PDF Study reader and discoverable Study discussions\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n- Switch between the structured Study reader and original PDF pages. Select PDF text to save a highlight and ask a question in the right-hand Discussion panel. Clicking a saved highlight resumes its thread.\n- Zoom PDFs from 50% to 300%, reset to fit width, and remember the setting per Study. Nearby pages re-render at higher resolution for the display density; text selections and highlights scale with the page.\n- Scroll one axis per trackpad/wheel gesture, avoiding sideways drift while reading a zoomed page.\n- Improve selection boundaries and toolbar visibility, including selections ending between PDF spans. Use PDF font hints to correct character alignment for known local fonts such as Georgia.\n- Include Study conversations in Workspace Discussions and artifact Recent work activity. Selecting one reopens the matching Study thread; existing windows are reused.\n- Fix an intermittent PDF worker cleanup error that caused the v0.8.0 GitHub Actions test failure. Cleanup completes before the worker returns its result.\n\n## Install\nDownload Atlas-0.9.0-mac-arm64.zip and verify SHA256SUMS, or use Atlas's update controls. Quit Atlas after active work finishes, replace Atlas.app at its existing location and reopen. Library data, settings, credentials and installed plugins remain separate. This build supports Apple Silicon and is unsigned/not notarized. Chrome Capture 0.6.1 remains compatible; no extension update is required for these changes.\n\n## Limits\nPDF mode uses saved primary PDFs. Highlights are stored in Atlas rather than written into the original PDF. Scanned pages without a text layer cannot be selected; raster source images cannot gain detail absent from the original. Unknown or unavailable font families use generic fallbacks. Search in PDF mode covers loaded text layers. Rendered page dimensions are bounded for memory use. Existing incorrectly selected quotes are retained rather than guessed or rewritten.\n\nNo personal library, sessions or credentials are distributed. A verified matching local release copy is stored in iCloud Drive.\n",
     "draft": false,
     "prerelease": false,
@@ -278,23 +307,23 @@
       {
         "name": "Atlas-0.9.0-mac-arm64.zip",
         "size": 199944040,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.0/Atlas-0.9.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.0/Atlas-0.9.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.0/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.9.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.9.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.8.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.8.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.8.0",
     "body": "# Atlas 0.8.0 — Dashboard, reliable Study organization and original PDF pages\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n- Create a separate Dashboard with blank tiles. Discuss what each tile should display; edit titles/widths, arrange with Undo, or delete. Tiles use natural height and pack compactly. No scheduled ingestion or live-data refresh is claimed.\n- Study distinguishes documents/articles from transcripts, organizes long sources in bounded batches, and uses the main model for whole-document grouping and failed boundary retries. Atlas validates source coverage and falls back to fixed paragraph sections when necessary.\n- Preserve original PDF figures, tables and typography as lazy page images within matching Study sections, alongside selectable extracted text. Text-only captions no longer stand in for missing graphics. Existing matching snapshots gain pages on reopening; no re-upload required. Page continuations beginning in lowercase stay together during organization.\n- Extract saved PDFs up to 256 MiB in a bounded worker. Previously blocked size-limit summaries and empty topic suggestions recover on startup. Retry summary is available for unavailable sources.\n- Reopening Study for the same artifact focuses its existing window. Study supports text search, sticky section headers, highlighted navigation and developer Refresh.\n- Compact tile re-layout runs in a worker with a spinner; Undo preserves the prior map. Recent Work uses actual activity rather than clicks, includes newly kept Inbox artifacts and preserves queue scroll during polling.\n- X article capture now saves expanded article media, with a known cover and an explicitly unpositioned image gallery when X supplies no inline anchors. URL refetch rebuilds HTML reading PDFs.\n- Updated Atlas icon, descriptive window titles and developer-kit contracts with interface drift regression coverage.\n\nChrome Capture 0.6.1 accompanies this release as a compatibility package; capture behavior and permissions are unchanged.\n\n## Install\nDownload Atlas-0.8.0-mac-arm64.zip and verify SHA256SUMS. Quit Atlas after active work finishes, replace Atlas.app at its existing location and reopen. Library data, settings, credentials and installed plugins remain separate. The build is unsigned/not notarized and supports Apple Silicon. Chrome unpacked installations must load/reload the downloaded extension folder manually.\n\n## Limits\nPDF page images preserve saved appearance, but are not OCR/selectable text; text-only model context can miss information inside figures. PDF paragraph reconstruction uses conservative continuation heuristics, not a full layout parser. Existing Study section changes require explicit Organize; source text and annotations are retained. Dashboard configuration transfers with the library; tile conversations and generated outputs remain local and are not exported. X inline figure positions are not invented. No automatic publishing, ingestion scheduler or migration for the discarded initial dashboard prototype is included.\n\nVerification details are recorded in docs/REVIEW-2026-11-23.md in the private source repository. No personal library, account sessions or credentials are distributed.\n",
     "draft": false,
     "prerelease": false,
@@ -302,23 +331,23 @@
       {
         "name": "Atlas-0.8.0-mac-arm64.zip",
         "size": 199938641,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.8.0/Atlas-0.8.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.8.0/Atlas-0.8.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.8.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.8.0/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.8.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.8.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.6.2",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.6.2",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.6.2",
     "body": "# Save to Atlas 0.6.2\n\nFixes scrolling screenshot capture failing with “Value is unserializable.” This also fixes the same failure when scrolling capture is used as the Google export fallback.\n\n- All 44 extension tests pass, including JSON-safe script arguments across capture paths.\n- Chromium fixture verifies stitched image pixels, dimensions and original scroll-position restoration.\n- No new permissions or Atlas desktop update required.\n\nDownload and unzip `atlas-chrome-capture-0.6.2.zip`, then load its folder using **Load unpacked** at `chrome://extensions`. If Chrome still points to an older versioned folder, select this new folder; reloading the old folder will not update it. The extension identity is unchanged.\n",
     "draft": false,
     "prerelease": false,
@@ -326,18 +355,18 @@
       {
         "name": "atlas-chrome-capture-0.6.2.zip",
         "size": 58281,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.2/atlas-chrome-capture-0.6.2.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.6.2/atlas-chrome-capture-0.6.2.zip"
       },
       {
         "name": "atlas-chrome-capture-0.6.2.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.2/atlas-chrome-capture-0.6.2.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.6.2/atlas-chrome-capture-0.6.2.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.6.1",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.6.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.6.1",
     "body": "# Save to Atlas 0.6.1 — Atlas 0.8.0 compatibility release\n\nCapture behavior, permissions and native protocol are unchanged from 0.6.0. This package accompanies Atlas 0.8.0, whose desktop-side improvements process larger PDFs and show original PDF pages in Study. Existing captures do not need to be saved again.\n\nDownload and unzip atlas-chrome-capture-0.6.1.zip. In chrome://extensions, remove/disable the previous unpacked copy and Load unpacked from the new folder. The extension update checker discovers this release; unpacked installations cannot replace their own files automatically.\n\n40 offline Chrome tests pass. Private-site behavior remains subject to browser access and provider availability.\n",
     "draft": false,
     "prerelease": false,
@@ -345,18 +374,18 @@
       {
         "name": "atlas-chrome-capture-0.6.1.zip",
         "size": 58039,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.1/atlas-chrome-capture-0.6.1.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.6.1/atlas-chrome-capture-0.6.1.zip"
       },
       {
         "name": "atlas-chrome-capture-0.6.1.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.1/atlas-chrome-capture-0.6.1.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.6.1/atlas-chrome-capture-0.6.1.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "v0.7.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.7.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.7.0",
     "body": "# Atlas 0.7.0 — Study reader, richer source capture and focused work queues\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n- Open long artifacts in a separate Study window. Organization runs on first use, creates collapsed topic sections, and keeps the saved original available. The reading-detail slider changes both reader grouping and navigation. Transcript speaker turns remain separate, with concise headings in the sidebar.\n- Select source text to ask questions or add notes; insert context or sandboxed HTML visuals without rewriting the original. Export inserted notes as a new artifact. Studies and annotations travel with library exports.\n- Attach, paste or drop images into topic, artifact and Study discussions. Images are bounded, normalized, stored with the thread and passed separately to vision-capable providers.\n- Dismiss Recent work and Discussion cards until new interaction brings them back. Jump directly from a workspace card to its graph topic; artifacts with multiple topic links offer a destination picker. Queues cap recent results and load incrementally.\n- Inbox cards have full-card selection, consistent icons and distinct review actions. Review and dismissal remain usable while discussions load.\n- Root graph controls support graph deletion with confirmation, active-writer protection and isolation from sibling graphs.\n- Capture inline SVG colors, publisher images and supported embedded charts more faithfully. X API photo attachments now appear with the artifact. Refetch retains manual supplements and prior source history.\n- Date estimation can use a documented software version's release date when direct publication evidence is unavailable; estimates retain their basis.\n- Understanding renders HTML inline without an extra automatic “Visual explanation” box. Discussions can propose an exact copy of an existing visualization; approval is still required. Invalid agent formatting gets bounded retries and useful failure stages.\n- Study startup failures now show recovery guidance instead of remaining indefinitely on “Opening Study.”\n\nChrome Capture 0.6.0 is released alongside Atlas with improved image sizing, SVG styling and static capture of supported interactive figures.\n\n## Install\nDownload Atlas-0.7.0-mac-arm64.zip and verify SHA256SUMS. Quit Atlas after active work finishes, replace Atlas.app at its existing location and reopen. Library data, settings, credentials and plugins remain separate. The build is unsigned/not notarized and supports Apple Silicon only. Reload Chrome's unpacked extension from the new versioned folder.\n\n## Verification and limits\n496 offline module, routing, persistence, concurrency and source-integrity tests; 4 integration developer-kit checks; 40 Chrome capture tests; isolated Study, Understanding typography and capture-layout checks; packaged backend smoke and distribution audits. No personal library or credentials are included. Live model output and private-site behavior vary by provider/source. Study preserves extracted text rather than original PDF layout, and existing section cleanup improves only after explicit Organize. Interactive source captures are static snapshots, not live applications. The in-app updater verifies downloads; unsigned app replacement remains manual.\n",
     "draft": false,
     "prerelease": false,
@@ -364,23 +393,23 @@
       {
         "name": "Atlas-0.7.0-mac-arm64.zip",
         "size": 186870044,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.7.0/Atlas-0.7.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.7.0/Atlas-0.7.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.7.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.7.0/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.7.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.7.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.6.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.6.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.6.0",
     "body": "# Save to Atlas 0.6.0 — More faithful article figures\n\n- Preserve computed SVG fills, strokes and text so technical diagrams retain their colors.\n- Include article hero images outside the main text container and preserve displayed image proportions.\n- Snapshot supported interactive figures with their current visible values and styles; retain a static readable representation in the saved PDF.\n- Continue the existing one-click capture and optional print, screenshot, scrolling screenshot and custom modes.\n\nUse with Atlas 0.7.0 for the latest source preview and X API image support. Extension identity and desktop pairing are unchanged. Extract the ZIP, select the versioned folder in Chrome → Extensions → Load unpacked (or update the existing folder and reload). GitHub unpacked extensions do not silently install themselves. Only loaded source content can be captured; private or virtualized pages may still need an alternate capture mode.\n\nValidated with offline capture tests and an isolated Chromium capture-layout fixture. No new extension permissions.\n",
     "draft": false,
     "prerelease": false,
@@ -388,18 +417,18 @@
       {
         "name": "atlas-chrome-capture-0.6.0.zip",
         "size": 57929,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.0/atlas-chrome-capture-0.6.0.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.6.0/atlas-chrome-capture-0.6.0.zip"
       },
       {
         "name": "atlas-chrome-capture-0.6.0.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.6.0/atlas-chrome-capture-0.6.0.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.6.0/atlas-chrome-capture-0.6.0.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "v0.6.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.6.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.6.0",
     "body": "# Atlas 0.6.0 — Responsive capture, Inbox review and supplemental sources\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n- Graph loading and local artifact storage no longer wait for model discovery or plugin bridge startup. Bridges prepare only when their provider is used.\n- Chrome capture acknowledges committed source data without waiting for the artifact window. Summaries and topic suggestions continue in the background.\n- Inbox drains incoming links with three workers, preserves same-URL deduplication, and allows review while other captures run. Selected cards stay highlighted; active summary, date and topic work shows a spinner.\n- Summary generation preserves known dates. Explicit post creation metadata and footer date evidence are promoted ahead of long content; date estimation can run alongside summaries.\n- Topic requests queue instead of failing when background jobs are busy. Successful retries replace stale cached errors.\n- Add multiple supplemental PDFs, images or other files to one artifact using the file picker/drop zone. PDFs/images appear below the original preview. Combined summaries include readable original and supplemental content; old in-flight summaries cannot overwrite newer evidence. Refetch preserves manual supplements.\n- Graph renames update catalog labels and default icons while retaining stable graph IDs. Clicking another node opens its details; dragging leaves the discussion panel unchanged.\n- Local installation now preserves relative framework links. Installed apps remain independent of temporary build folders.\n\nChrome Capture 0.5.2 is released separately with bounded progress-overlay waits and a GitHub rate-limit fallback for update checks. Source download/private integration latency still depends on the source; no live private-provider speed benchmark is claimed.\n\n## Install\nDownload Atlas-0.6.0-mac-arm64.zip and verify SHA256SUMS. Quit Atlas after active work finishes, replace Atlas.app at its existing location and reopen. Library data, settings, credentials and plugins remain separate. This build is unsigned/not notarized; Apple Silicon only. Chrome unpacked installations require loading the new extension folder.\n\n## Validation\nOffline module, route, concurrency and persistence tests; integration developer-kit checks; isolated packaged Electron backend smoke. No personal library data or credentials are included in the release. Live private sites and iPhone delivery remain user-assisted checks.\n",
     "draft": false,
     "prerelease": false,
@@ -407,23 +436,23 @@
       {
         "name": "Atlas-0.6.0-mac-arm64.zip",
         "size": 183603254,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.6.0/Atlas-0.6.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.6.0/Atlas-0.6.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.6.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.6.0/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.6.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.6.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.5.3",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.5.3",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.5.3",
     "body": "# Atlas 0.5.3 — Estimate missing artifact dates\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n- Undated artifacts have an Estimate date icon. The LLM considers saved content, title, summary, metadata, available comments and supported screenshot images.\n- Relative publication labels such as “3 hr ago” are interpreted against the saved capture timestamp (or latest refetch), not the current time. Results remain estimated with supporting evidence; insufficient evidence stays unknown.\n- Date estimation preserves title, summary, source content and topic links. Concurrent manual corrections take precedence. Missing source metadata/comments cannot be invented.\n- Update checks recover from GitHub API rate limits (HTTP 403/429) using a fixed public release feed, without GitHub credentials. Download size, URL and checksum validation remain enforced.\n\nChrome Capture remains at published version 0.5.1; its separate fallback fix is not included in this desktop-only release.\n\n## Install\nDownload Atlas-0.5.3-mac-arm64.zip and verify SHA256SUMS. Quit Atlas after active work finishes, replace Atlas.app at its existing location and reopen it. Library data, settings, credentials and plugins remain separate and unchanged. This build is unsigned/not notarized; macOS or managed-device policy may require additional installation steps. Apple Silicon only.\n\nIf an older updater reports HTTP 403, download this release directly from GitHub. Once installed, 0.5.3 can use the fallback feed.\n\n## Verification\nOffline application tests, provider-kit checks, packaged runtime smoke test, archive privacy audit and GitHub/iCloud asset checksum verification. Model tests use fixtures rather than live private Workplace sources. Local iCloud verification does not prove synchronization completion.\n",
     "draft": false,
     "prerelease": false,
@@ -431,23 +460,23 @@
       {
         "name": "Atlas-0.5.3-mac-arm64.zip",
         "size": 183597672,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.3/Atlas-0.5.3-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.3/Atlas-0.5.3-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.3/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.3/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.3/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.3/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.5.2",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.5.2",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.5.2",
     "body": "# Atlas 0.5.2 — Source refresh and document attribution\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n- Refetch URL-backed artifacts from their detail toolbar using the configured source importer, including Google Drive plugins.\n- Refresh source content, metadata, summary and estimated event date while preserving artifact identity, topic links, flags, manual dates and previous captures. Failed fetches retain the saved copy.\n- Preserve named authors, owners, contributors and last editors, available emails, and attributed comment replies. Owners are not automatically treated as authors; Google comment emails may be unavailable.\n- Show labeled source Created/Modified dates when no event date is known, without substituting the Atlas capture date.\n- Expand the integration developer kit with metadata/comment retrieval requirements. Installed custom plugins must return these fields; existing captures require refetching to obtain missing metadata.\n\nReleased together with Chrome Capture 0.5.1: visible elapsed-time saving status and a best-effort leave-page warning during native source imports. Chrome may allow tab closure; backend retrieval can continue independently.\n\n## Install\nQuit Atlas after active work finishes and replace Atlas.app at its existing location. Data, settings, credentials and installed plugins remain separate and unchanged. Verify Atlas-0.5.2-mac-arm64.zip against SHA256SUMS. Unsigned/not notarized; macOS or managed-device policy may require additional steps. Apple Silicon only.\n\nLoad unpacked from the new atlas-chrome-capture-0.5.1 folder for the extension update; reloading the older version folder does not install new files.\n\n## Verification\nOffline application, capture, plugin contract and source-refetch tests; packaged runtime smoke test; public archive privacy audit and exact-byte GitHub/iCloud checksum verification. No live private Google document or custom destination CLI validation. Local iCloud verification does not prove synchronization completion.\n",
     "draft": false,
     "prerelease": false,
@@ -455,33 +484,33 @@
       {
         "name": "Atlas-0.5.2-mac-arm64.zip",
         "size": 183596346,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.2/Atlas-0.5.2-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.2/Atlas-0.5.2-mac-arm64.zip"
       },
       {
         "name": "atlas-chrome-capture-0.5.1.zip",
         "size": 54844,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.2/atlas-chrome-capture-0.5.1.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.2/atlas-chrome-capture-0.5.1.zip"
       },
       {
         "name": "atlas-chrome-capture-0.5.1.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.2/atlas-chrome-capture-0.5.1.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.2/atlas-chrome-capture-0.5.1.zip.sha256"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.2/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.2/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.2/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.2/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.5.1",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.5.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.5.1",
     "body": "# Atlas 0.5.1 — Clearer plugin installation\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n- Settings → App now clearly labels the shared **Plugins** section and **Install plugin…** button for both LLM providers and Google Drive plugins.\n- Installation help names plugin.json and provider.json and explains Save to apply.\n- Installed plugins show type, version, configuration and uninstall controls. An empty list now explains how to install a plugin.\n- Developer-kit help explicitly covers separate LLM provider, Google Drive and Inbox integrations.\n\nThis corrects misleading UI labels in 0.5.0; the plugin protocol and library schema are unchanged. Google Drive kit examples still require adaptation to the destination CLI/API. Chrome Capture remains at 0.5.0 and needs no update for this fix.\n\n## Install\nQuit Atlas after active work finishes and replace Atlas.app at its existing location. Library data, settings, credentials and installed plugins remain in place. Download Atlas-0.5.1-mac-arm64.zip and verify SHA256SUMS. This Apple Silicon build is not Developer ID signed or notarized; macOS or managed-device policy may require additional installation steps. Windows/Intel builds are not included.\n\n## Verification\nOffline application/architecture tests, an isolated Settings UI regression check, packaged runtime smoke test and public archive privacy audit. The Settings test checks the general installer label, Google Drive help/configuration, separate model selection and empty-state behavior. Exact release bytes and updater metadata are mirrored locally in iCloud; local verification does not prove cloud synchronization completion.\n",
     "draft": false,
     "prerelease": false,
@@ -489,23 +518,23 @@
       {
         "name": "Atlas-0.5.1-mac-arm64.zip",
         "size": 183593961,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.1/Atlas-0.5.1-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.1/Atlas-0.5.1-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.1/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.1/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.1/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.1/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.5.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.5.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.5.0",
     "body": "# Atlas 0.5.0 — Source integrations and better capture\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n## Changes\n- Independently installable Google Drive plugins alongside LLM provider plugins. The shared integration developer kit includes a destination-adaptable CLI/API example for Docs, Sheets and Slides: document body, metadata and comments. The example must be adapted to the destination CLI; it is not a preconfigured Google account integration.\n- Generic plugin sidecars: authenticated health probe, reuse of healthy external bridges, inherited app environment, optional private token-file import into encrypted credentials, redacted diagnostics, and shutdown of Atlas-owned children only. Manual bridge operation remains supported.\n- Discussion adapters may use all available authenticated tools implemented by their transport, including web search where supported. Automatic title/summary generation remains restricted; plugin declarations do not provision tools by themselves.\n- Journal saves complete before title generation. The first nonempty save generates a title; later regeneration occurs only when the Markdown reaches twice the previous title baseline length. Smaller edits retain the current title. Stale title jobs cannot overwrite newer content.\n- Chrome Capture 0.5.0 adds Gmail conversation PDF capture, scrolling screenshots, Google export fallback, source-plugin routing for Google documents, and an update/reload menu.\n- Document creation/modification timestamps remain source metadata, separate from artifact event dates. Comments are saved as a labeled section, with explicit capture coverage.\n\n## Capture limits\nGmail captures loaded message bodies and displayed headers/dates without changing the mailbox. Expand collapsed messages before saving; unloaded history and attachment file bytes are not guaranteed. Browser Google PDF export may still fail because of session/network restrictions; fallback is a labeled screenshot, not a complete-document PDF. Scrolling capture is bounded to 24 viewports or 16000 CSS pixels and may omit virtualized content, hidden sheets/slides and horizontal columns. CLI/API access requires existing working local authentication. Unpacked Chrome extensions cannot replace their own files automatically: download the new folder, then reload/load it in Chrome.\n\n## Install and compatibility\nDownload Atlas-0.5.0-mac-arm64.zip, quit the existing app after active work finishes, and replace Atlas.app at its existing location. The external library, credentials, settings and installed plugins remain in place. Open Atlas once to register its Chrome native connection.\n\nDownload atlas-chrome-capture-0.5.0.zip, extract it, and use chrome://extensions → Load unpacked with the new folder. Extension identity and native protocol v2 are unchanged. Google Drive integration support requires Atlas 0.5.0; custom capture requires a desktop advertising customCapture.\n\nLibrary schema stays at 1. Legacy provider API v1 plugins remain supported. Use one writing computer per synced library at a time. Windows/Intel Mac builds are not included. The app is not Developer ID signed or notarized; macOS or managed-device policies may require additional installation steps. The updater discovers compatible stable releases and verifies downloads; installation remains manual for this unsigned distribution.\n\n## Validation\nOffline application/architecture, extension and developer-kit tests; isolated real Python bridge lifecycle, Chromium scrolling and Gmail DOM/PDF fixtures; packaged backend/native-capture checks; and public archive privacy audit. These checks do not establish live Gmail DOM compatibility, successful Google PDF export on every account, private CLI authentication, or iCloud upload completion.\n\nSHA256SUMS and atlas-update.json identify the exact app ZIP. Identical release bytes are mirrored locally into iCloud Drive. No personal library or credentials are included. Source remains private; Electron runtime code is inspectable inside its binary.\n",
     "draft": false,
     "prerelease": false,
@@ -513,33 +542,33 @@
       {
         "name": "Atlas-0.5.0-mac-arm64.zip",
         "size": 183593773,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.0/Atlas-0.5.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.0/Atlas-0.5.0-mac-arm64.zip"
       },
       {
         "name": "atlas-chrome-capture-0.5.0.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.0/atlas-chrome-capture-0.5.0.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.0/atlas-chrome-capture-0.5.0.sha256"
       },
       {
         "name": "atlas-chrome-capture-0.5.0.zip",
         "size": 53407,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.0/atlas-chrome-capture-0.5.0.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.0/atlas-chrome-capture-0.5.0.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.0/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.5.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.5.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.4.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.4.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.4.0",
     "body": "# Atlas 0.4.0 — Journals and flexible browser capture\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n## Changes\n- Topic Journals with Markdown editing and reading, last-edited timestamps, and economical-model titles generated on save. Discussions can read and update journal entries; recent topic journals are included automatically.\n- Chrome Capture 0.4.1 retains one-click Automatic and adds explicit Print to PDF, visible Screenshot, selected text, and Custom capture with a title, pasted text, and attached files. Per-website defaults are optional.\n- Desktop native bridge supports screenshots and custom captures, preserving original bytes and attachments in portable library exports.\n- Print to PDF recovers from Chrome's foreign-extension access restriction with a cleaned copy of loaded content. The original page is unchanged.\n- Browser-session Google Docs/Slides/Sheets PDF exports and focused loaded-page captures for Slack, Google Chat and GitHub. Unloaded or virtualized content is not claimed.\n- Dedicated work-source URL handling and optional custom-provider URL capture, provider conversation policies, and updated integration examples. Plugin-managed sidecar processes are not included yet.\n- Discussion tools can correct estimated artifact dates. Current-year source date handling and compact topic controls are refined.\n\n## Install and compatibility\nDownload Atlas-0.4.0-mac-arm64.zip, quit the existing app after active work finishes, and replace Atlas.app at its existing location. The external library, settings, credentials and installed plugins stay in place. Open Atlas once to register its Chrome native bridge. No personal library or credentials are included in this release.\n\nFor Chrome, extract atlas-chrome-capture-0.4.1.zip and select its folder using chrome://extensions → Load unpacked. New contextMenus/storage permissions support alternate modes and website defaults. Screenshot and Custom capture require this updated desktop bridge; updating the extension alone is insufficient. The stable extension identity and native protocol v2 are unchanged.\n\nThis app is not Developer ID signed or notarized. macOS may require System Settings → Privacy & Security → Open Anyway after verifying the download. Managed devices may prevent launch. Windows/Intel Mac builds and Chrome Web Store auto-updates are not included.\n\nLibrary schema remains 1. Use one writing computer per synced library at a time. The updater checks compatible stable releases outside developer mode and verifies downloads; installation remains manual for this unsigned build.\n\n## Verification\nApplication and architectural tests, extension regression tests, provider-kit contract tests, isolated packaged native capture and backend checks, and the public archive privacy audit are release gates. Native capture tests exercise PDF, screenshot, custom text/attachments and read-only enforcement using fixture data. Live authenticated publisher pages, paid providers and cloud synchronization are not claimed as automated validations.\n\nSHA256SUMS and atlas-update.json identify the exact application archive. The same files are mirrored to the local iCloud Releases folder. Development source remains private; Electron application code is inspectable inside the packaged binary.\n",
     "draft": false,
     "prerelease": false,
@@ -547,23 +576,23 @@
       {
         "name": "Atlas-0.4.0-mac-arm64.zip",
         "size": 183581665,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.4.0/Atlas-0.4.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.4.0/Atlas-0.4.0-mac-arm64.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.4.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.4.0/atlas-update.json"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.4.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.4.0/SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.5.2",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.5.2",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.5.2",
     "body": "# Save to Atlas 0.5.2 — Responsive progress and reliable update checks\n\n- Progress overlays cannot indefinitely block capture when a source page is unresponsive.\n- Update discovery falls back to the public release feed on GitHub API 403/429 responses; no GitHub credentials are required.\n- Use with Atlas 0.6.0 for save acknowledgements that do not wait for artifact-window loading or background enrichment.\n\nExtract the ZIP and load atlas-chrome-capture-0.5.2 through Chrome → Extensions → Developer mode → Load unpacked. Keep the extracted directory. Unpacked extensions cannot install downloaded updates automatically. Existing extension identity and capture modes are unchanged.\n",
     "draft": false,
     "prerelease": false,
@@ -571,18 +600,18 @@
       {
         "name": "atlas-chrome-capture-0.5.2.zip",
         "size": 55437,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.5.2/atlas-chrome-capture-0.5.2.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.5.2/atlas-chrome-capture-0.5.2.zip"
       },
       {
         "name": "atlas-chrome-capture-0.5.2.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.5.2/atlas-chrome-capture-0.5.2.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.5.2/atlas-chrome-capture-0.5.2.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.5.1",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.5.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.5.1",
     "body": "# Chrome Capture 0.5.1 — Visible saving progress\n\n- Displays elapsed time while Atlas retrieves large documents and source metadata.\n- Adds a best-effort leave-page warning while native retrieval is in progress; Chrome may still allow closure.\n- Removes progress UI before PDF/screenshot fallback and when the request completes or fails.\n- Tab closure does not itself cancel backend retrieval.\n\nReleased alongside Atlas 0.5.2, which adds URL refetch, document attribution and labeled creation dates. Reloading an older unpacked folder does not update its files: extract this ZIP and Load unpacked from atlas-chrome-capture-0.5.1. Open Atlas once to register its native connection. Extension identity is unchanged.\n\n38 extension tests passed. No live private Google source validation. Verify the included SHA-256 checksum.\n",
     "draft": false,
     "prerelease": false,
@@ -590,18 +619,18 @@
       {
         "name": "atlas-chrome-capture-0.5.1.zip",
         "size": 54844,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.5.1/atlas-chrome-capture-0.5.1.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.5.1/atlas-chrome-capture-0.5.1.zip"
       },
       {
         "name": "atlas-chrome-capture-0.5.1.zip.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.5.1/atlas-chrome-capture-0.5.1.zip.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.5.1/atlas-chrome-capture-0.5.1.zip.sha256"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.5.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.5.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.5.0",
     "body": "# Chrome Capture 0.5.0\n\n- Gmail conversation PDF capture: loaded bodies, sender/recipient headers and displayed dates; no inbox sidebar or compose drafts. Missing messages and attachment omissions are labeled.\n- Scrolling screenshot capture with nested-pane selection, overlap removal, memory/height bounds and scroll restoration.\n- Google Docs/Sheets/Slides consult an installed source plugin before browser PDF export; unavailable export falls back to a labeled screenshot.\n- Check for updates and reload from the extension menu. Unpacked extensions still need manual file replacement/download.\n\nInstall Atlas 0.5.0 and open it once, then extract atlas-chrome-capture-0.5.0.zip and select that folder in chrome://extensions → Load unpacked. Existing extension identity and native protocol v2 remain unchanged. No localhost server or extra browser permissions are required.\n\nGmail/scrolling captures include only available rendered content; expand messages first. Hidden sheets/slides, virtualized history and attachment file bytes may be absent. Browser selectors were verified with synthetic Chromium fixtures, not a live mailbox.\n\nSHA-256: `f04161975486937e8c7fba9c262c0033e1f055516ad85990df8679911e6634df`\n",
     "draft": false,
     "prerelease": false,
@@ -609,18 +638,18 @@
       {
         "name": "atlas-chrome-capture-0.5.0.sha256",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.5.0/atlas-chrome-capture-0.5.0.sha256"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.5.0/atlas-chrome-capture-0.5.0.sha256"
       },
       {
         "name": "atlas-chrome-capture-0.5.0.zip",
         "size": 53407,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.5.0/atlas-chrome-capture-0.5.0.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.5.0/atlas-chrome-capture-0.5.0.zip"
       }
     ]
   },
   {
     "tag_name": "chrome-v0.4.1",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/chrome-v0.4.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.4.1",
     "body": "# Chrome Capture 0.4.1\n\nOne-click Automatic plus right-click Print to PDF, visible Screenshot, selected-text and Custom capture. Add a custom title, pasted text, screenshots or files; choose optional per-website defaults.\n\nIncludes Google Docs/Slides/Sheets PDF exports and focused loaded-page capture for Slack, Google Chat and GitHub. Print to PDF now handles Chrome foreign-extension conflicts through a cleaned copy, with cleanup on failure.\n\nRequires Atlas 0.4.0 for Screenshot and Custom capture. Open Atlas once to register the native bridge. Extract the ZIP, then use chrome://extensions → Load unpacked. The stable extension identity is unchanged from 0.3.0; new contextMenus/storage permissions are required. This is an unpacked extension, not a Chrome Web Store release. macOS desktop native bridge only.\n\n23 extension tests pass. Packaged Atlas native bridge tests cover PDF, screenshots, custom captures and read-only rejection. Live authenticated pages may vary; unloaded/virtualized content is not captured.\n",
     "draft": false,
     "prerelease": false,
@@ -628,18 +657,18 @@
       {
         "name": "atlas-chrome-capture-0.4.1.zip",
         "size": 44815,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.4.1/atlas-chrome-capture-0.4.1.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.4.1/atlas-chrome-capture-0.4.1.zip"
       },
       {
         "name": "CHROME-SHA256SUMS",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/chrome-v0.4.1/CHROME-SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.4.1/CHROME-SHA256SUMS"
       }
     ]
   },
   {
     "tag_name": "v0.3.0",
-    "html_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/tag/v0.3.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v0.3.0",
     "body": "# Atlas 0.3.0 — Portable desktop workspace\n\nmacOS Apple Silicon · Unsigned and not notarized\n\n## What's new\n- Independent graph windows and a compact graph dock, with separate artifact stores, layouts and discussion history per graph.\n- Export selected graphs as one library archive; import into another installation or update matching graphs by UUID with a recoverable backup.\n- iPhone sharing through a one-time Shortcut and a managed-folder Inbox. Atlas collects periodically and on opening Inbox, stages new artifacts until **Keep**, tracks unread items and supports manual discard.\n- Recent work, Discussions and Inbox queues. Discussion agents can propose Understanding revisions; several threads contribute to one approved history, with explicit review and approval.\n- HTML visuals in discussions and Understanding, isolated from application scripts and network access.\n- Settings → App → App updates: launch checks outside developer mode, release notes, cancellable downloads and SHA256 verification. This unsigned build requires manual app replacement after downloading; it does not install itself or modify library data.\n- Developer mode supports local source Refresh and separate normal windows. Native changes still need a build. Saved offscreen cameras recover a visible map without changing tile placement, rotation or Undo history.\n- Integration developer kit now covers both model-provider plugins and URL-envelope Inbox producers, including local folders managed by iCloud or Google Drive.\n- Optional Chrome capture 0.3.0 uses the desktop native bridge and can wake Atlas. Dedicated API imports and original PDF capture are preserved.\n\n## Download and update\nDownload `Atlas-0.3.0-mac-arm64.zip`, unzip, quit the old Atlas app after active work finishes, and replace it at the same location. Reopen that app. Your external library folder, installation settings, credentials and provider plugins remain in place. Keep a library backup before moving between installations. This release contains no personal library or credentials.\n\nThis release is not Developer ID signed or notarized. macOS may block first launch; use System Settings → Privacy & Security → Open Anyway if offered after verifying the source. Managed devices may prevent launch. Do not disable Gatekeeper globally. See the download README for prerequisites and setup.\n\nThe optional `atlas-chrome-capture-0.3.0.zip` is independently versioned. Extract it and use Chrome's Load unpacked. Remove the old Save to Atlas entry first because this version uses a new stable extension identity. Open Atlas once to register the native bridge. Chrome Web Store installation and automatic extension updates are not included.\n\n## Compatibility and verification\n- macOS Apple Silicon only; Windows, Intel Mac and iOS app builds are not included.\n- Folder-library schema remains 1. Credentials are local to each installation. Use one writing computer per synced library at a time.\n- Inbox v1 accepts URL envelopes, not raw local PDF/audio files. Desktop Atlas must be running and the destination graph opened in that session to collect.\n- First release with `atlas-update.json`. Earlier apps without the updater require this download manually. Future compatible stable releases can be detected by 0.3.0.\n- Offline application/contract tests, exported-kit tests, isolated Electron UI/refresh/window/capture checks, packaged backend smoke and archive privacy audit are release gates. Live paid providers, phone/cloud synchronization and clean-machine Gatekeeper behavior are not automated validations.\n\n`SHA256SUMS` verifies the app ZIP. `atlas-update.json` supplies the same digest, exact byte size, version, architecture and minimum OS for the updater. Source development remains private; these public downloads contain packaged application code and readable integration examples.\n",
     "draft": false,
     "prerelease": false,
@@ -647,37 +676,37 @@
       {
         "name": "Atlas-0.3.0-mac-arm64.zip",
         "size": 183566181,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.3.0/Atlas-0.3.0-mac-arm64.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.3.0/Atlas-0.3.0-mac-arm64.zip"
       },
       {
         "name": "atlas-chrome-capture-0.3.0.zip",
         "size": 35292,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.3.0/atlas-chrome-capture-0.3.0.zip"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.3.0/atlas-chrome-capture-0.3.0.zip"
       },
       {
         "name": "atlas-update.json",
         "size": 324,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.3.0/atlas-update.json"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.3.0/atlas-update.json"
       },
       {
         "name": "CHROME-SHA256SUMS",
         "size": 97,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.3.0/CHROME-SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.3.0/CHROME-SHA256SUMS"
       },
       {
         "name": "README.md",
         "size": 4214,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.3.0/README.md"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.3.0/README.md"
       },
       {
         "name": "RELEASE.md",
         "size": 3859,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.3.0/RELEASE.md"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.3.0/RELEASE.md"
       },
       {
         "name": "SHA256SUMS",
         "size": 92,
-        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas-downloads/releases/download/v0.3.0/SHA256SUMS"
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v0.3.0/SHA256SUMS"
       }
     ]
   }
