@@ -11,12 +11,12 @@ export function refreshSettings(input,tile={}){
 export const sourceFingerprint=text=>createHash('sha256').update(text.replace(/\r\n/g,'\n').trim()).digest('hex');
 // Transport is injected: the composition layer supplies public-address validation,
 // DNS-pinned requests and redirect validation. Never evaluate fetched markup.
-export function sourceReader(capture,extract=(text)=>text){return async url=>{
+export function sourceReader(capture,extract=(text)=>text,{maxText=48000}={}){return async url=>{
  const result=await capture(url);let size=0,chunks=[];
  try{if(!/^(text\/|application\/(json|[^;]+\+json|xml))/.test(result.mimeType))throw Error('Refresh source must return text, HTML, JSON or XML.');
  for await(const chunk of result.stream){size+=chunk.length;if(size>256*1024)throw Error('Refresh source exceeds 256 KB. Use a smaller data endpoint.');chunks.push(Buffer.from(chunk));}
  }finally{result.stream.destroy?.();}
- const text=extract(Buffer.concat(chunks).toString('utf8'),result.mimeType);if(text.length>48000)throw Error('Refresh source exceeds 48,000 text characters. Use a focused data endpoint.');if(!text.trim())throw Error('Refresh source is empty.');return {text,url:result.finalUrl||url};
+ const text=extract(Buffer.concat(chunks).toString('utf8'),result.mimeType);if(text.length>maxText)throw Error('Refresh source exceeds 48,000 text characters. Use a focused data endpoint.');if(!text.trim())throw Error('Refresh source is empty.');return {text,url:result.finalUrl||url};
 };}
 
 export const fetchPlanSchema={type:'object',properties:{mode:{type:'string',enum:['public','research']},urls:{type:'array',items:{type:'string'},maxItems:4},instructions:{type:'string'}},required:['mode','urls','instructions'],additionalProperties:false};

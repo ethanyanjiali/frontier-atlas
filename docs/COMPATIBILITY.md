@@ -22,7 +22,7 @@ Built-in registries include Codex, OpenAI, Muse, Claude, Gemini and OpenRouter. 
 | Discussion and Understanding proposals | Conversation + application tool schema | Provider-native research only if implemented/authenticated; Atlas validates mutations and user approval |
 | Planning assistant and priority reconciliation | Conversation; current graph IDs and schema | Same custom provider path; no direct plugin filesystem edits to Planning records |
 | Study sectioning / Study questions | Generation / conversation respectively | Preserve source coverage; optional visual output must meet sanitization rules |
-| Dashboard conversation and refresh | `dashboard.routine` conversation purpose | Schema includes complete visual and fetch plan; refresh scheduling remains Atlas-owned |
+| Dashboard conversation and refresh | `dashboard.routine` / `dashboard.research` conversation; `dashboard.research-plan` / `dashboard.render` generation; `dashboard.table-plan` generation / `dashboard.table-data` conversation for fixed tables | Schema includes complete visual and fetch plan; refresh scheduling remains Atlas-owned |
 | Podcast discovery / verification | Web-capable conversation / restricted generation | Public candidate retrieval is separately bounded; complete/public-access verdict required. Internal provider tools do not automatically unlock a gated transcript |
 | Photos | Generation with image input | Provider/model must actually support vision; do not manufacture extracted text |
 | Audio import | Separate transcription adapter | Current shipped path requires an explicit OpenAI transcription credential; installing a model plugin does not supply audio transcription |

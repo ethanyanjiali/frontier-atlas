@@ -23,3 +23,32 @@ test('queued state saves use latest revision and stop after another-tab conflict
 });
 test('read-only state client never writes or fetches private session state',async()=>{const c=createStateClient('/state',{readOnly:true,fetcher:()=>{throw Error('must not fetch');}});assert.equal(await c.load(),null);await c.save({});});
 test('explicit public snapshot reads remain read-only',async()=>{let calls=0;const c=createStateClient('/api/presentation/tiles',{readOnly:true,publicRead:true,fetcher:async()=>{calls++;return {ok:true,json:async()=>({graphId:'snapshot',revision:0,value:{cache:'saved'}})};}});assert.deepEqual(await c.load(),{cache:'saved'});await c.save({cache:'changed'});assert.equal(calls,1);});
+
+async function sharedPreferences(t){
+ const dir=await mkdtemp(join(tmpdir(),'atlas-shared-preferences-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const store=await new PresentationStore(join(dir,'state.json'),{validate:validatePreferences}).init();const errors=[];let rejectWrite=false,otherGraph=false,writes=0;
+ const fetcher=async(_path,options)=>{try{let state;if(options?.method==='PUT'){writes++;const body=JSON.parse(options.body);if(rejectWrite)return {ok:false,status:409,json:async()=>({error:'Wait for active work.'})};state=await store.update(body.revision,body.value);}else state=await store.read();return {ok:true,json:async()=>({graphId:otherGraph?'other':'fixture',...state})};}catch(e){return {ok:false,status:e.status||500,json:async()=>({error:e.message})};}};
+ const a=createStateClient('/workspace',{fetcher,onError:e=>errors.push(e.message)}),b=createStateClient('/workspace',{fetcher,onError:e=>errors.push(e.message)});await a.load();await b.load();
+ return {a,b,store,errors,get writes(){return writes;},reject:v=>rejectWrite=v,switchGraph:()=>otherGraph=true};
+}
+test('graph and embedded preferences save independent keys after their cached revisions diverge',async t=>{
+ const {a,b,store,errors}=await sharedPreferences(t);
+ await b.saveKeys({'atlas.workspace.project':'project-one'});
+ await a.saveKeys({'atlas:recent-nodes:v1':'["node-one"]'});
+ await b.saveKeys({'atlas.workspace.project-agent.project-one':'antigravity'});
+ await a.saveKeys({'atlas:recent-nodes:v1':'["node-two","node-one"]'});
+ assert.deepEqual((await store.read()).value,{'atlas.workspace.project':'project-one','atlas:recent-nodes:v1':'["node-two","node-one"]','atlas.workspace.project-agent.project-one':'antigravity'});assert.deepEqual(errors,[]);
+});
+test('racing preference saves retry only their explicit keys and preserve queued changes',async t=>{
+ const {a,b,store,errors}=await sharedPreferences(t);
+ await Promise.all([a.saveKeys({'atlas.workspace.project':'first'}),b.saveKeys({'atlas:graph-view':'mind'}),a.saveKeys({'atlas.workspace.project':'second'})]);
+ assert.deepEqual((await store.read()).value,{'atlas.workspace.project':'second','atlas:graph-view':'mind'});assert.deepEqual(errors,[]);
+});
+test('preference business conflicts stay visible and do not permanently block later navigation',async t=>{
+ const f=await sharedPreferences(t);f.reject(true);assert.equal(await f.a.saveKeys({'atlas:graph-read-only':'true'}),false);assert.equal(f.writes,1);assert.deepEqual(f.errors,['Wait for active work.']);
+ f.reject(false);assert.equal(await f.a.saveKeys({'atlas:recent-nodes:v1':'["next"]'}),true);assert.deepEqual((await f.store.read()).value,{'atlas:recent-nodes:v1':'["next"]'});
+});
+test('preference merges refuse a different graph and read-only clients perform no I/O',async t=>{
+ const f=await sharedPreferences(t);f.switchGraph();assert.equal(await f.a.saveKeys({'atlas:graph-view':'mind'}),false);assert.equal(f.writes,0);assert.match(f.errors[0],/another graph/);
+ const readonly=createStateClient('/workspace',{readOnly:true,fetcher:()=>{throw Error('No I/O');}});await readonly.load();await readonly.saveKeys({'atlas:graph-view':'mind'});
+});

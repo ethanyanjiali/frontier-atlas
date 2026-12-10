@@ -135,7 +135,7 @@ export function collapsedAnchor(node){
  return cells.reduce((best,p)=>Math.hypot(p.x-center.x,p.y-center.y)<Math.hypot(best.x-center.x,best.y-center.y)?p:best);
 }
 export function mapView(layout,scale,rotation=0,detail=1){
- const revealScale=scale*Math.max(.125,Math.min(8,Number(detail)||1));
+ const revealScale=scale*Math.max(2**-20,Math.min(2**20,Number(detail)||1));
  const project=p=>rotatePoint(p,rotation);
  const anchors=new Map(layout.nodes.filter(n=>n.kids.length).map(n=>[n.id,project(collapsedAnchor(n))]));
  const nodes=layout.nodes.map(n=>({...project(n),road:n.road?.map(project)}));
@@ -176,3 +176,12 @@ export function mapView(layout,scale,rotation=0,detail=1){
 
 export function mapAncestry(layout,id){const path=[];for(let n=layout.index.get(id);n;n=layout.index.get(n.parent))path.unshift(n);return path;}
 export function mapFocus(layout,id){const n=layout.index.get(id);if(!n)return null;const group=[n,...n.kids.map(k=>layout.index.get(k))];return {scale:Math.max(n.showScale,n.kids.length?n.revealScale:0)+.02,x:(Math.min(...group.map(c=>c.x))+Math.max(...group.map(c=>c.x)))/2,y:(Math.min(...group.map(c=>c.y))+Math.max(...group.map(c=>c.y)))/2};}
+
+// Skip zoom-dependent visibility plateaus; only commit a preference when nodes change.
+export function nextDetailStep(step,direction,view){
+ const ids=nodes=>nodes.map(n=>n.id).sort().join('\0'),before=ids(view(2**(step/2)));
+ for(let candidate=step+direction;Math.abs(candidate)<=40;candidate+=direction){
+  if(ids(view(2**(candidate/2)))!==before)return candidate;
+ }
+ return step;
+}

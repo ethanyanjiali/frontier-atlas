@@ -28,3 +28,42 @@ test('daily interval survives chat, layout undo and stale cached config saves',(
  advance(86400000);await s.tick({dashboardId});await s.agents.settled();assert.equal(reads(),1);
  }finally{await other.close();}
 }));
+
+test('public refresh starts independent reads together and preserves source order',()=>fixture(async({s,id,calls})=>{
+ const data=await s.store.data(id);data.fetchPlan={mode:'public',urls:['https://example.com/first','https://example.com/second'],instructions:'Compare sources'};await s.store.saveData(id,data);
+ const pending=new Map();s.readSource=url=>new Promise(resolve=>pending.set(url,resolve));
+ await s.refresh(id);
+ for(let n=0;n<100&&pending.size<2;n++)await new Promise(r=>setTimeout(r,1));
+ const count=pending.size;
+ // Always release readers so a failure cannot hang fixture cleanup.
+ s.readSource=async url=>({url,text:'late'});
+ for(const [url,resolve] of [...pending].reverse())resolve({url,text:url.endsWith('first')?'first evidence':'second evidence'});
+ await s.agents.settled();assert.equal(count,2);
+ assert.match(calls.at(-1).source.text,/first evidence[\s\S]*second evidence/);
+ assert.equal(s.status[id].state,'ready');
+}));
+
+test('research refresh reports public activity and retains model and recipe',()=>fixture(async({s,id})=>{
+ const tile=s.store.config.tiles[0];await s.store.change(c=>{c.tiles[0].model='chosen-model';c.tiles[0].effort='high';});
+ const data=await s.store.data(id);data.fetchPlan={mode:'research',urls:[],instructions:'Read the listings in order'};await s.store.saveData(id,data);
+ let request;s.conversation.generateText=async r=>{request=r;await r.onActivity({tool:'web_search'});assert.equal(s.status[id].phase,'Searching sources');await r.onActivity({tool:'web_read'});assert.equal(s.status[id].phase,'Reading sources');await r.onActivity({tool:'private-log'});assert.equal(s.status[id].phase,'Reading sources');return {text:JSON.stringify({text:'Updated',html:'<p>Verified</p>',sources:[]})};};
+ await s.refresh(id);await s.agents.settled();assert.equal(s.status[id].state,'ready');assert.equal(request.model,'chosen-model');assert.equal(request.reasoningEffort,'high');assert.match(request.instructions,/Batch independent/);assert.equal(JSON.parse(request.input).fetchPlan.instructions,'Read the listings in order');
+}));
+
+test('research refresh renders collected evidence without another browsing turn and preserves old tile on failure',()=>fixture(async({s,id})=>{
+ const data=await s.store.data(id);data.fetchPlan={mode:'research',urls:[],instructions:'Read two independent entities'};await s.store.saveData(id,data);
+ let research=0,render=0,plans=0,fail=false;
+ s.generation={generateText:async r=>{if(r.purpose==='dashboard.research-plan'){plans++;return {text:'{"tasks":["Entity A","Entity B"]}'};}assert.equal(r.purpose,'dashboard.render');render++;const input=JSON.parse(r.input);assert.match(input.source.text,/A evidence/);assert.match(input.source.text,/B evidence/);return {text:JSON.stringify({text:'Verified',html:'<p>New</p>',sources:[],fetchPlan:input.fetchPlan})};}};
+ s.conversation.generateText=async r=>{assert.equal(r.purpose,'dashboard.research');research++;if(fail)throw Error('offline');return {text:JSON.parse(r.input).task==='Entity A'?'A evidence':'B evidence'};};
+ await s.refresh(id);await s.agents.settled();assert.equal(s.status[id].state,'ready');assert.equal(research,2);assert.equal(render,1);
+ await s.refresh(id);await s.agents.settled();assert.equal(plans,1);assert.equal(render,2);
+ const previous=(await s.state()).results[id];fail=true;await s.refresh(id);await s.agents.settled();assert.match(s.status[id].error,/research tasks failed/);assert.equal((await s.state()).results[id].id,previous.id);assert.equal(render,2);
+}));
+
+test('data-only refresh persists cache across reopen, performs no rendering call and preserves configuration',()=>fixture(async({s,id,options})=>{
+ const data=await s.store.data(id);data.fetchPlan={mode:'research',urls:[],instructions:'Track the same entity'};data.runs.at(-1).html='<p>Old date</p><table><thead><tr><th>Entity</th><th>Metric</th></tr></thead><tbody><tr><th><a href="https://example.com/a">A</a></th><td>1</td></tr></tbody></table>';await s.store.saveData(id,data);
+ let plans=0,workers=0;const generation={generateText:async r=>{assert.equal(r.purpose,'dashboard.table-plan');plans++;return {text:'{"fixedRows":true}'};}};
+ const conversation={generateText:async r=>{assert.equal(r.purpose,'dashboard.table-data');workers++;return {text:JSON.stringify({rows:[{id:0,cells:['2'],asOf:'Jan 1 close',note:'',sources:['https://example.com/a']}]})};}};
+ s.generation=generation;s.conversation=conversation;const config=structuredClone(s.store.config);await s.refresh(id);await s.agents.settled();assert.equal(s.status[id].state,'ready');assert.match((await s.state()).results[id].html,/<td>2<\/td>/);assert.deepEqual(s.store.config,config);
+ const reopened=await new DashboardService({...options,generation,conversation}).init();try{await reopened.refresh(id);await reopened.agents.settled();assert.equal(reopened.status[id].state,'ready');assert.equal(plans,1);assert.equal(workers,2);}finally{await reopened.close();}
+}));

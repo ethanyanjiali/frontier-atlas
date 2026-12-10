@@ -48,7 +48,7 @@ test('crowded Graph cards spread in both axes at every zoom without altering sav
  for(const scale of [.08,.2,.6,1,3]){
   const shown=visibleNodes(layout,scale,1);assert.equal(shown.length,nodes.length);
   assert.deepEqual(visibleNodes(layout,scale,1),shown,'Stable across repaint and reload');
-  for(let i=0;i<shown.length;i++)for(let j=i+1;j<shown.length;j++){const a=shown[i],b=shown[j];assert.ok(Math.abs(a.x-b.x)*scale>=(a.width+b.width)/2+17.9||Math.abs(a.y-b.y)*scale>=(a.height+b.height)/2+17.9,`Overlapping ${a.id}/${b.id} at ${scale}`);}
+  for(let i=0;i<shown.length;i++)for(let j=i+1;j<shown.length;j++){const a=shown[i],b=shown[j];assert.ok(Math.abs(a.x-b.x)*scale>=(a.width+b.width)/2+71.9||Math.abs(a.y-b.y)*scale>=(a.height+b.height)/2+71.9,`Insufficient breathing room for ${a.id}/${b.id} at ${scale}`);}
   assert.ok(new Set(shown.slice(1).map(n=>Math.round(n.x*scale))).size>3,'Crowding must not become one vertical stack');
  }
  assert.deepEqual(nodes,before);assert.deepEqual(layout.nodes,layoutBefore);
@@ -57,4 +57,27 @@ test('crowded Graph cards spread in both axes at every zoom without altering sav
 test('clear Graph anchors remain unchanged and archived branches stay hidden',()=>{
  const layout=createLayout([{id:'root',title:'Root',x:0,y:0},{id:'a',parent:'root',title:'Alpha',x:400,y:-300},{id:'b',parent:'root',title:'Beta',x:-400,y:300},{id:'old',parent:'root',title:'Archived',archivedAt:'2026-12-09',x:0,y:0},{id:'child',parent:'old',title:'Hidden',x:0,y:0}]);
  assert.deepEqual(visibleNodes(layout,1,2).map(n=>({id:n.id,x:n.x,y:n.y})),layout.nodes.map(n=>({id:n.id,x:n.x,y:n.y})));
+});
+
+test('scattered siblings form compact reserved families instead of interleaving unrelated branches',()=>{
+ const nodes=[{id:'root',title:'Root',x:0,y:0},
+  {id:'a',parent:'root',title:'Library A',x:200,y:100},
+  {id:'b',parent:'root',title:'Library B',x:220,y:120}];
+ for(let i=0;i<8;i++)for(const parent of ['a','b'])nodes.push({id:parent+i,parent,title:'Child '+i,x:(i%2?-1:1)*(800+i*200),y:600-i*240});
+ nodes.push({id:'leaf',parent:'a0',title:'Nested child',x:1900,y:-900});
+ const before=structuredClone(nodes),layout=createLayout(nodes);
+ for(const scale of [.08,.3,1,3]){
+  const shown=visibleNodes(layout,scale,3);
+  const bounds=parent=>{const kids=shown.filter(n=>n.parent===parent);return {left:Math.min(...kids.map(n=>n.x*scale-n.width/2)),right:Math.max(...kids.map(n=>n.x*scale+n.width/2)),top:Math.min(...kids.map(n=>n.y*scale-n.height/2)),bottom:Math.max(...kids.map(n=>n.y*scale+n.height/2))};};
+  const a=bounds('a'),b=bounds('b');
+  assert.ok(a.right-a.left<800&&a.bottom-a.top<650,'A family remains compact at every zoom');
+  assert.ok(b.right-b.left<800&&b.bottom-b.top<650,'B family remains compact at every zoom');
+  assert.ok(a.right+71.9<=b.left||b.right+71.9<=a.left||a.bottom+71.9<=b.top||b.bottom+71.9<=a.top,'Sibling footprints cannot interleave');
+  for(let i=0;i<shown.length;i++)for(let j=0;j<i;j++){
+   const a=shown[i],b=shown[j];
+   assert.ok(Math.abs(a.x-b.x)*scale>=(a.width+b.width)/2+71.9||Math.abs(a.y-b.y)*scale>=(a.height+b.height)/2+71.9,`Card overlap: ${a.id}/${b.id}`);
+  }
+  assert.deepEqual(visibleNodes(layout,scale,3),shown);
+ }
+ assert.deepEqual(nodes,before);
 });

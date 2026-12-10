@@ -7,7 +7,7 @@ import {mountGraphSearch,mountRecentNodes} from './graph-search.js';
 import {relatedNodeIds} from './graph-theme.js';
 import {scaleForLevel} from './graph-view.js';
 import {createMind,mindView,mindEdges,graphNodeMarkup} from './graph-mind.js';
-import {mapView,mapFocus} from './graph-map.js';
+import {mapView,mapFocus,nextDetailStep} from './graph-map.js';
 import {createTileSession} from './graph-layout-session.js';
 import {terrainMarkup,cityMarkup,mapColor,riverMarkup,mapBreadcrumb} from './graph-map-render.js';
 import {branchIds,dropTarget} from './graph-drag.js';
@@ -34,7 +34,7 @@ function saveTileCamera(){clearTimeout(cameraTimer);if(presentation==='tiles'&&t
 function currentLayout(){if(layoutSource!==topics){layoutSource=topics;layout=presentation==='tiles'?tileSession.layout(topics):createMind(topics);}return layout;}
 
 let displayedNodes=[];
-let detailStep=Math.max(-6,Math.min(6,Number(preferences.getItem('atlas:graph-detail'))||0));
+let detailStep=Math.max(-40,Math.min(40,Number(preferences.getItem('atlas:graph-detail'))||0));
 let highlightCleared=false;
 let selected=null,scale=1,pan={x:0,y:0},width=1000,height=760,lastFocus=null;
 function group(n){while(n.parent&&n.parent!=='world')n=byId(n.parent);return n.id;}
@@ -50,11 +50,11 @@ function renderGraphLock(){
 }
 function render(){
   renderGraphLock();
-  document.querySelectorAll('[data-graph-detail]').forEach(b=>{b.disabled=Number(b.dataset.graphDetail)>0?detailStep>=6:detailStep<=-6;});
   recentShortcuts?.render();
   const layout=currentLayout();
   document.querySelectorAll('[data-graph-undo]').forEach(button=>{button.disabled=graphLocked||busy||!(canUndo||(presentation==='tiles'&&tileSession.canUndo));button.title=presentation==='tiles'&&tileSession.canUndo?'Undo tile re-layout':'Undo graph edit';});
   displayedNodes=presentation==='tiles'?mapView(layout,scale,rotation,2**(detailStep/2)):mindView(layout,scale,overviewScale,2**(detailStep/2));
+  document.querySelectorAll('[data-graph-detail]').forEach(b=>{b.disabled=Number(b.dataset.graphDetail)>0?displayedNodes.length===layout.nodes.length:displayedNodes.every(n=>n.depth<=(presentation==='tiles'?1:0));});
   graph.dataset.presentation=presentation;
   document.querySelectorAll('[data-rotate-map]').forEach(b=>b.hidden=presentation!=='tiles');
   const context=document.querySelector('#map-context');context.hidden=presentation!=='tiles';
@@ -300,7 +300,7 @@ recentShortcuts=mountRecentNodes({root:document.querySelector('#recent-nodes'),g
 // Presentation-only reset: retain details, conversation, camera and URL.
 function clearHighlight(){highlightCleared=true;render();}
 document.querySelector('#reset-highlight').onclick=clearHighlight;
-document.querySelectorAll('[data-graph-detail]').forEach(button=>button.onclick=()=>{detailStep=Math.max(-6,Math.min(6,detailStep+Number(button.dataset.graphDetail)));preferences.setItem('atlas:graph-detail',String(detailStep));render();});
+document.querySelectorAll('[data-graph-detail]').forEach(button=>button.onclick=()=>{const layout=currentLayout();detailStep=nextDetailStep(detailStep,Number(button.dataset.graphDetail),detail=>presentation==='tiles'?mapView(layout,scale,rotation,detail):mindView(layout,scale,overviewScale,detail));preferences.setItem('atlas:graph-detail',String(detailStep));render();});
 document.addEventListener('keydown',e=>{
  if(pickMode||e.key!=='Escape'||e.defaultPrevented||e.isComposing||e.repeat||drag||!selected||highlightCleared||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,select,[contenteditable]')||!graph.checkVisibility()||(mobile.matches?details.classList.contains('open'):details.checkVisibility()))return;
  e.preventDefault();e.stopImmediatePropagation();clearHighlight();

@@ -92,3 +92,9 @@ Protocol references checked for this revision: [Muse overview](https://dev.meta.
 2026-12-07: `study.images` uses the configured main/default generation model (medium effort when supported) with up to four normalized saved images and bounded article passages. Return schema-constrained image/paragraph matches, using -1 for unmatched images. The configured provider supplies vision support; unavailable vision fails with retry and retains the gallery. Atlas validates indices and preserves immutable source offsets.
 
 2026-12-07: Import draft titles use `import.title` through restricted economical generation. The feature supplies bounded extracted text and `{title:string}`; custom providers receive the same contract. Failure never discards OCR or silently switches providers.
+
+2026-12-09: Dashboard adds registered `dashboard.research-plan` and `dashboard.render` generation purposes plus `dashboard.research` conversation purpose. Planning and final visual rendering remain tool-free; only bounded independent workers browse. Custom providers receive the same selected model/effort and must support concurrent independent requests. The developer kit and compatibility guide include these purposes.
+
+2026-12-10: Fixed-table refresh adds `dashboard.table-plan` (restricted fixed-row eligibility) and `dashboard.table-data` (web-enabled structured row retrieval). Atlas applies returned cells locally without synthesis. Both preserve configured authentication and selected model/effort; the canonical types and custom-provider guide cover the new purposes.
+
+2026-12-10: Dashboard research workers request the existing `modelClass: economy` selection with no explicit tile model/effort override. The configured provider's economy model and supported effort apply; planning/design remain selected-model calls. No provider or billing fallback is introduced. A deterministic supported stock-source refresh bypasses the LLM entirely.

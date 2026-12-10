@@ -19,3 +19,8 @@ test('tiles retain boundary gates and both views prune archived descendants',()=
  const tile=createMap(nodes);assert.equal((gatesMarkup(mapView(tile,2),2,null).match(/class="map-gate /g)||[]).length,3);
  const archived=nodes.map(n=>n.id==='a'?{...n,archivedAt:'now'}:n);for(const layout of [createMind(archived),createMap(archived)]){assert.ok(!layout.index.has('a'));assert.ok(!layout.index.has('c'));}
 });
+
+ test('Graph connectors retain smooth cubic curves after spreading crowded cards',()=>{
+ const layout=createMind([{id:'r',title:'Root',x:0,y:0},{id:'a',parent:'r',title:'A',x:10,y:10},{id:'b',parent:'r',title:'B',x:11,y:11}]);
+ const visible=mindView(layout,1,.1),edges=mindEdges(visible,1,'a');assert.equal((edges.match(/ C/g)||[]).length,2);assert.doesNotMatch(edges,/ Q| L/);assert.match(edges,/class="edge active"/);
+ });

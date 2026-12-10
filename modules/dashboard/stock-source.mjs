@@ -1,0 +1,22 @@
+import {load} from 'cheerio';
+const normalized=s=>s.toLowerCase().replace(/[^a-z]/g,'');
+export function supportsStockTable(template){return template.headers.map(normalized).join('|')==='stock|priceusd|daychange|forwardpe|divyield'&&template.rows.every(row=>stockSymbol(row.url));}
+function stockSymbol(url){try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='stockanalysis.com'&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash?u.pathname.match(/^\/stocks\/([a-z0-9.-]+)\/$/)?.[1].toUpperCase():null;}catch{return null;}}
+// Parse only literal scalar fields; never evaluate publisher JavaScript.
+function scalars(text){const result={};let rest=text;while(rest.length){const match=rest.match(/^\s*([a-zA-Z][a-zA-Z0-9]*):("(?:[^"\\]|\\.)*"|true|false|null|-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(,|$)/);if(!match||Object.hasOwn(result,match[1]))throw Error('Unsupported quote format.');result[match[1]]=/^-?(?:\d|\.)/.test(match[2])?Number(match[2]):JSON.parse(match[2]);rest=rest.slice(match[0].length);}return result;}
+export function parseStockSource(html,url,{now=Date.now()}={}){
+ const symbol=stockSymbol(url);if(!symbol)throw Error('Unsupported stock source.');
+ const $=load(html),canonical=$('link[rel="canonical"]').attr('href');if(canonical&&stockSymbol(canonical)!==symbol)throw Error('Stock source redirected to another listing.');
+ const scripts=$('script').map((_,el)=>$(el).html()).get().join('\n'),records=[...scripts.matchAll(/\bquote:\{([^{}]{1,5000})\}/g)].map(m=>scalars(m[1])).filter(q=>q.uid===symbol);
+ if(records.length!==1)throw Error('Stock quote is unavailable or its format changed.');const q=records[0];
+ if(![q.p,q.cp,q.cl,q.ts].every(Number.isFinite)||q.p<=0||q.cl<=0||q.ts<=0||q.ts>now+300000||typeof q.u!=='string'||!q.u.trim()||!Number.isFinite(Date.parse(q.u))||Math.abs(Date.parse(q.u)-q.ts)>60000||!/^\d{4}-\d{2}-\d{2}$/.test(q.td)||new Date(q.ts).toISOString().slice(0,10)!==q.td||!['open','closed'].includes(q.ms))throw Error('Invalid stock price or observation time.');
+ if(!/curr:\{[^{}]*\bprice:"USD"/.test(scripts))throw Error('Stock source currency is not verified as USD.');
+ const fields=new Map();$('tr').each((_,el)=>{const cells=$(el).children('td');if(cells.length===2){const label=cells.eq(0).text().trim();if(['Forward PE','Dividend'].includes(label)){if(fields.has(label))throw Error('Ambiguous stock metric.');fields.set(label,cells.eq(1).text().trim());}}});
+ if(!fields.has('Forward PE')||!fields.has('Dividend'))throw Error('Stock metric layout changed.');
+ const pe=fields.get('Forward PE'),dividend=fields.get('Dividend'),missing=s=>/^(n\/a|none|—|-)$/i.test(s);
+ if(!/^\d+(?:\.\d+)?$/.test(pe)&&!missing(pe))throw Error('Invalid forward P/E field.');
+ const yieldMatch=dividend.match(/^\$[\d,.]+\s*\(([\d.]+)%\)$/);if(yieldMatch&&!Number.isFinite(Number(yieldMatch[1])))throw Error('Invalid dividend yield.');if(!yieldMatch&&!missing(dividend))throw Error('Invalid dividend field.');
+ const notes=['Direct source values; dividend yield is the publisher’s displayed yield.'];if(now-q.ts>72*3600000)notes.push('Quote is older than 72 hours.');if(Math.abs(((q.p-q.cl)/q.cl*100)-q.cp)>.02)notes.push('Publisher percentage change differs from the displayed price/prior-close calculation.');if(missing(pe))notes.push('Forward P/E unavailable.');if(!yieldMatch)notes.push('No dividend yield is reported; not assumed to be zero.');
+ return {cells:[`$${q.p.toFixed(2)}`,`${q.cp>=0?'+':''}${q.cp.toFixed(2)}%`,missing(pe)?'N/A':`${pe}×`,yieldMatch?`${yieldMatch[1]}%`:'N/A'],asOf:`${q.u} · ${q.ms==='closed'?'regular-session close':'intraday'}`,note:notes.join(' '),sources:[url]};
+}
+export async function directStockRows({template,readSource,pool,onProgress=()=>{}}){let completed=0;onProgress(`Fetching stock sources · 0/${template.rows.length}`);const results=await Promise.allSettled(template.rows.map(row=>pool.run(Symbol(),async()=>{const source=await readSource(row.url);if(stockSymbol(source.url||row.url)!==stockSymbol(row.url))throw Error('Stock source changed listing.');const values=parseStockSource(source.text,row.url);completed++;onProgress(`Fetching stock sources · ${completed}/${template.rows.length}`);return {id:row.id,...values};})));const failed=results.flatMap((result,index)=>result.status==='rejected'?[stockSymbol(template.rows[index].url)]:[]);if(failed.length)throw Error(`Direct stock data could not be verified for ${failed.join(', ')}. Previous tile retained; no model fallback was used.`);return results.map(r=>r.value);}

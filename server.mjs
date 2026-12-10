@@ -1,3 +1,4 @@
+import {fredCsvReader} from './modules/dashboard/fred-download.mjs';
 import {artifactStudySources} from './modules/artifacts/study-source.mjs';
 import {agentSessions} from './modules/agent-sessions/index.mjs';
 import {Projects} from './modules/projects/service.mjs';
@@ -124,7 +125,7 @@ const studyReady=new StudyService({file:join(paths.graphRoot,'Studies','studies.
  saveArtifact:async input=>(await artifactReady).text({...input,autoSummary:false})}).init();
 studyReady.catch(error=>console.error('Study unavailable:',error.message));
 const studyHandler=studyRoutes({ready:studyReady});
-const dashboardReady=new DashboardService({generation:llm,readSource:sourceReader(captureUrl,(text,mime)=>sourceContent(text,mime).text),directory:join(paths.graphRoot,'Dashboard'),conversation:conversationRuntime,canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'}).init();
+const dashboardReady=new DashboardService({generation:llm,readFredSource:fredCsvReader(),readStructuredSource:sourceReader(captureUrl,text=>text,{maxText:256*1024}),readSource:sourceReader(captureUrl,(text,mime)=>sourceContent(text,mime).text),directory:join(paths.graphRoot,'Dashboard'),conversation:conversationRuntime,canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'}).init();
 dashboardReady.catch(error=>console.error('Dashboard unavailable:',error.message));
 const dashboardHandler=dashboardRoutes({ready:dashboardReady});
 const importReviewReady=new ImportReview({directory:join(paths.graphRoot,'Imports'),extractImage:imageExtractor(llm),correct:glossaryCorrector(llm),clean:combinedTextCleaner(llm),generateTitle:importTitleGenerator(llm),transcribe:audioTranscriber({readKey:readTranscriptionKey}),saveArtifact:async input=>saveReviewedImport(await artifactReady,input),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'}).init();

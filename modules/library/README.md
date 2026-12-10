@@ -6,7 +6,7 @@ Owns migration and presentation-state persistence, not feature records or their 
 
 - `migrate.mjs`: stopped-app copy/verify/activate migration; never deletes originals. Copies every artifact file, checks source/destination hashes and validates original/PDF metadata. Compares source hashes again before activation. Existing/partial destinations are not silently overwritten.
 - `state.mjs`: atomic, serialized `PresentationStore` plus bounded layout/preference validators and HTTP routes. Disk schema `{schema:1,revision,value}`; GET/PUT `/api/presentation/tiles` and `/api/presentation/workspace` return/require graph ID and revision. A stale revision or different graph ID returns 409 without writing. Store initialization errors affect only these endpoints.
-- `dist/portable-state.js`: vendor-neutral browser storage transport, revision-aware queued writes, no-op suppression and error reporting. Preference facade imports only approved legacy keys on first opening the migrated graph; another graph never imports those keys automatically. Read-only snapshots perform no private-state calls/writes; the tile client explicitly reads the published placement-only snapshot.
+- `dist/portable-state.js`: vendor-neutral browser storage transport, revision-aware queued writes, no-op suppression and error reporting. Layout snapshots use strict whole-value saves; workspace settings use explicit-key saves rebased against the latest revision. Preference facade imports only approved legacy keys on first opening the migrated graph; another graph never imports those keys automatically. Read-only snapshots perform no private-state calls/writes; the tile client explicitly reads the published placement-only snapshot.
 - `dist/graph-layout-session.js` belongs to Graph and supplies the layout value: current placements, last 20 re-layout snapshots/cameras, current camera and graph-record signature. Actual graph edits invalidate presentation history before durable graph Undo is used.
 
 ## Portable directory contract
@@ -141,3 +141,10 @@ The catalog is collapsed into one button below the right-edge navigation rail. S
 ## Collapsed graph chooser — 2026-12-09
 
 The native catalog mounts into the public `#graph-catalog-slot` below the right-side shell rail. One current-graph icon opens a labeled graph list and Create action. Escape first cancels the create form, then closes the chooser and returns focus; it must not dismiss the underlying node pane. Outside clicks close the chooser. Switching/creating still uses native `graphs`, `switchGraph`, and `createGraph`; storage and window isolation are unchanged.
+
+
+## Concurrent workspace preferences — 2026-12-09
+
+Graph windows and embedded Projects/Planning views load preferences independently. Saving a whole stale map caused one view to block permanently after another view changed an unrelated key, leaving a stale-tab warning visible during node navigation. The preference facade now calls `createStateClient.saveKeys(changes)`. It reads current workspace state, overlays only explicitly changed keys, and submits the existing graph-ID/revision-checked PUT. A racing revision is retried up to four attempts; business-rule conflicts without a revision change are reported immediately. Failed writes do not permanently disable later preference saves. Same-key changes follow explicit save order; unrelated saved keys are preserved. Existing validation and atomic storage are unchanged.
+
+This policy applies only to flat workspace preferences, including recent-node shortcuts and legacy preference import. Layout snapshots, camera/Undo history and graph mutations retain strict conflict rejection. Cross-graph reads and read-only snapshots cannot write. Tests use two independent clients and a real temporary PresentationStore to exercise stale caches, concurrent/queued changes, business-rule errors, later recovery and graph identity isolation.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMap,mapView,territoryPath,placementSnapshot,directions,tileKey,tileCoords,hexPoints} from './dist/graph-map.js';
+import {createMap,mapView,nextDetailStep,territoryPath,placementSnapshot,directions,tileKey,tileCoords,hexPoints} from './dist/graph-map.js';
 import {terrainMarkup,roadsMarkup,mapTheme,clippedRoad} from './dist/graph-map-render.js';
 const fixture=[{id:'r',title:'AI',parent:null},{id:'a',title:'Technology',parent:'r'},{id:'b',title:'Product',parent:'r'},...Array.from({length:12},(_,i)=>({id:'c'+i,title:'Topic '+i,parent:i<8?'a':'b'})),{id:'deep',title:'Deep topic',parent:'c0'}];
 function connected(tiles){const visited=new Set(),queue=[[...tiles][0]];for(const key of queue){if(visited.has(key))continue;visited.add(key);const [q,r]=tileCoords(key);for(const [dq,dr] of directions){const next=tileKey(q+dq,r+dr);if(tiles.has(next)&&!visited.has(next))queue.push(next);}}return visited.size===tiles.size;}
@@ -194,4 +194,22 @@ test('crowded branches preserve expansion routes instead of spreading the entire
 test('manual detail reveals People children without changing camera or persisted layout',()=>{
  const input=[{id:'r',title:'Root',parent:null},{id:'p',title:'People',parent:'r'},...Array.from({length:6},(_,i)=>({id:'c'+i,title:'Person '+i,parent:'p'}))],m=createMap(input),before=placementSnapshot(m);
  assert.equal(mapView(m,.2).length,2);const expanded=mapView(m,.2,0,8);assert.equal(expanded.length,8);assert.equal(mapView(m,.5,0,.125).length,2);assert.equal(mapView(m,.5).length,8);assert.deepEqual(placementSnapshot(m),before);assert.deepEqual(mapView(m,.2,0,1),mapView(m,.2));
+});
+
+test('granularity clicks cross visibility plateaus at distant and close zoom without altering layout',()=>{
+ const m=createMap(fixture),before=placementSnapshot(m);
+ for(const scale of [.005,.2,4,20]){
+  const view=detail=>mapView(m,scale,0,detail);let step=0;
+  for(let i=0;i<20&&view(2**(step/2)).length>3;i++){
+   const previous=view(2**(step/2)).map(n=>n.id);const next=nextDetailStep(step,-1,view);
+   assert.notEqual(next,step);assert.notDeepEqual(view(2**(next/2)).map(n=>n.id),previous);step=next;
+  }
+  assert.equal(view(2**(step/2)).length,3);
+  for(let i=0;i<20&&view(2**(step/2)).length<m.nodes.length;i++){
+   const next=nextDetailStep(step,1,view);assert.notEqual(next,step);step=next;
+  }
+  assert.equal(view(2**(step/2)).length,m.nodes.length);
+  assert.equal(nextDetailStep(step,1,view),step);
+ }
+ assert.deepEqual(placementSnapshot(m),before);
 });
