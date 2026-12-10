@@ -1,5 +1,34 @@
 [
   {
+    "tag_name": "v1.0.2",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.0.2",
+    "body": "# Atlas 1.0.2 — Faster dashboards and clearer graphs\n\n- Dashboard refreshes reuse research plans and run independent source work concurrently with bounded workers. Compatible table refreshes update data locally, using the economy model for source retrieval when needed.\n- Compatible Stock tables fetch structured public quotes directly. Compatible Economy charts fetch official FRED series and update chart geometry locally, preserving missing-data gaps instead of inventing values. Other panels retain their general research path.\n- Dashboard progress now identifies fetching, research and rendering phases. Failed refreshes keep the previous saved panel.\n- Graph mode retains curved connectors, separates crowded cards and keeps scattered sibling groups together. Saved graph coordinates and Tile geometry remain unchanged.\n- Tile granularity controls advance to the next visible change across zoom levels.\n- Portable preference saves merge against the latest revision, avoiding spurious stale-tab warnings while retaining strict layout conflict checks.\n\n## Installation\n\nmacOS Apple Silicon, macOS 13 or newer. Developer ID signed and Apple notarized. Update through Settings → App → Download, install and restart, or download the ZIP. Existing library data and credentials are preserved. Chrome and mobile releases are independently versioned and are unchanged by this desktop patch.\n\n## Verification\n\nRelease checks cover dashboard concurrency, source parsing, missing data, provider contracts, cached plans, graph sibling grouping and zoom behavior, followed by isolated desktop fixtures, packaged runtime checks and archive audits. Public source is exported through the privacy audit without private repository history.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-1.0.2-mac-arm64.zip",
+        "size": 202095274,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.2/Atlas-1.0.2-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.2/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 1733,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.2/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.0.2/SHA256SUMS"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.0.1",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.0.1",
     "body": "# Atlas 1.0.1 — Antigravity progress and unified repository\n\n- Antigravity projects can check progress from their exact saved conversation without injecting a prompt into the active session. Atlas’s configured model summarizes the evidence; previous Codex checkpoints remain intact. Compatible Antigravity launchers are supported.\n- Manual and three-day automatic checks are supported for Antigravity. Activity-based triggers remain limited to Codex and Claude Code.\n- Source, documentation, tests and downloads share one public Atlas repository. Release discovery and download links use its new name.\n- Improved cross-platform UI test fixtures for appearance, keyboard focus and Planning expansion.\n\n## Installation and verification\n\nmacOS Apple Silicon. Developer ID signed and Apple notarized. Existing library data and credentials are preserved. Because the public repository was renamed, existing installations may require a one-time manual replacement with this version; subsequent signed updates use Settings → App.\n\nProject/session regression checks include client switching, exact-session replay, custom launchers, Unicode text, history bounds and failure handling. A scoped live replay verified the requested Antigravity session without a new model turn. Reports remain conversation evidence, not independent verification of project outputs. Chrome and mobile releases remain separately versioned.\n",
