@@ -1,7 +1,7 @@
 import {checkDarkAppearance} from './dark-appearance-fixture.mjs';
 // Real shell/preload/backend, disposable profile, disabled providers. Never user's Atlas window.
 import {app,BrowserWindow,nativeTheme} from 'electron';
-import assert from 'node:assert/strict';import {resolve,join} from 'node:path';import {writeFile,readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';import {tmpdir} from 'node:os';import {resolve,join} from 'node:path';import {writeFile,readFile} from 'node:fs/promises';
 process.argv.push('--atlas-debug','--atlas-source='+resolve('.'));
 app.on('browser-window-created',(_,window)=>window.hide());
 await import('../desktop/main.mjs');
@@ -30,7 +30,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let w;try{
  await checkSearchPosition();
  assert.equal(await run('document.querySelector(".library-popover").hidden'),true);
  await run('document.querySelector(".library-trigger").click()');assert.equal(await run('document.querySelector(".library-popover").hidden'),false);
- await writeFile('/private/tmp/atlas-refresh-graph-chooser.png',(await w.webContents.capturePage()).toPNG());
+ await writeFile(join(tmpdir(),'atlas-refresh-graph-chooser.png'),(await w.webContents.capturePage()).toPNG());
  await run('document.querySelector(".library-sidebar [data-add]").click();document.querySelector("#new-graph-name").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))');
  assert.equal(await run('document.querySelector(".library-sidebar form").hidden'),true);
  assert.equal(await run('document.querySelector(".library-popover").hidden'),false);
@@ -43,20 +43,20 @@ app.whenReady().then(async()=>{app.dock?.hide();let w;try{
   await run(`atlasDesktop.setAppearance('${mode}')`);await wait(`document.documentElement.dataset.appearance==='${mode}'`);await delay(220);
   colors.push(await run('({background:getComputedStyle(document.querySelector(".graph-panel")).backgroundColor,tile:getComputedStyle(document.querySelector("#territories polygon")).fill,text:getComputedStyle(document.body).color})'));
   assert.deepEqual(await run('[...document.querySelectorAll("#territories polygon")].map(p=>p.getAttribute("points"))'),geometry,'Changing appearance cannot move the map');
-  await writeFile('/private/tmp/atlas-refresh-graph-'+mode+'.png',(await w.webContents.capturePage()).toPNG());
+  await writeFile(join(tmpdir(),'atlas-refresh-graph-'+mode+'.png'),(await w.webContents.capturePage()).toPNG());
  }
  assert.notEqual(colors[0].background,colors[1].background);assert.notEqual(colors[0].tile,colors[1].tile);assert.notEqual(colors[1].tile,'rgb(0, 0, 0)','Terrain CSS must resolve in SVG');
  await run('document.querySelector("[data-graph-view=mind]").click()');await delay(150);
  assert.equal(await run(`(()=>{const boxes=[...document.querySelectorAll('#nodes>.node>rect')].map(el=>el.getBoundingClientRect());return boxes.some((a,i)=>boxes.slice(i+1).some(b=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top));})()`),false,'Rendered Graph cards must not overlap');
  assert.equal(await run('document.querySelectorAll("#nodes .codebase-badge").length'),1,'Linked Graph receives the same badge');
- await writeFile('/private/tmp/atlas-refresh-mind-dark.png',(await w.webContents.capturePage()).toPNG());
+ await writeFile(join(tmpdir(),'atlas-refresh-mind-dark.png'),(await w.webContents.capturePage()).toPNG());
  await run('document.querySelector("[data-graph-view=tiles]").click()');await delay(100);
  assert.deepEqual(await run('[...document.querySelectorAll("#territories polygon")].map(p=>p.getAttribute("points"))'),geometry,'Graph spacing must not alter Tile geometry');
  await run('document.querySelector(".nav-expand").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));document.querySelector(".nav-expand").click();document.querySelector(".nav-expand").focus()');
  assert.equal(await run('getComputedStyle(document.querySelector(".nav-expand")).outlineStyle'),'none');
  const labels=await run('[...document.querySelectorAll(".graph-library-actions>button")].map(b=>b.textContent.trim())');assert.ok(labels.includes('Settings'));assert.ok(labels.includes('Refresh'));assert.ok(labels.every(Boolean),'Every expanded control has a label');
- await writeFile('/private/tmp/atlas-navigation-expanded.png',(await w.webContents.capturePage()).toPNG());
- await run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Tab",bubbles:true}))');assert.notEqual(await run('getComputedStyle(document.querySelector(".nav-expand")).outlineStyle'),'none','Keyboard focus remains visible');
+ await writeFile(join(tmpdir(),'atlas-navigation-expanded.png'),(await w.webContents.capturePage()).toPNG());
+ w.webContents.focus();w.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'});await run('document.querySelector(".nav-expand").focus()');assert.notEqual(await run('getComputedStyle(document.querySelector(".nav-expand")).outlineStyle'),'none','Keyboard focus remains visible');
  assert.equal(await run('document.querySelector(".nav-expand").getAttribute("aria-expanded")'),'true');
  await run('document.dispatchEvent(new CustomEvent("atlas:projects-open"))');await wait('document.querySelector(".projects-host iframe")?.contentDocument?.documentElement?.dataset.appearance==="dark"');
  const frame='document.querySelector(".projects-host iframe").contentDocument';
@@ -64,7 +64,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let w;try{
  assert.equal(await run(`${frame}.querySelector('h1').textContent`),'Projects');await run('document.querySelector(".projects-host").close()');
  await reload();await wait('document.documentElement.dataset.appearance==="light" && !!document.querySelector(".nav-expand")');assert.equal(await run('document.querySelector(".nav-expand").getAttribute("aria-expanded")'),'true');
  await run('document.querySelector(".nav-expand").click()');
- for(const width of [900,500]){w.setSize(width,850);await delay(240);await checkSearchPosition();assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'),'Shell must not overflow horizontally');await writeFile('/private/tmp/atlas-refresh-compact-'+width+'.png',(await w.webContents.capturePage()).toPNG());}
+ for(const width of [900,500]){w.setSize(width,850);await delay(240);await checkSearchPosition();assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'),'Shell must not overflow horizontally');await writeFile(join(tmpdir(),'atlas-refresh-compact-'+width+'.png'),(await w.webContents.capturePage()).toPNG());}
  w.setSize(1440,1000);await wait('innerWidth>1000 && !matchMedia("(max-width:700px)").matches');await delay(150);w.webContents.focus();
  const escape=async()=>{w.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});await delay(100);};
  await run('document.querySelector("#nodes .node:not([data-id=world])").dispatchEvent(new MouseEvent("click",{bubbles:true,detail:0}))');await wait('document.querySelector(".workspace").dataset.panel==="split"');
@@ -74,7 +74,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let w;try{
  await run('atlasDesktop.openSettings()').catch(()=>{});await wait('!!document.querySelector("[data-appearance-picker] button") && document.getElementById("provider").options.length>1 && document.getElementById("back-app").hidden===false');
  await run('document.getElementById("app-tab").click()');await wait('!document.getElementById("app-panel").hidden');await run('document.querySelector("[data-appearance-choice=dark]").click()');await wait('document.documentElement.dataset.appearance==="dark"');
  assert.equal(nativeTheme.themeSource,'dark');assert.equal(JSON.parse(await readFile(join(app.getPath('userData'),'settings.json'),'utf8')).appearance,'dark');
- await checkDarkAppearance(w,'settings');await delay(240);await writeFile('/private/tmp/atlas-refresh-settings-dark.png',(await w.webContents.capturePage()).toPNG());
+ await checkDarkAppearance(w,'settings');await delay(240);await writeFile(join(tmpdir(),'atlas-refresh-settings-dark.png'),(await w.webContents.capturePage()).toPNG());
  await run('document.querySelector("[data-appearance-choice=system]").click()');await wait('document.documentElement.dataset.appearance==="system"');assert.equal(nativeTheme.themeSource,'system');
  await run('document.getElementById("provider-tab").click();document.getElementById("provider").focus()');await escape();await wait('!!document.querySelector("#graph") && !!document.querySelector(".nav-appearance")');
  assert.deepEqual(errors,[],'Native theme/navigation must not leave detached-frame errors');console.log('PASS: real shell theme persistence, Settings picker, embedded Projects synchronization, SVG shade resolution unchanged tile geometry, and native Escape for Settings, Appearance, Artifact Store, graph pane and selection.');app.quit();
