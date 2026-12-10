@@ -27,7 +27,7 @@ Settings → App exports an integration developer kit: provider contracts/scaffo
 
 Settings → Library contains the one-time iPhone Shortcut guide. It writes a URL into a fixed per-graph Inbox folder without asking for a path on every share. Desktop Atlas must be running to collect. Review pending captures in Workspace → Inbox, then Keep or Discard. Reading does not publish the artifact.
 
-The optional [Chrome Capture 0.7.2 ZIP](https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.7.2) is available separately. Open Atlas once and Load unpacked from the extracted atlas-chrome-capture-0.7.2 folder. The extension identity is unchanged from 0.3.0. It saves into the desktop app and wakes it when closed. No localhost browser tab is required. Permissions are unchanged from 0.7.1. Pair this extension with Atlas 1.0.1 for the latest source capture and reading fixes. Unpacked extensions require replacing the extracted folder and clicking Reload in chrome://extensions. Windows native-host integration and Chrome Web Store updates are not included.
+The optional [Chrome Capture 0.7.3 ZIP](https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.7.3) is available separately. Open Atlas once and Load unpacked from the extracted atlas-chrome-capture-0.7.3 folder. The extension identity is unchanged from 0.3.0. It saves into the desktop app and wakes it when closed. No localhost browser tab is required. Permissions are unchanged from 0.7.1. Pair this extension with Atlas 1.0.1 for the latest source capture and reading fixes. Unpacked extensions require replacing the extracted folder and clicking Reload in chrome://extensions. Windows native-host integration and Chrome Web Store updates are not included.
 
 ## Storage and limits
 

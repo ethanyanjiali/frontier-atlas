@@ -1,3 +1,9 @@
+## 0.7.3 — 2026-12-09
+
+- Publish the refreshed Atlas icon and consistent light/dark styling for custom capture, errors and extension updates.
+- Check updates against the unified public frontier-atlas repository after its rename.
+- Keep capture behavior, permissions, native protocol and extension identity unchanged. Updates remain manual for unpacked installations; Reload uses the updated files and protects active captures.
+
 ## 0.7.2 — 2026-12-09
 
 - Capture the visible state of ChatGPT-hosted sites from the open browser page, retaining directory entry labels and visible profile content instead of producing a blank PDF. Unloaded records and hidden states are explicitly outside the capture.

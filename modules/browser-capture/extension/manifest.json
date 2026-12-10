@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Save to Atlas",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Save pages, screenshots, selected text and custom captures to Atlas.",
   "minimum_chrome_version": "118",
   "permissions": [
