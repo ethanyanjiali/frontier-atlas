@@ -94,6 +94,7 @@ test('feature dependencies remain behind declared module boundaries',async()=>{
       if(file==='dist/desktop-settings.js'&&dependency==='dist/dashboard/host.js')continue; // Public same-window Dashboard presentation.
       if(file==='scripts/install-local-app.mjs'&&dependency==='modules/desktop/app-bundle.mjs')continue; // Explicit staged bundle installation contract.
       if(file==='scripts/build-desktop.mjs'&&dependency==='modules/desktop/development.mjs')continue; // Build embeds the public shell fingerprint for restart diagnostics.
+      if(from==='artifacts'&&dependency==='dist/discussions/vendor/markdown.js')continue; // Shared safe Markdown renderer; no discussion state.
       if(from==='studies'&&['dist/discussions/vendor/markdown.js','dist/discussions/message-view.js'].includes(dependency))continue; // Shared safe Markdown renderer.
       if(['understanding','recent','notes'].includes(from)&&['dist/discussions/message-view.js','dist/discussions/diagrams.js'].includes(dependency))continue; // Explicit shared safe rendering contract, no discussion state access.
       assert.ok(allowed[from]?.has(to),`${file} imports ${dependency}; ${from} cannot depend on ${to}`);

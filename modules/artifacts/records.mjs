@@ -17,7 +17,7 @@ export function validateArtifactIndex(data){
   const invalid=()=>{throw new Error('Invalid artifact index. The original file was left unchanged.');};
   if(!data||data.schema!==1||!Number.isSafeInteger(data.revision)||data.revision<0||!data.artifacts||typeof data.artifacts!=='object'||Array.isArray(data.artifacts))invalid();
   for(const [id,item] of Object.entries(data.artifacts)){
-    if(!item||!/^[0-9a-f-]{36}$/.test(id)||item.id!==id||!Number.isSafeInteger(item.size)||item.size<0||!/^[0-9a-f]{64}$/.test(item.sha256)||typeof item.filename!=='string'||typeof item.mimeType!=='string'||!Array.isArray(item.tags)||!Array.isArray(item.nodeIds)||!['upload','text','url'].includes(item.source?.type)||!Number.isFinite(Date.parse(item.createdAt))||!Number.isFinite(Date.parse(item.updatedAt)))invalid();
+    if(!item||!/^[0-9a-f-]{36}$/.test(id)||item.id!==id||!Number.isSafeInteger(item.size)||item.size<0||!/^[0-9a-f]{64}$/.test(item.sha256)||typeof item.filename!=='string'||typeof item.mimeType!=='string'||!Array.isArray(item.tags)||!Array.isArray(item.nodeIds)||!['upload','text','url','app'].includes(item.source?.type)||!Number.isFinite(Date.parse(item.createdAt))||!Number.isFinite(Date.parse(item.updatedAt)))invalid();
     try{
       for(const key of [item.contentKey,item.pdf?.key,...(item.contentHistory||[]).map(h=>h.key),...(item.source.attachments||[]).map(a=>a.key)].filter(Boolean))if(!/^[0-9a-f-]{36}$/.test(key))invalid();
       if(item.pdf?.status==='ready'&&(!item.pdf.key||!Number.isSafeInteger(item.pdf.size)||item.pdf.size<1||!/^([0-9a-f]{64})$/.test(item.pdf.sha256)))invalid();

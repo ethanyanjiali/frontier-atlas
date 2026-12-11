@@ -163,3 +163,12 @@ test('podcast supplement endpoint separates discovery from explicit attachment',
   await assert.rejects(route(request('POST','{"token":123}'),response(),path),/Invalid transcript selection/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('SVG serves a static preview but downloads exact original bytes; Codeviz opening is explicitly injected',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-svg-route-'));try{const store=await new ArtifactStore(dir).init(),raw='<svg xmlns="http://www.w3.org/2000/svg" onload="bad()"><text>Diagram</text><script>bad()</script></svg>',item=await store.put(Readable.from([raw]),{title:'Diagram',autoSummary:false},{filename:'diagram.svg',mimeType:'image/svg+xml',source:{type:'app',app:'codeviz',codeviz_url:'codeviz://open?source=%2Ftmp%2Fexample'}});let opened;
+ const route=artifactRoutes({ready:Promise.resolve(store),getNodes:async()=>[],openCodeviz:async url=>{opened=url;}});
+ const path='/api/artifacts/'+item.id;let res=response();await route({...request('GET'),url:path+'/content'},res,path+'/content');assert.equal(res.headers['Content-Type'],'image/svg+xml');assert.doesNotMatch(res.body().toString(),/script|onload/);assert.match(res.headers['Content-Security-Policy'],/sandbox/);
+ res=response();await route({...request('GET'),url:path+'/download'},res,path+'/download');assert.equal(res.body().toString(),raw);
+ res=response();await route(request('POST'),res,path+'/codeviz');assert.equal(opened,item.source.codeviz_url);await store.settled();
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

@@ -35,3 +35,9 @@ test('web activity source badges reject unsafe links and escape titles',async()=
  const {toolActivityHtml}=await import('../../dist/discussions/message-view.js');
  const html=toolActivityHtml(JSON.stringify({tool:'web_read',arguments:{url:'https://example.com'},result:{status:'complete',sources:[{title:'<script>bad</script>',url:'https://safe.example'},{title:'unsafe',url:'javascript:alert(1)'}]}}));assert.ok(!html.includes('<script>'));assert.ok(!html.includes('javascript:'));assert.match(html,/href="https:\/\/example.com\//);
 });
+
+test('custom conversation providers receive the optional follow-up handshake unchanged',async()=>{
+ const {createLlmClient}=await import('../llm/index.mjs');let acknowledged=[];
+ const client=createLlmClient({role:'conversation',readConfig:async()=>({provider:'custom',model:'custom'}),providers:{custom:{requiresKey:false,generateText:async(config,request)=>{const messages=await request.getFollowUps();assert.equal(messages[0].text,'Follow-up');await request.acknowledgeFollowUps(messages.map(m=>m.id));return {text:'Included'};}}}});
+ const response=await client.generateText({purpose:'discussion.turn',input:'Initial',getFollowUps:async()=>[{id:'queued',text:'Follow-up'}],acknowledgeFollowUps:async ids=>{acknowledged=ids;}});assert.equal(response.text,'Included');assert.deepEqual(acknowledged,['queued']);
+});

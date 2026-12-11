@@ -7,6 +7,7 @@ async function request(path,options={}){
   return data;
 }
 return {
+  openCodeviz:id=>request('/api/artifacts/'+encodeURIComponent(id)+'/codeviz',{method:'POST'}),
   removeSupplement:async(id,key)=>(await request('/api/artifacts/'+encodeURIComponent(id)+'/supplements/'+encodeURIComponent(key),{method:'DELETE'})).artifact,
   podcastSupplements:(id,token)=>request('/api/artifacts/'+encodeURIComponent(id)+'/podcast-supplements',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(token?{token}:{})}),
   trash:async()=>(await request('/api/artifacts/trash')).artifacts,

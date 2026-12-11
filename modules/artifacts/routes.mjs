@@ -1,3 +1,4 @@
+import {svgPreview} from './svg-preview.mjs';
 import {join} from 'node:path';
 import {pdfPageRenderer} from './pdf-pages.mjs';
 import {customCapture} from './custom-capture.mjs';
@@ -11,7 +12,7 @@ import {wordFormat,extractWord} from './word.mjs';
 import {sourceContent} from './content.mjs';
 
 const previewable=new Set(['application/pdf','image/png','image/jpeg','image/gif','image/webp','image/avif','audio/mpeg','audio/mp4','audio/wav','audio/ogg','video/mp4','video/webm','audio/webm']);
-export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=async()=>({configured:false}),pluginSupports=async()=>false,suggestLinks,podcast=null,renderPdfPage=pdfPageRenderer()}){return async(req,res,path)=>{
+export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=async()=>({configured:false}),pluginSupports=async()=>false,suggestLinks,podcast=null,openCodeviz=null,renderPdfPage=pdfPageRenderer()}){return async(req,res,path)=>{
   if(!path.startsWith('/api/artifacts'))return false;
   let store;try{store=await ready;}catch{throw new HttpError('The artifact store is unavailable. Check its saved index; the graph is still available.',503);}
   async function validateLinks(input){
@@ -58,7 +59,7 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
     let bytes;try{bytes=await renderPdfPage(key?join(store.directory,'objects',key):store.objectPath(item.id),hash,page,textLayer?'text':'image',Number(new URL(req.url,'http://local').searchParams.get('width'))||1400);}catch{throw new HttpError('PDF page could not be rendered. Open the saved PDF to read this page.',422);}
     res.writeHead(200,{'Content-Type':textLayer?'application/json; charset=utf-8':'image/png','Cache-Control':'private, max-age=3600','Content-Length':bytes.length});res.end(bytes);return true;
   }
-  const match=path.match(/^\/api\/artifacts\/([0-9a-f-]{36})(?:\/(content|download|preview|analyze|suggestions|refetch|estimate-date|pdf|restore|supplements|podcast-supplements|attachment)(?:\/([0-9a-f-]{36}))?)?$/);
+  const match=path.match(/^\/api\/artifacts\/([0-9a-f-]{36})(?:\/(codeviz|content|download|preview|analyze|suggestions|refetch|estimate-date|pdf|restore|supplements|podcast-supplements|attachment)(?:\/([0-9a-f-]{36}))?)?$/);
   if(!match)return false;
   const [,id,action,attachmentKey]=match;
   if(action==='supplements'&&attachmentKey&&req.method==='DELETE'){sendJson(res,200,{artifact:await store.removeSupplement(id,attachmentKey)});return true;}
@@ -72,6 +73,7 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
   if(action==='pdf'&&req.method==='POST'){sendJson(res,202,{artifact:await store.createPdf(id)});return true;}
   if(action==='analyze'&&req.method==='POST'){sendJson(res,202,{artifact:await store.analyze(id)});return true;}
   if(!action&&req.method==='PATCH'){const input=await readJson(req);await validateLinks(input);sendJson(res,200,{artifact:await store.update(id,input)});return true;}
+  if(action==='codeviz'&&req.method==='POST'){const item=await store.get(id);if(!openCodeviz||typeof item.source?.codeviz_url!=='string')throw new HttpError('No Codeviz source link is available.',404);await openCodeviz(item.source.codeviz_url);sendJson(res,200,{opened:true});return true;}
   if(req.method!=='GET')return false;
   let item=await store.get(id);
   if(!action){sendJson(res,200,{artifact:item});return true;}
@@ -86,6 +88,7 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
     if(html||['x-oembed','x-api','youtube'].includes(item.source.captureMethod))text=sourceContent(text,item.mimeType).text;
     sendJson(res,200,{text,format:html?'html-text':'text',limited:html});return true;
   }
+  if(action==='content'&&item.mimeType==='image/svg+xml'&&!new URL(req.url,'http://localhost').searchParams.has('download')){if(item.size>25*1024*1024)throw new HttpError('SVG preview exceeds 25 MB.',413);let svg;try{svg=svgPreview(await readFile(file,'utf8')).svg;}catch{throw new HttpError('This SVG cannot be previewed. Download the original.',415);}res.writeHead(200,{'Content-Type':'image/svg+xml','Content-Security-Policy':"sandbox; default-src 'none'; style-src 'none'",'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'});res.end(svg);return true;}
   const {size}=await stat(file);let start=0,end=size-1,status=200;
   if(req.headers.range&&size){
     const range=req.headers.range.match(/^bytes=(\d*)-(\d*)$/);

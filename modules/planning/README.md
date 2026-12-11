@@ -88,3 +88,9 @@ Project evidence can be attached by sourceKey to task/priority context; snapshot
 ### UI refresh — 2026-12-09
 
 Shared theme tokens now style title bars, priorities, tasks, menus, dialogs and the assistant. Priorities retain their independent expansion/scrolling and reserved gutter. Existing closures, drag behavior, mentions, background work and Escape ownership are unchanged. See [shared presentation](../presentation/README.md) for tokens and appearance ownership.
+
+### Queued assistant follow-ups — 2026-12-10
+
+Planning accepts follow-ups while its agent lock is held, persists them as queued user messages and keeps the composer available. It never starts a second mutation loop. Each safe loop boundary consumes waiting messages, including intent, item references and source pills. The optional provider steering handshake can deliver during native tool work; accepted reference bindings/evidence remain available to subsequent Atlas tools. Final-answer races suppress the outdated answer and continue within a bounded follow-up budget. Revision guards remain on submissions and item writes; failures retain submitted messages. UI labels distinguish waiting from delivered messages. Queue-only acceptance returns `{accepted:true,queued:true}`.
+
+Updated clients submit `referenceBindings` from the displayed list with each chat message. Valid stable item IDs preserve the meaning of labels such as A1 even when background work changes the list revision; this permits message-only admission without a stale-revision rejection. Older clients still use the revision guard. Item mutations retain their original version/revision checks. Unknown or malformed binding maps are rejected.

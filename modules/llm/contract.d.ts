@@ -3,7 +3,8 @@ export type Purpose = 'projects.progress-question' | 'projects.progress-summary'
 export interface Model { id:string; label?:string; efforts?:string[]; costTier?:'economy' }
 export interface Activity { id:string; tool:'web_search'|'open_page'|'internal_search'|'internal_read'; status:'running'|'complete'; query?:string; url?:string; sources?:{title:string;url:string}[] }
 export interface AgentPolicy { webSearch:boolean; internalTools:boolean; toolAccess:'all-available'|'none'; instructions:string }
-export interface Request { agentPolicy?:AgentPolicy; purpose?:Purpose; instructions:string; input:string; model?:string; modelClass?:'economy'; reasoningEffort?:string; images?:string[]; jsonSchema?:Record<string,unknown>; maxOutputTokens?:number; onActivity?:(activity:Activity)=>Promise<void>|void }
+export interface FollowUp { id:string; text:string; images?:string[]; intent?:string; items?:unknown[]; pills?:unknown[]; bindings?:Record<string,string>; insert?:boolean }
+export interface Request { signal?:AbortSignal; getFollowUps?:()=>Promise<FollowUp[]>; acknowledgeFollowUps?:(ids:string[])=>Promise<unknown>; agentPolicy?:AgentPolicy; purpose?:Purpose; instructions:string; input:string; model?:string; modelClass?:'economy'; reasoningEffort?:string; images?:string[]; jsonSchema?:Record<string,unknown>; maxOutputTokens?:number; onActivity?:(activity:Activity)=>Promise<void>|void }
 export interface Config {provider:string;model:string;economyModel?:string;apiKey?:string;baseUrl?:string;settings:Record<string,string>;credentials:Record<string,string>}
 export interface Result {text:string;model:string;provider:string;reasoningEffort?:string;usage?:unknown}
 export interface Adapter {models(config:Config):Promise<Model[]>|Model[];available?(config:Config):Promise<boolean>|boolean;requiresKey?:boolean;defaultEffort?:string;generateText(config:Config,request:Request):Promise<Result>}

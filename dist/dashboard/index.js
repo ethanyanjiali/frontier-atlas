@@ -48,7 +48,7 @@ async function tileChatApi(path='',body,method='POST'){
  const response=await fetch('/api/dashboard/chat'+path,body===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const value=await response.json();if(!response.ok)throw Error(response.status===404&&value.error==='Not found.'?'Refresh Atlas to load the updated tile discussion backend. Your saved tile and messages are unchanged.':value.error||'Tile discussion request failed.');return value;
 }
 const discussionRoot=document.createElement('section');discussionRoot.id='discussions';discussionRoot.hidden=true;$('#detail-body').append(discussionRoot);
-mountDiscussions({root:discussionRoot,entry:document.createElement('button'),api:tileChatApi,capabilities:{threads:false,context:false,back:false},ownerLabel:'Tile',emptyTitle:'What should this tile show?',emptyText:'Describe the chart, metrics, or information you want. You can attach an example image; the agent will build the visual and save how to fetch updates.'});
+mountDiscussions({root:discussionRoot,entry:document.createElement('button'),api:tileChatApi,capabilities:{threads:false,context:false,back:false,queue:false},ownerLabel:'Tile',emptyTitle:'What should this tile show?',emptyText:'Describe the chart, metrics, or information you want. You can attach an example image; the agent will build the visual and save how to fetch updates.'});
 $('#detail').addEventListener('close',()=>document.dispatchEvent(new CustomEvent('atlas:discussion-close')));
 discussionRoot.addEventListener('click',e=>{if(e.target.closest('[data-back]'))$('#detail').close();});
 document.addEventListener('atlas:discussion-activity',()=>{load(true).catch(e=>notice(e.message));});

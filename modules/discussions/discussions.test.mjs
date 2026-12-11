@@ -53,10 +53,10 @@ test('agent uses allowlisted tools, records evidence/results, creates questions 
   const next=await store.get(t.id);assert.deepEqual(next.runs[0].context,evidence);assert.notEqual(next.run.id,next.runs[0].id);assert.equal(next.messages[0].runId,next.runs[0].id);
 }));
 
-test('parallel send is rejected; provider failure and server restart preserve messages and completed edits',()=>fixture(async({dir,store,context})=>{
+test('parallel sends queue; provider failure and server restart preserve messages and completed edits',()=>fixture(async({dir,store,context})=>{
   const t=await store.create(owner);let release;const waiting=new Promise(r=>release=r);
   const agent=discussionAgent({store,context,llm:{generateText:async()=>{await waiting;throw Error('private provider error');}},saveNote:async()=>{}});
-  await agent.send(t.id,'Preserve this');await assert.rejects(agent.send(t.id,'Duplicate'),e=>e.status===409);release();await agent.settled();
+  await agent.send(t.id,'Preserve this');await agent.send(t.id,'Follow-up');assert.equal((await store.get(t.id)).messages.at(-1).delivery,'queued');release();await agent.settled();
   assert.equal((await store.get(t.id)).messages[0].text,'Preserve this');assert.equal((await store.get(t.id)).run.status,'error');
   await store.update(t.id,t=>{t.run.status='running';});const reopened=await new DiscussionStore(join(dir,'discussions.json')).init();assert.equal((await reopened.get(t.id)).run.status,'interrupted');
 }));
@@ -104,4 +104,21 @@ test('artifact context lists all associated filenames and reads selected files o
  const reads=[];const context=discussionContext({store,getNodes:async()=>[],listArtifacts:()=>artifacts.all(),readArtifact:async()=>({text:'Original source'}),readArtifactFile:async(id,key)=>{reads.push({id,key});return {text:'Requested transcript'};}});
  const initial=await context.read({type:'artifact',id:item.id});assert.equal(initial.files.length,3);assert.equal(initial.files[1].filename,'Interview transcript.txt');assert.equal(initial.text,'Original source');assert.equal(reads.length,0);
  assert.equal((await context.read({type:'artifact',id:item.id,fileKey:'attachment-id'})).text,'Requested transcript');assert.deepEqual(reads,[{id:item.id,key:'attachment-id'}]);
+}));
+
+test('queued follow-ups arrive after a running tool and before the next answer, in order',()=>fixture(async({store,context})=>{
+ const t=await store.create(owner);let release,entered;const toolStarted=new Promise(r=>entered=r),waiting=new Promise(r=>release=r),requests=[];
+ const agent=discussionAgent({store,context:{...context,read:async()=>{entered();await waiting;return {text:'Tool evidence'};}},llm:{generateText:async r=>{requests.push(JSON.parse(r.input));return {text:JSON.stringify(requests.length===1?{kind:'tool',tool:'read',arguments:'{"type":"node","id":"infra"}'}:{kind:'answer',text:'Both follow-ups included'})};}}});
+ await agent.send(t.id,'Initial');await toolStarted;
+ await agent.send(t.id,'First correction');await agent.send(t.id,'Second correction');
+ assert.equal(requests.length,1);release();await agent.settled();
+ assert.deepEqual(requests[1].messages.filter(m=>m.role==='user').map(m=>m.text),['Initial','First correction','Second correction']);
+ const done=await store.get(t.id);assert.equal(done.messages.filter(m=>m.role==='assistant').length,1);assert.ok(done.messages.filter(m=>m.role==='user').every(m=>m.delivery==='delivered'));
+}));
+
+test('follow-up arriving during final generation suppresses stale answer and continues',()=>fixture(async({store,context})=>{
+ const t=await store.create(owner);let release,entered;const started=new Promise(r=>entered=r),waiting=new Promise(r=>release=r);let calls=0;
+ const agent=discussionAgent({store,context,llm:{generateText:async r=>{if(++calls===1){entered();await waiting;return {text:'{"kind":"answer","text":"Stale"}'};}assert.match(r.input,/Correction/);return {text:'{"kind":"answer","text":"Current"}'};}}});
+ await agent.send(t.id,'Initial');await started;await agent.send(t.id,'Correction');release();await agent.settled();
+ assert.deepEqual((await store.get(t.id)).messages.filter(m=>m.role==='assistant').map(m=>m.text),['Current']);
 }));

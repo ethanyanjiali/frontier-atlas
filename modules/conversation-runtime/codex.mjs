@@ -1,3 +1,4 @@
+import {steerableCodex} from './codex-steering.mjs';
 import {webActivity} from './web-activity.mjs';
 import {runCodex as run} from '../llm/codex-process.mjs';
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
@@ -6,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {codexModelCatalog} from '../llm/model-catalog.mjs';
 
 
-export function codexConversationProvider({runner=run,env=process.env,models=codexModelCatalog()}={}){
+export function codexConversationProvider({runner=run,env=process.env,models=codexModelCatalog(),steeringRunner=steerableCodex}={}){
   const environment=()=>{
     const result={...env};
     // Subscription mode must not silently fall back to API-key billing.
@@ -18,11 +19,15 @@ export function codexConversationProvider({runner=run,env=process.env,models=cod
     defaultEffort:'low',
     models,
     async available(config){try{const result=await runner(config.codexBinary||'codex',['login','status'],{env:environment(),timeout:5000});return result.code===0&&/Logged in using ChatGPT/i.test(result.stdout+result.stderr);}catch{return false;}},
-    async generateText(config,{instructions,input,images=[],jsonSchema,reasoningEffort='low',onActivity}){
+    async generateText(config,{instructions,input,images=[],jsonSchema,reasoningEffort='low',onActivity,signal,getFollowUps,acknowledgeFollowUps}){
       if(!['low','medium','high','xhigh','max','ultra'].includes(reasoningEffort))throw Error('Unsupported reasoning effort.');
       const selected=config.model&&config.model!=='codex-default'?config.model:(await models())[0]?.id||'codex-default';
       const directory=await mkdtemp(join(tmpdir(),'atlas-conversation-'));
       try{
+        if(getFollowUps&&acknowledgeFollowUps){
+          const text=await steeringRunner({binary:config.codexBinary||'codex',cwd:directory,env:environment(),model:selected,instructions,input,images,jsonSchema,effort:reasoningEffort,signal,getFollowUps,acknowledgeFollowUps,onActivity});
+          return {text,provider:'codex',model:selected,reasoningEffort};
+        }
         const output=join(directory,'response.txt');
         const args=['--search','exec','--enable','standalone_web_search','--ephemeral','--skip-git-repo-check','--sandbox','read-only','--color','never','--json','-c','model_provider="openai"','-c','approval_policy="never"','-c',`model_reasoning_effort="${reasoningEffort}"`,'-c','web_search="live"'];
         // Conversation inherits the user's configured tools; restricted generation remains separate.

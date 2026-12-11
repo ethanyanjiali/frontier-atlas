@@ -8,6 +8,7 @@ import {storedMessageHtml,studyQuoteHtml,toolActivityHtml} from './message-view.
 export function mountDiscussions({root,entry,manageButton,api=defaultApi,capabilities={threads:true,context:true},ownerLabel,emptyTitle="What would you like to explore?",emptyText="Ask a question or develop an idea. I can bring in sources and save notes as we go."}){
   let pendingImages=[];
   let selected=null,owner=null,label='',thread=null,data={threads:{},questions:{}},timer=null,epoch=0,sending=false,saveQueue=Promise.resolve(),models=null,messageSignature='';
+  const sendBlocked=()=>!!thread?.readOnly||(capabilities.queue===false&&thread?.run?.status==='running');
   const home=root.parentNode;let externalHost=null,defaultHost=null;
   function updateManagerButton(){if(manageButton)manageButton.hidden=root.hidden||!!externalHost||owner?.type!=='node'||capabilities.threads===false;if(root.querySelector('[data-threads]'))$('[data-threads]').hidden=capabilities.threads===false||(owner?.type!=='artifact'&&!externalHost);}
 
@@ -18,20 +19,20 @@ export function mountDiscussions({root,entry,manageButton,api=defaultApi,capabil
   $('.discussion-header').hidden=capabilities.back===false&&capabilities.threads===false;
   const emptyHtml=()=>'<div class="discussion-empty"><h3>'+escape(emptyTitle)+'</h3><p>'+escape(emptyText)+'</p></div>';
   function status(s){$('.discussion-status').textContent=s;}
-  async function safe(fn){try{await fn();}catch(e){status(e.message);if(thread)$('[data-send]').disabled=thread.run?.status==='running'||thread.readOnly;else $('.discussion-model-bar select').innerHTML='<option>Model unavailable</option>';}}
+  async function safe(fn){try{await fn();}catch(e){status(e.message);if(thread)$('[data-send]').disabled=sendBlocked();else $('.discussion-model-bar select').innerHTML='<option>Model unavailable</option>';}}
   function paint(){
     if(!thread)return;
     $('.discussion-header strong').textContent=`${ownerLabel|| (owner.type==='node'?'Topic':'Artifact')}: ${label}`;
     $('.discussion-thread-title').textContent=thread.title;
     const messages=$('.discussion-messages'),nearBottom=messages.scrollHeight-messages.scrollTop-messages.clientHeight<100;
-    const signature=thread.id+':'+(thread.study?.quote||'')+':'+JSON.stringify(thread.messages.map(m=>[m.id,m.text]));
-    if(signature!==messageSignature){const expanded=new Set([...messages.querySelectorAll("[data-activity] details[open]")].map(el=>el.parentElement.dataset.activity));messageSignature=signature;messages.innerHTML=studyQuoteHtml(thread)+(thread.messages.map(m=>m.role==='tool'?`<div class="discussion-activity" data-activity="${escape(m.id)}">${toolActivityHtml(m.text)}</div>`:`<article class="discussion-message ${m.role==='user'?'user':'assistant'}"><small>${m.role==='user'?'You':escape(m.model==='codex-default'?'Codex (model not recorded)':m.model||'Assistant')}${m.effort?' · '+escape(m.effort)+' effort':''}</small><div>${(m.images||[]).map(src=>`<img class="discussion-image" src="${escape(src)}" alt="Attached image">`).join('')}${storedMessageHtml(m)}</div></article>`).join('')||emptyHtml());
+    const signature=thread.id+':'+(thread.study?.quote||'')+':'+JSON.stringify(thread.messages.map(m=>[m.id,m.text,m.delivery]));
+    if(signature!==messageSignature){const expanded=new Set([...messages.querySelectorAll("[data-activity] details[open]")].map(el=>el.parentElement.dataset.activity));messageSignature=signature;messages.innerHTML=studyQuoteHtml(thread)+(thread.messages.map(m=>m.role==='tool'?`<div class="discussion-activity" data-activity="${escape(m.id)}">${toolActivityHtml(m.text)}</div>`:`<article class="discussion-message ${m.role==='user'?'user':'assistant'}"><small>${m.role==='user'?(m.delivery==='queued'?'You · Queued':m.delivery==='delivered'?'You · Delivered':'You'):escape(m.model==='codex-default'?'Codex (model not recorded)':m.model||'Assistant')}${m.effort?' · '+escape(m.effort)+' effort':''}</small><div>${(m.images||[]).map(src=>`<img class="discussion-image" src="${escape(src)}" alt="Attached image">`).join('')}${storedMessageHtml(m)}</div></article>`).join('')||emptyHtml());
     for(const el of messages.querySelectorAll("[data-activity] details"))el.open=expanded.has(el.parentElement.dataset.activity);renderDiagrams(messages);}
     if(nearBottom)messages.scrollTop=messages.scrollHeight;
     $('[data-contexts]').innerHTML=thread.contexts.map(c=>`<span class="discussion-chip">${escape(c.title)}</span>`).join('')||'<p>Ask me to bring in a node, artifact, or another conversation.</p>';
     const evidence=thread.run?.context;
     $('[data-evidence]').textContent=evidence?`Last run: ${evidence.relatedDiscussions.length} related discussions indexed, ${evidence.linkedArtifacts.length} linked artifacts indexed. ${[evidence.owner,...evidence.sources].map(s=>`${s.title}${s.missing?' (missing)':s.partial?' (partial)':''}`).join(' · ')}`:'Context is recorded when you send a message.';
-    const busy=thread.run?.status==='running';$('[data-send]').disabled=busy||thread.readOnly;
+    const busy=thread.run?.status==='running';$('[data-send]').disabled=sending||sendBlocked();
     const picker=$('.discussion-model-bar select');picker.disabled=busy||!models||thread.readOnly;if(models){picker.innerHTML=modelOptions(models,thread.model);$('[data-provider]').textContent=models.provider==='codex'?'Codex · ChatGPT sign-in':models.provider;}
     const effort=$('.discussion-effort');effort.disabled=busy||!models||thread.readOnly;
     if(models)effort.innerHTML=effortOptions(models,thread.model,thread.effort);
@@ -75,8 +76,8 @@ export function mountDiscussions({root,entry,manageButton,api=defaultApi,capabil
   $('.discussion-composer').addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});
   $('.discussion-composer').addEventListener('drop',e=>{if(e.dataTransfer.files.length){e.preventDefault();e.stopPropagation();safe(()=>attachImages(e.dataTransfer.files));}});
   $('.discussion-composer textarea').oninput=e=>{const id=thread?.id,value=e.target.value;if(!id)return;saveQueue=saveQueue.catch(()=>{}).then(()=>api('/'+id,{composer:value},'PATCH')).catch(e=>status(e.message));};
-  $('.discussion-composer textarea').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(thread&&thread.run?.status!=='running')$('.discussion-composer').requestSubmit();}};
-  $('.discussion-composer').onsubmit=e=>{e.preventDefault();if(!thread||sending||thread.run?.status==='running')return;sending=true;safe(async()=>{try{const id=thread.id,token=epoch,value=$('.discussion-composer textarea').value,images=pendingImages.map(i=>i.data);$('[data-send]').disabled=true;status('Sending…');await saveQueue;await api('/'+id+'/messages',{text:value,images});document.dispatchEvent(new CustomEvent('atlas:discussion-activity',{detail:{threadId:id}}));if(token===epoch){pendingImages=[];paintImages();$('.discussion-composer textarea').value='';await refresh();}}finally{sending=false;}});};
+  $('.discussion-composer textarea').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(thread)$('.discussion-composer').requestSubmit();}};
+  $('.discussion-composer').onsubmit=e=>{e.preventDefault();if(!thread||sending||sendBlocked())return;sending=true;safe(async()=>{try{const id=thread.id,token=epoch,value=$('.discussion-composer textarea').value,images=pendingImages.map(i=>i.data);$('[data-send]').disabled=true;status('Sending…');await saveQueue;await api('/'+id+'/messages',{text:value,images});document.dispatchEvent(new CustomEvent('atlas:discussion-activity',{detail:{threadId:id}}));if(token===epoch){pendingImages=[];paintImages();if($('.discussion-composer textarea').value===value)$('.discussion-composer textarea').value='';await refresh();}}finally{sending=false;if(thread)$('[data-send]').disabled=sendBlocked();}});};
 
 }
 const root=document.querySelector('#discussions'),entry=document.querySelector('#discuss-node');

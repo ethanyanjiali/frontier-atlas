@@ -213,3 +213,7 @@ Clicking a highlight exposes a compact Remove highlight action at that passage; 
 Reader chrome, outline, notes/excerpts and dialogs consume the shared light/dark theme. Source images/PDF pages retain original colors. Reading/source selection, annotations, search and Escape ownership are unchanged. See [shared presentation](../presentation/README.md) for tokens and appearance ownership.
 
 2026-12-09: Image-only supplemental evidence now preserves creator chapter/page offsets just like captured photos; OCR absence is not a text mutation. The chapter fixture uses a valid raster so extraction tests exercise image decoding rather than arbitrary placeholder bytes.
+
+### Queued conversation messages — 2026-12-10
+
+Study accepts follow-ups on an active canonical artifact thread and displays Queued/Delivered labels. Admission is atomic in the injected thread store; a running Discussion or Study owner keeps its existing run. Study exposes the native-provider steering handshake with selected-passage context and images preserved. If steering is unsupported or a message races with completion, Study suppresses the outdated result and regenerates from the queued conversation, bounded to 20 follow-up continuations. Insert requests remain explicit; no duplicate run is started. Queue fields belong to canonical Discussion messages, not the Study snapshot.

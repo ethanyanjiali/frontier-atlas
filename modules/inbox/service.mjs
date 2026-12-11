@@ -1,12 +1,14 @@
+import {appItem} from './app-item.mjs';
+import {HttpError} from '../../lib/http.mjs';
 import {readFile,writeFile,mkdir,rename,readdir,lstat,unlink} from 'node:fs/promises';
 import {join,dirname,isAbsolute,resolve} from 'node:path';import {randomUUID} from 'node:crypto';
 import {acceptedName,envelope,hash} from './envelope.mjs';
 export const INTERVAL=5*60*1000;
-export function inboxService({store,configFile,defaultFolder,legacyFolder,automatic=false,ingest,removeArtifact,keepArtifact=async()=>{},migratePending=async()=>{},getProcessing=async()=>[],isReadOnly,now=()=>Date.now(),removeFile=unlink,interval=INTERVAL}){
- const activeIds=new Set(),actionIds=new Set(),urlTails=new Map();
+export function inboxService({store,configFile,defaultFolder,legacyFolder,automatic=false,ingest,ingestApp,removeArtifact,keepArtifact=async()=>{},migratePending=async()=>{},getProcessing=async()=>[],isReadOnly,now=()=>Date.now(),removeFile=unlink,interval=INTERVAL}){
+ const activeIds=new Set(),actionIds=new Set(),urlTails=new Map(),appTails=new Map();
  async function ingestOrdered(parsed){const previous=urlTails.get(parsed.url)||Promise.resolve();const task=previous.catch(()=>{}).then(()=>ingest(parsed));urlTails.set(parsed.url,task);try{return await task;}finally{if(urlTails.get(parsed.url)===task)urlTails.delete(parsed.url);}}
  let config={enabled:false,folder:defaultFolder},timer,pending=null,lastError='',lastChecked=null,closed=false,mutating=false;
- const cleanup=async item=>{try{const file=join(item.legacy&&legacyFolder?legacyFolder:config.folder,item.filename),stat=await lstat(file);if(!stat.isFile()||stat.isSymbolicLink())return;if(stat.size>16384)throw Error('Remove the oversized shared-link file from the intake folder manually.');if(hash(await readFile(file))===item.digest)await removeFile(file);}catch(e){if(e.code!=='ENOENT')throw e;}};
+ const cleanup=async item=>{if(item.source?.type==='app')return;try{const file=join(item.legacy&&legacyFolder?legacyFolder:config.folder,item.filename),stat=await lstat(file);if(!stat.isFile()||stat.isSymbolicLink())return;if(stat.size>16384)throw Error('Remove the oversized shared-link file from the intake folder manually.');if(hash(await readFile(file))===item.digest)await removeFile(file);}catch(e){if(e.code!=='ENOENT')throw e;}};
  async function scan(force=false){
   if(closed||mutating||!config.enabled)return;
   if(pending)return pending;
@@ -56,8 +58,25 @@ export function inboxService({store,configFile,defaultFolder,legacyFolder,automa
    mutating=true;try{if(await isReadOnly())throw Error('This graph is read-only.');if(config.folder!==folder&&(await store.all()).some(i=>!['accepted','discarded'].includes(i.status)))throw Error('Finish reviewing existing Inbox items before changing folders.');
    const next={enabled:input.enabled,folder:resolve(folder)};if(next.enabled)await mkdir(next.folder,{recursive:true});await mkdir(dirname(configFile),{recursive:true});const temp=configFile+'.'+randomUUID()+'.tmp';await writeFile(temp,JSON.stringify(next),{mode:0o600});await rename(temp,configFile);config=next;}finally{mutating=false;}if(config.enabled)void scan();return this.status();
   },
+  async receive(input){
+   if(closed)throw new HttpError('Inbox is closing.',503);
+   const item=appItem(input),previous=appTails.get(item.id)||Promise.resolve();
+   const task=previous.catch(()=>{}).then(async()=>{
+    if(await isReadOnly())throw new HttpError('This graph is read-only.',403);
+    if(!ingestApp)throw new HttpError('Local app intake is unavailable.',503);
+    if(actionIds.has(item.id))throw new HttpError('This Inbox item is busy; retry shortly.',503);activeIds.add(item.id);try{
+     const prior=await store.get(item.id);
+     if(prior?.contentHash&&prior.contentHash!==item.contentHash)throw new HttpError('This export key was already used for different content.',409);
+     if(prior&&['review','accepted','discarded'].includes(prior.status))return {id:prior.artifactId,status:prior.status,duplicate:true};
+     const receipt={id:item.id,digest:item.digest,contentHash:item.contentHash,filename:item.filename,title:item.title,source:{type:'app',app:item.source.app},idempotencyKey:item.idempotencyKey,at:prior?.at||new Date(now()).toISOString(),status:'pending'};
+     await store.save(receipt);
+     try{const artifact=await ingestApp(item);await store.save({...receipt,artifactId:artifact.id,title:artifact.title,status:artifact.inboxState==='kept'?'accepted':'review'});return {id:artifact.id,status:artifact.inboxState==='kept'?'accepted':'review'};}
+     catch(error){await store.save({...receipt,status:'error',error:'Could not save this export. Resend it from Codeviz.'});throw new HttpError(error.status?error.message:'Could not save this export. Retry from Codeviz.',error.status||503);}
+    }finally{activeIds.delete(item.id);}
+   });appTails.set(item.id,task);try{return await task;}finally{if(appTails.get(item.id)===task)appTails.delete(item.id);}
+  },
   scan,
-  busy:()=>!!pending||mutating,
+  busy:()=>!!pending||mutating||appTails.size>0,
   async action(id,action){if(activeIds.has(id)||mutating)throw Error('This Inbox item is busy; try again shortly.');mutating=true;try{actionIds.add(id);if(await isReadOnly())throw Error('This graph is read-only.');const item=await store.get(id);if(!item)throw Error('Inbox item not found.');if(item.status==='pending')throw Error('This Inbox item is still being saved.');if(action==='retry'){await store.save({...item,nextAttempt:0});}
    else if(action==='read'){await store.save({...item,readAt:item.readAt||new Date(now()).toISOString()});}
    else if(action==='accept'){if(item.status!=='review')throw Error('Save the artifact before accepting it.');await keepArtifact(item.artifactId);await store.save({...item,status:'accepted'});await cleanup(item);}
@@ -65,6 +84,6 @@ export function inboxService({store,configFile,defaultFolder,legacyFolder,automa
    else throw Error('Unknown Inbox action.');}finally{actionIds.delete(id);mutating=false;}
    if(action==='retry'&&!pending)await scan(true);return this.status();
   },
-  async close(){closed=true;clearInterval(timer);await pending;}
+  async close(){closed=true;clearInterval(timer);await pending;await Promise.allSettled([...appTails.values()]);}
  };
 }

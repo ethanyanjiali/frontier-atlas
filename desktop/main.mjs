@@ -1,3 +1,5 @@
+import {startLocalIntake} from '../modules/inbox/local-intake.mjs';
+import {intakeCatalog} from '../modules/library/intake-catalog.mjs';
 import {focusStudyWindow} from '../modules/desktop/study-windows.mjs';
 const pendingStudyUrls=new WeakMap();
 import {windowTitle} from '../modules/desktop/window-title.mjs';
@@ -32,7 +34,7 @@ import {providerConfig,DesktopSettings} from '../modules/desktop/settings.mjs';
 import {inspectLibrary,createLibrary} from '../modules/library/location.mjs';
 import {inspectPlugin,loadPlugin} from '../modules/provider-plugins/registry.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),setupUrl=new URL('./ui/index.html',import.meta.url).href,codeRoot=join(here,'..');
-let updater,installer,bootShellSignature,stopCaptureBridge,captureJobs=0,transferJobs=0;
+let updater,installer,bootShellSignature,stopCaptureBridge,localIntake,captureJobs=0,transferJobs=0;
 let window,settingsStore,quitting=false,starting=false;
 const sidecars=new SidecarManager();
 const pool=new SessionPool(),windowSessions=new WeakMap(),settingsPages=new WeakMap();
@@ -81,6 +83,9 @@ async function boot(){
   const owner=trustedApp(event);if(event.senderFrame.url!==settingsUrl(owner))throw Error('Settings are available only in the Atlas setup window.');
   return fn(owner,...args);
  });
+ handle('atlas:intake-status',async()=>localIntake?localIntake.status():{enabled:false,apps:[],unavailable:true});
+ handle('atlas:intake-configure',async(_window,enabled)=>localIntake.configure(enabled));
+ handle('atlas:intake-rotate',async()=>localIntake.rotate());
  handle('atlas:settings',async(window)=>{const s=await settingsStore.public();let suggestedLibrary=null;if(!app.isPackaged){try{suggestedLibrary=JSON.parse(await readFile(join(here,'../.local/storage.json'),'utf8')).dataRoot;}catch{}}
   let codexBinary=s.codexBinary;for(const path of [join(homedir(),'.local/bin/codex'),'/opt/homebrew/bin/codex','/usr/local/bin/codex']){if(codexBinary)break;try{await access(path);codexBinary=path;}catch{}}
   return {...s,sidecarStatus:sidecars.status(s.provider),integrationStatuses:Object.fromEntries((s.plugins||[]).filter(p=>p.manifest.capture).map(p=>[p.id,sidecars.status(p.id)])),debugMode,application:{location:app.isPackaged?process.execPath.split('/Contents/MacOS/')[0]:codeRoot,executable:process.execPath,appRoot:codeRoot,activeSourceRoot:windowSessions.get(window)?.sourceRoot||codeRoot,packaged:app.isPackaged,profile:settingsStore.directory},appRunning:!!windowSessions.get(window)?.origin,providerDefinitions:providerDefinitions(s.plugins),codexBinary,suggestedLibrary,platform:process.platform,graphCatalog:s.library?await listGraphs(s.library):null};
@@ -156,7 +161,7 @@ async function boot(){
 
  app.on('activate',()=>{const owner=currentWindow();owner?.show();owner?.focus();});
  const saveRestartWindows=async()=>{const s=await settingsStore.read();await writeFile(join(settingsStore.directory,'restart-session.json'),JSON.stringify(restartSession(s.library?.path,[...windows].map(w=>({graphId:windowSessions.get(w)?.graphId,route:routeFor(w)})))),{mode:0o600});};
- const requestQuit=createQuitCoordinator({isBusy:busy,onBusy:()=>dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:'Wait for active agents, artifact processing or library transfers before quitting.',buttons:['Keep running']}),stop:async()=>{updater.cancel();await stopCaptureBridge?.();await pool.close();await sidecars.close();},prepareInstall:saveRestartWindows,relaunch:async()=>{await saveRestartWindows();app.relaunch();},quit:({install}={})=>{quitting=true;if(install)installer.quitAndInstall();else app.quit();},onError:error=>dialog.showErrorBox('Atlas could not close cleanly',error.message)});
+ const requestQuit=createQuitCoordinator({isBusy:busy,onBusy:()=>dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:'Wait for active agents, artifact processing or library transfers before quitting.',buttons:['Keep running']}),stop:async()=>{updater.cancel();await localIntake?.close();await stopCaptureBridge?.();await pool.close();await sidecars.close();},prepareInstall:saveRestartWindows,relaunch:async()=>{await saveRestartWindows();app.relaunch();},quit:({install}={})=>{quitting=true;if(install)installer.quitAndInstall();else app.quit();},onError:error=>dialog.showErrorBox('Atlas could not close cleanly',error.message)});
  const requestRestart=createRestartPrompt({isBusy:busy,notifyBusy:()=>dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:'Wait for active work to finish, then try Restart again.',buttons:['OK']}),confirm:async()=>{const result=await dialog.showMessageBox(currentWindow(),{type:'question',message:'Restart Atlas to load app changes?',detail:'Atlas will reopen your graph windows at their current locations. Active work must finish before restarting.',buttons:['Not now','Restart Atlas'],defaultId:1,cancelId:0});return result.response===1;},requestQuit});
  ipcMain.handle('atlas:request-restart',event=>{trustedApp(event);return requestRestart();});
  app.on('before-quit',event=>{if(quitting)return;event.preventDefault();void requestQuit();});
@@ -165,6 +170,10 @@ async function boot(){
  await unlink(join(settingsStore.directory,'restart-session.json')).catch(()=>{});
  if(resume.length){for(const [index,target] of resume.entries())await startBackend(target.route,index===0?window:createWindow(),target.graphId);}
  else if(existing.library)await startBackend();else await loadSettings(window);
+ try{localIntake=await startLocalIntake({directory:debugMode?join(app.getPath('userData'),'local-intake'):join(homedir(),'Library','Application Support','Atlas'),graphs:async()=>{const saved=await settingsStore.read();return intakeCatalog(saved.library,saved.graphId);},receive:async(graphId,item)=>{
+  if(starting)throw Object.assign(Error('Atlas is changing libraries. Retry shortly.'),{status:503});captureJobs++;
+  try{const runtime=await runtimeFor(graphId);const response=await fetch(runtime.origin+'/api/inbox/app-items',{method:'POST',headers:{'X-Atlas-Session':runtime.token,'Content-Type':'application/json'},body:JSON.stringify(item),signal:AbortSignal.timeout(55000)});const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error||'Atlas could not save the export.'),{status:response.status});return result;}finally{captureJobs--;}
+ }});}catch{console.error('Local app intake could not start; Atlas remains available.');}
  void updater.start().then(state=>{if(state.phase==='available'&&Notification.isSupported()){const notice=new Notification({title:'Atlas update available',body:'Atlas '+state.release.version+' is available. Open Settings → App to download.'});notice.on('click',async()=>{await openSettings();const owner=currentWindow();await owner?.webContents.executeJavaScript("document.getElementById('app-tab')?.click()");});notice.show();}}).catch(()=>{});
  if(process.platform==='darwin'&&(app.isPackaged&&!debugMode||debugMode&&process.argv.includes('--atlas-capture-smoke'))){
   const socketPath=debugMode?join(app.getPath('userData'),'capture.sock'):await installCaptureHost({directory:app.getPath('userData'),home:homedir(),executable:process.execPath,hostScript:join(here,'capture-host.mjs'),bundle:process.execPath.split('/Contents/MacOS/')[0]});
@@ -173,7 +182,7 @@ async function boot(){
  }
 
 }
-async function busy(){return starting||captureJobs>0||transferJobs>0||await pool.busy();}
+async function busy(){return starting||localIntake?.busy()||captureJobs>0||transferJobs>0||await pool.busy();}
 async function runtimeFor(graphId){
  const saved=await settingsStore.read(),catalog=await listGraphs(saved.library,graphId||saved.graphId),id=catalog.currentGraphId;
  const key=catalog.libraryId+':'+id;

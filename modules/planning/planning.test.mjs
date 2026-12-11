@@ -94,3 +94,22 @@ test('assistant discovers recent artifacts, reads evidence and attaches it when 
  task=await add(service.store,{title:'Gather self reviews',section:'A'});await service.ask({text:'A1 is complete; check the recently added self review and team highlights artifact',revision:(await service.state()).revision});await settle(service);
  const state=await service.state();assert.deepEqual(searches,[{q:'',type:'artifact',sort:'recent'}]);assert.equal(state.run.status,'complete');assert.equal(state.items[0].status,'completed');assert.equal(state.items[0].timeline.at(-1).sources[0].id,'review');assert.match(state.items[0].timeline.at(-1).sources[0].text,/Verified draft/);assert.match(requests[0].instructions,/use search first/);assert.equal(JSON.parse(requests[2].input).steps.at(-1).result[0].id,'review');await service.close();
 });
+
+test('Planning queues follow-ups during tools and preserves source pills and references',async t=>{
+ let enter,release;const entered=new Promise(r=>enter=r),waiting=new Promise(r=>release=r),requests=[];
+ const service=await new PlanningService({directory:await fixture(t),graphId:'g',searchSources:async()=>{enter();await waiting;return [];},readSource:async ref=>({...ref,title:'Evidence',text:'Saved source'}),conversation:{generateText:async r=>{requests.push(JSON.parse(r.input));return requests.length===1?tool('search',{query:'example'}):answer('Updated');}}}).init();
+ await service.ask({text:'Initial',revision:(await service.state()).revision});await entered;
+ await service.ask({text:'Follow-up',pills:[{type:'artifact',id:'a',graphId:'g'}],revision:(await service.state()).revision});
+ assert.equal((await service.state()).messages.at(-1).delivery,'queued');release();await settle(service);
+ assert.match(JSON.stringify(requests[1]),/Follow-up/);assert.ok(requests[1].sources.some(s=>s.id==='a'));assert.equal((await service.state()).run.status,'complete');
+});
+
+test('queued Planning submissions retain displayed references across background revisions',async t=>{
+ let enter,release;const entered=new Promise(r=>enter=r),wait=new Promise(r=>release=r),requests=[];
+ const service=await new PlanningService({directory:await fixture(t),graphId:'g',conversation:{generateText:async r=>{requests.push(JSON.parse(r.input));if(requests.length===1){enter();await wait;}return answer('Acknowledged');}}}).init();
+ const item=await add(service.store,{section:'A'}),before=await service.state();
+ await service.ask({text:'Initial',revision:before.revision});await entered;
+ await service.store.change(s=>applyAction(s,{action:'move',id:item.id,section:'B'},{actor:'user'}));
+ await service.ask({text:'A1 needs more research',revision:before.revision,referenceBindings:before.refs});release();await settle(service);
+ assert.equal(requests[1].submittedReferences.A1,item.id);assert.equal((await service.state()).messages.filter(m=>m.role==='assistant').length,1);
+});

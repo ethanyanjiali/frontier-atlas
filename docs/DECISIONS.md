@@ -508,3 +508,10 @@ User feedback rejected orthogonal connector routing: crowded node placement was 
 ### 2026-12-10 — Keep Graph sibling footprints together
 
 Per-card separation made dense Graph views legible but allowed unrelated branches between children of one parent. Reserve and translate whole sibling footprints below the root branches; compact a family when scattered or crowded. This retains the broad free-form graph and curved edges while giving local branches cohesion. The change is derived only and never persists graph coordinates or changes Tile geometry. Synthetic multi-branch tests verify compactness, non-interleaving, clearance and determinism across zoom levels.
+
+### 2026-12-10 — Queue follow-ups in existing conversation runs
+
+Planning, Study and Discussion accept saved follow-ups while working. Delivery is an explicit queued/delivered state with atomic admission and finalization. Atlas tools consume at loop boundaries; provider-native steering uses optional non-consuming read and exact-ID acknowledgement callbacks. Codex uses a private ephemeral app-server turn, not terminal keystrokes or a user's external session. Unsupported transports retain queued messages until the next provider call. Bounded continuation and failure/restart preservation prevent silent loss without replaying completed tools.
+
+## 2026-12-10 — Codeviz exports enter the existing Inbox
+Use a separate authenticated loopback intake, discovered via a private local file, to route Codeviz conversations/diagrams into graph-owned Inbox drafts. This supports unopened graph backends without exposing renderer credentials or introducing another artifact entity. Keep/Discard retain existing semantics and stable IDs; dedup receipts survive restart and do not resurrect discarded exports. Untrusted provenance is data, never attachment paths or app authority. SVG originals are preserved with a conservative static preview. Settings owns enable/rotate controls. No automatic publication or graph mutation is added.

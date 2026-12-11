@@ -53,7 +53,7 @@ import {assets} from './lib/assets.mjs';
 import {snapshotAssets} from './lib/asset-snapshot.mjs';
 import {graphRoutes} from './modules/graph/routes.mjs';
 import {codebaseAgent} from './modules/graph/codebase-agent.mjs';
-import {codebaseRoutes} from './modules/graph/codebase.mjs';
+import {codebaseRoutes,openCodebase} from './modules/graph/codebase.mjs';
 import {ArtifactStore} from './modules/artifacts/store.mjs';
 import {artifactRoutes} from './modules/artifacts/routes.mjs';
 import {localLlmConfig,createLlmClient} from './modules/llm/index.mjs';
@@ -101,7 +101,7 @@ artifactReady.catch(error=>console.error('Artifact storage unavailable:',error.m
 const draftReady=artifactReady.then(saved=>new ArtifactStore(join(paths.graphRoot,'Inbox','Drafts'),{titles,suggestLinks,makePdf:readingPdf(),capture:url=>captureArtifactUrl(url,{readXToken,readSourceTokens,pluginFetch})}).init().then(drafts=>({drafts,manager:inboxDrafts({drafts,saved})})));
 draftReady.catch(error=>console.error('Inbox drafts unavailable:',error.message));
 const resolveArtifactStore=async(id,saved)=>{const {drafts,manager}=await draftReady;if(manager.isLocked(id))throw new HttpError('Inbox item is being saved.',409);return drafts.has(id)?drafts:saved;};
-const artifactHandler=artifactRoutes({ready:artifactReady,podcast,resolveStore:resolveArtifactStore,pluginSupports:async url=>!!await pluginSource(url),getNodes:async()=>(await store.read()).nodes,titleStatus:()=>titles.status(),suggestLinks});
+const artifactHandler=artifactRoutes({openCodeviz:openCodebase,ready:artifactReady,podcast,resolveStore:resolveArtifactStore,pluginSupports:async url=>!!await pluginSource(url),getNodes:async()=>(await store.read()).nodes,titleStatus:()=>titles.status(),suggestLinks});
 const discussionReady=new DiscussionStore(paths.discussions).init();
 discussionReady.catch(error=>console.error('Discussions unavailable:',error.message));
 const discussionStore=new Proxy({}, {get:(_,name)=>(...args)=>discussionReady.then(s=>s[name](...args))});
@@ -117,7 +117,7 @@ const understandingStore=new Proxy({}, {get:(_,name)=>(...args)=>understandingRe
 const knowledgeServices={getNodes:async()=>(await store.read()).nodes,listArtifacts:async()=>(await artifactReady).all(),listThreads:async()=>{await studyReady.catch(()=>{});return (await discussionStore.all()).threads;},readArtifact:async id=>{const s=await artifactReady;return extractArtifact(await s.get(id),s.objectPath(id));}};
 const understandingHandler=understandingRoutes({ready:understandingReady,getNodes:knowledgeServices.getNodes});
 const recentHandler=recentWorkRoutes({...knowledgeServices,listUnderstandings:()=>understandingStore.all()});
-const inboxReady=new InboxStore(join(paths.graphRoot,'Inbox','state.json')).init().then(inboxStore=>inboxService({store:inboxStore,automatic:true,configFile:join(configDirectory,'inbox-'+(paths.libraryId||'legacy')+'-'+paths.graphId+'.json'),defaultFolder:join(paths.root,'Inbox',inboxFolderName(paths.name,paths.graphId)),legacyFolder:join(paths.root,'Inbox',paths.graphId),isReadOnly:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']==='true',ingest:async input=>(await draftReady).manager.ingest(input),keepArtifact:async id=>(await draftReady).manager.keep(id),getProcessing:async id=>(await (await draftReady).manager.get(id)).processing||[],migratePending:async items=>(await draftReady).manager.migrate(items),removeArtifact:async id=>(await draftReady).manager.discard(id)}).init());
+const inboxReady=new InboxStore(join(paths.graphRoot,'Inbox','state.json')).init().then(inboxStore=>inboxService({store:inboxStore,automatic:true,configFile:join(configDirectory,'inbox-'+(paths.libraryId||'legacy')+'-'+paths.graphId+'.json'),defaultFolder:join(paths.root,'Inbox',inboxFolderName(paths.name,paths.graphId)),legacyFolder:join(paths.root,'Inbox',paths.graphId),isReadOnly:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']==='true',ingest:async input=>(await draftReady).manager.ingest(input),ingestApp:async input=>(await draftReady).manager.ingestApp(input),keepArtifact:async id=>(await draftReady).manager.keep(id),getProcessing:async id=>(await (await draftReady).manager.get(id)).processing||[],migratePending:async items=>(await draftReady).manager.migrate(items),removeArtifact:async id=>(await draftReady).manager.discard(id)}).init());
 inboxReady.catch(error=>console.error('Inbox unavailable:',error.message));
 const inboxHandler=inboxRoutes({ready:inboxReady});
 const studyReady=new StudyService({file:join(paths.graphRoot,'Studies','studies.json'),structureModel:llm,conversation:conversationRuntime,threadStore:discussionStore,

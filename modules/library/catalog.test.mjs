@@ -32,3 +32,10 @@ test('central-node rename repairs stale catalog labels without moving graph stor
   await store.rename('world',{title:'Economy'});const restarted=await listGraphs(location);assert.equal(restarted.graphs[0].name,'Economy');assert.equal(defaultIcon(restarted.graphs[0].name),'economy');
  }finally{await rm(temp,{recursive:true,force:true});}
 });
+
+test('intake catalog chooses a writable graph and fails closed for unreadable policy without starting a backend',async()=>{
+ const {intakeCatalog}=await import('./intake-catalog.mjs'),{mkdir}=await import('node:fs/promises'),{dirname}=await import('node:path');const root=await mkdtemp(join(tmpdir(),'atlas-intake-catalog-'));
+ try{const {location}=await createLibrary(root,'Example'),first=await listGraphs(location),second=await addGraph(location,'Other'),paths=await atlasPaths('',{config:{dataRoot:location.path},graphId:second.id});await mkdir(dirname(paths.workspace),{recursive:true});await writeFile(paths.workspace,JSON.stringify({schema:1,revision:1,value:{'atlas:graph-read-only':'true'}}));
+ const before=await readFile(join(location.path,'atlas.json'));let result=await intakeCatalog(location,second.id);assert.equal(result.default_graph,first.currentGraphId);assert.equal(result.graphs.find(g=>g.id===second.id).readOnly,true);await writeFile(paths.workspace,'bad JSON');result=await intakeCatalog(location,second.id);assert.equal(result.graphs.find(g=>g.id===second.id).readOnly,true);assert.deepEqual(await readFile(join(location.path,'atlas.json')),before);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

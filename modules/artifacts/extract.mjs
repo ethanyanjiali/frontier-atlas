@@ -1,5 +1,6 @@
+import {svgPreview} from './svg-preview.mjs';
 import {join,dirname} from 'node:path';
-import {open} from 'node:fs/promises';
+import {open,readFile} from 'node:fs/promises';
 import {Worker} from 'node:worker_threads';
 import {wordFormat,extractWord} from './word.mjs';
 import {sourceContent} from './content.mjs';
@@ -35,6 +36,7 @@ export async function extractArtifact(item,path){
 }
 export async function extractSingle(item,path){
   if(/^(audio|video)\//.test(item.mimeType))return {text:'',basis:'none',reason:'raw-media-deferred'};
+  if(item.mimeType==='image/svg+xml'){if(item.size>25*1024*1024)return {text:'',basis:'none',reason:'image-too-large'};try{const {text}=svgPreview(await readFile(path,'utf8'));return {text,basis:'document',partial:true,reason:text?'':'no-readable-text'};}catch{return {text:'',basis:'none',reason:'image-unreadable'};}}
   if(wordFormat(item))return extractWord(item,path);
   if(item.mimeType==='application/pdf'){
     if(item.size>256*1024*1024)return {text:'',basis:'none',reason:'pdf-too-large'};

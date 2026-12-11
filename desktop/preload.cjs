@@ -1,6 +1,9 @@
 const {contextBridge,ipcRenderer}=require('electron');
 // Deliberately no generic IPC, filesystem, shell or credential-read API.
 contextBridge.exposeInMainWorld('atlasDesktop',{
+ intakeStatus:()=>ipcRenderer.invoke('atlas:intake-status'),
+ configureIntake:enabled=>ipcRenderer.invoke('atlas:intake-configure',enabled),
+ rotateIntakeToken:()=>ipcRenderer.invoke('atlas:intake-rotate'),
  getAppearance:()=>ipcRenderer.invoke('atlas:appearance'),
  setAppearance:value=>ipcRenderer.invoke('atlas:set-appearance',value),
  onAppearance:callback=>{const listener=(_event,value)=>callback(value);ipcRenderer.on('atlas:appearance-changed',listener);return ()=>ipcRenderer.removeListener('atlas:appearance-changed',listener);},

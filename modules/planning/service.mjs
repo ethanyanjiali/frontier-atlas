@@ -1,3 +1,4 @@
+import {pendingMessages,enqueueMessage,deliverMessages,followUpPort} from '../../lib/conversation-queue.mjs';
 import {ClosureEnrichment,closureJob} from './closure-enrichment.mjs';
 import {reviewPriorityLinks} from './priority-links.mjs';
 import {randomUUID} from 'node:crypto';
@@ -48,27 +49,32 @@ export class PlanningService{
  return this.state();}
  async reviewLinks(priorityId){const job=reviewPriorityLinks({store:this.store,priorityId,conversation:this.conversation,canWrite:this.canWrite});this.jobs.add(job);try{return await job;}finally{this.jobs.delete(job);}}
  async enrich(id){await this.writable();if(this.closed)throw new HttpError('Planning is closing.',503);return this.closures.retry(id);}
- async ask({text:message,pills=[],revision,model,effort,intent,items=[]}={}){
+ async ask({text:message,pills=[],revision,model,effort,intent,items=[],referenceBindings}={}){
  await this.writable();if(this.closed)throw new HttpError('Planning is closing.',503);if(!Number.isSafeInteger(revision))throw new HttpError('Reload Planning before sending.',409);if(intent!==undefined&&intent!=='priority')throw new HttpError('Unknown planning intent.');message=text(message||'',12000);if(!message)throw new HttpError('Tell the planning assistant what to do.');if(!Array.isArray(pills)||pills.length>12)throw new HttpError('Use up to 12 source pills.');
+ if(referenceBindings!==undefined&&(!referenceBindings||typeof referenceBindings!=='object'||Array.isArray(referenceBindings)||Object.keys(referenceBindings).length>5000||Object.entries(referenceBindings).some(([key,id])=>!/^([ABCD]|P)[1-9]\d*$/.test(key)||typeof id!=='string'||id.length>160)))throw new HttpError('Invalid planning references.');
  if(!Array.isArray(items)||items.length>12||items.some(id=>typeof id!=='string'||id.length>160))throw new HttpError('Use up to 12 item pills.');
- let release;try{release=await this.store.lock('agent',0);}catch(e){if(e.code==='ELOCKED')throw new HttpError('The planning assistant is already working in this graph.',409);throw e;}
+ let release;try{release=await this.store.lock('agent',0);}catch(e){if(e.code!=='ELOCKED')throw e;}
  try{
  for(const pill of pills)if(!pill||!['node','artifact','project'].includes(pill.type)||pill.graphId!==this.graphId||typeof pill.id!=='string'||pill.id.length>160)throw new HttpError('Source pills must belong to this graph.',403);
  const sources=[];for(const pill of pills){try{sources.push(await this.source(pill));}catch{sources.push({type:pill.type,id:pill.id,graphId:this.graphId,title:text(pill.title||'Unavailable source',160),unavailable:true,text:'Source could not be read. Do not infer its contents.'});}}
  const runId=randomUUID();let bindings;
- await this.store.change(s=>{bindings=references(s);const attached=[...new Set(items)].map(id=>{const i=itemById(s,id);return {id:i.id,title:i.title,kind:i.kind,reference:Object.entries(bindings).find(([,value])=>value===id)?.[0]||i.lastReference};});s.messages.push({id:randomUUID(),role:'user',text:message,intent,items:attached,pills:sources,bindings,at:stamp()});s.run={id:runId,status:'running',startedAt:stamp()};if(model!==undefined)s.model=text(model,160);if(effort!==undefined)s.effort=text(effort,40);},revision);
+ await this.store.change(s=>{bindings=referenceBindings||references(s);if(referenceBindings&&Object.values(referenceBindings).some(id=>!s.items.some(i=>i.id===id)))throw new HttpError('Planning references changed. Reload before sending.',409);const attached=[...new Set(items)].map(id=>{const i=itemById(s,id);return {id:i.id,title:i.title,kind:i.kind,reference:Object.entries(bindings).find(([,value])=>value===id)?.[0]||i.lastReference};});if(!release&&s.run?.status!=='running')throw new HttpError('Planning is finishing its current operation. Retry shortly.',409);enqueueMessage(s,{id:randomUUID(),role:'user',text:message,intent,items:attached,pills:sources,bindings,at:stamp()});if(release)s.run={id:runId,status:'running',startedAt:stamp()};if(model!==undefined)s.model=text(model,160);if(effort!==undefined)s.effort=text(effort,40);},referenceBindings?undefined:revision);
+ if(!release)return {accepted:true,queued:true};
  const job=this.run(runId,{sources,bindings}).finally(async()=>{await release();this.closures.kick();});this.jobs.add(job);job.then(()=>this.jobs.delete(job),()=>this.jobs.delete(job));return {accepted:true};
- }catch(e){await release();throw e;}
+ }catch(e){if(release)await release();throw e;}
  }
  async run(runId,{sources,bindings}){
- const evidence=new Map(sources.map((s,n)=>['source'+n,s])),readVersions=new Map(),steps=[];
+ const evidence=new Map(sources.map((s,n)=>['source'+n,s])),readVersions=new Map(),steps=[],seenMessages=new Set((await this.store.read()).messages.filter(m=>m.delivery!=='queued').map(m=>m.id));
+ const absorb=d=>{for(const message of d.messages.filter(m=>m.role==='user'&&m.delivery==='delivered'&&!seenMessages.has(m.id))){seenMessages.add(message.id);bindings={...bindings,...message.bindings};for(const source of message.pills||[])evidence.set('source'+evidence.size,source);}};
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),600000);
  const aborted=new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(Error('Planning timed out.')),{once:true}));
- try{for(let turn=0;turn<9;turn++){
+ let followUps=0;try{for(let turn=0;turn<9;turn++){
+ await this.store.change(d=>{deliverMessages(d);absorb(d);});
  const s=await this.store.read();if(s.run?.id!==runId)throw Error('Planning run changed.');
- const result=await Promise.race([this.conversation.generateText({purpose:'planning.turn',model:s.model||undefined,reasoningEffort:s.effort||undefined,signal:controller.signal,instructions,input:JSON.stringify({date:stamp(),graphId:this.graphId,submittedReferences:bindings,currentList:catalog(s),conversation:s.messages.slice(-24).map(m=>({role:m.role,text:m.text.slice(0,6000),intent:m.intent,items:m.items})),sources:[...evidence].map(([key,v])=>({sourceKey:key,...v})),steps}),jsonSchema:schema,maxOutputTokens:5000}),aborted]);
+ const result=await Promise.race([this.conversation.generateText({purpose:'planning.turn',model:s.model||undefined,reasoningEffort:s.effort||undefined,signal:controller.signal,instructions,input:JSON.stringify({date:stamp(),graphId:this.graphId,submittedReferences:bindings,currentList:catalog(s),conversation:s.messages.slice(-24).map(m=>({role:m.role,text:m.text.slice(0,6000),intent:m.intent,items:m.items})),sources:[...evidence].map(([key,v])=>({sourceKey:key,...v})),steps}),...followUpPort(()=>this.store.read(),fn=>this.store.change(d=>{fn(d);absorb(d);})),jsonSchema:schema,maxOutputTokens:5000}),aborted]);
+ if(pendingMessages(await this.store.read()).length){if(++followUps>20)throw Error('Follow-up limit reached.');turn--;continue;}
  const output=JSON.parse(result.text);if(output.kind==='answer'){
- await this.store.change(d=>{d.messages.push({id:randomUUID(),role:'assistant',text:text(output.text,30000),model:result.model,at:stamp()});d.run={...d.run,status:'complete',finishedAt:stamp()};});return;
+ let queued=false;await this.store.change(d=>{if(pendingMessages(d).length){queued=true;return;}d.messages.push({id:randomUUID(),role:'assistant',text:text(output.text,30000),model:result.model,at:stamp()});d.run={...d.run,status:'complete',finishedAt:stamp()};});if(queued){if(++followUps>20)throw Error('Follow-up limit reached.');turn--;continue;}return;
  }
  if(output.kind!=='tool'||turn===8)throw Error('Planning tool limit reached.');
  try{const args=JSON.parse(output.arguments||'{}');

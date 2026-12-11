@@ -1,3 +1,4 @@
+import {pendingMessages,enqueueMessage,deliverMessages,followUpPort} from '../../lib/conversation-queue.mjs';
 import {conversationImages} from '../../lib/conversation-images.mjs';
 import {randomUUID} from 'node:crypto';
 import {HttpError} from '../../lib/http.mjs';
@@ -20,7 +21,7 @@ codebase {action:list|overview|ask,nodeId?,question?}: Query Codeviz for coding 
 Tools cannot reorganize graph or delete sources. Explain missing/partial document context only for claims requiring that document; still answer general questions from your knowledge. Use at most six Atlas application tool requests, then answer. Provider-native tools, including web search and connected internal tools, are available as needed within the runtime budget.`;
 
 export function discussionAgent({store,context,llm,saveNote,generateTitle,editArtifact,supplementArtifact,captureArtifact,understanding,notes,codebases}){
-  const running=new Set(),jobs=new Set();
+  const running=new Map(),jobs=new Set();
   async function tool(t,name,args,{onActivity}={}){
     if(name==='codebase'){if(!codebases)throw new HttpError('Codeviz questions are unavailable.');return codebases.tool(t.owner,args,{onActivity});}
     if(name==='notes'){if(!notes)throw new HttpError('Notes unavailable.');return notes(t,args);}
@@ -61,7 +62,7 @@ export function discussionAgent({store,context,llm,saveNote,generateTitle,editAr
     if(name==='note')return saveNote(t,{title:text(args.title,300),text:text(args.text,50000)});
     throw new HttpError('Unknown discussion tool.');
   }
-  async function execute(id){
+  async function execute(id,runId){
     let stage='context';
     try{
       let t=await store.get(id);const evidence=await context.assemble(t);
@@ -71,16 +72,21 @@ export function discussionAgent({store,context,llm,saveNote,generateTitle,editAr
       const reasoningEffort=(levels?.includes(t.effort)?t.effort:null)||(levels?.length&&!levels.includes(catalog.defaultEffort)?levels[0]:catalog?.defaultEffort);
       await store.update(id,current=>{current.run.context=evidence;current.run.model=model||null;current.run.effort=reasoningEffort||null;current.run.provider=catalog?.provider||null;});
       const images=[...t.messages.flatMap(m=>m.images||[]).slice(-4),...(evidence.owner.images||[]),...evidence.sources.flatMap(s=>s.images||[])].slice(0,4);
-      let budget=60000;const turns=[];for(const m of [...t.messages].reverse()){if(m.role==='tool')continue;if(m.text.length>budget)break;turns.unshift(m);budget-=m.text.length;}const results=[];let formatRetries=0;
+      const results=[];let formatRetries=0,followUps=0;
       for(let step=0;step<7;step++){
+        await store.update(id,current=>deliverMessages(current));
         const current=await store.get(id);
-        stage='provider';const response=await llm.generateText({purpose:'discussion.turn',model,reasoningEffort,instructions:instructions+'\nSelected provider web search: '+(catalog?.capabilities?.webSearch===false?'unavailable; do not claim live web research.':'available through the conversation adapter.'),input:JSON.stringify({currentDate:new Date().toISOString(),owner:t.owner,threadId:id,studySelection:t.study||undefined,attachments:current.contexts.map(c=>({ref:c.ref,title:c.title})),context:evidence,messages:turns,toolResults:results,toolsRemaining:6-step},(key,value)=>key==='images'?undefined:value),images,jsonSchema:schema,maxOutputTokens:16000,onActivity:async activity=>{
+        let budget=60000;const turns=[];for(const m of [...current.messages].reverse()){if(m.role==='tool')continue;if(m.text.length>budget)break;turns.unshift(m);budget-=m.text.length;}
+        const requestImages=[...current.messages.flatMap(m=>m.images||[]).slice(-4),...images].slice(0,4);
+        stage='provider';const response=await llm.generateText({purpose:'discussion.turn',model,reasoningEffort,instructions:instructions+'\nSelected provider web search: '+(catalog?.capabilities?.webSearch===false?'unavailable; do not claim live web research.':'available through the conversation adapter.'),input:JSON.stringify({currentDate:new Date().toISOString(),owner:t.owner,threadId:id,studySelection:t.study||undefined,attachments:current.contexts.map(c=>({ref:c.ref,title:c.title})),context:evidence,messages:turns,toolResults:results,toolsRemaining:6-step},(key,value)=>key==='images'?undefined:value),images:requestImages,jsonSchema:schema,maxOutputTokens:16000,...followUpPort(()=>store.get(id),fn=>store.update(id,fn)),onActivity:async activity=>{
           await store.update(id,thread=>{const nativeActivityId=step+':'+activity.id,raw=JSON.stringify({tool:activity.tool,arguments:{query:activity.query,url:activity.url},result:{status:activity.status,sources:activity.sources}}),existing=thread.messages.find(m=>m.runId===thread.run.id&&m.nativeActivityId===nativeActivityId);if(existing)existing.text=raw;else thread.messages.push({id:randomUUID(),role:'tool',nativeActivityId,runId:thread.run.id,text:raw,createdAt:new Date().toISOString()});});
         }});
+        if(pendingMessages(await store.get(id)).length){if(++followUps>20)throw Error('Follow-up limit reached. Send again to continue.');step--;continue;}
         stage='response';let action;try{action=JSON.parse(response.text);}catch{if(formatRetries++<2&&step<6){results.push({error:'Invalid JSON response. Return the required JSON object. For copying an existing visual, use understanding sourceMessageId instead of repeating HTML.'});continue;}throw Object.assign(Error('The model returned invalid JSON. No proposal was submitted.'),{code:'invalid-agent-response'});}
         if(action.kind==='answer'){
           if(!action.text?.trim())throw Error('The model returned an empty answer.');
-          let needsTitle=false;await store.update(id,current=>{current.messages.push({id:randomUUID(),role:'assistant',runId:current.run.id,text:text(action.text,30000),createdAt:new Date().toISOString(),provider:response.provider,model:response.model,effort:response.reasoningEffort||reasoningEffort});current.run.status='complete';if(generateTitle&&!current.titleGeneration&&!current.titleManual&&!current.fork&&current.messages.filter(m=>m.role==='assistant').length===1){current.titleGeneration={status:'pending'};needsTitle=true;}});
+          let needsTitle=false,queued=false;await store.update(id,current=>{if(pendingMessages(current).length){queued=true;return;}current.messages.push({id:randomUUID(),role:'assistant',runId:current.run.id,text:text(action.text,30000),createdAt:new Date().toISOString(),provider:response.provider,model:response.model,effort:response.reasoningEffort||reasoningEffort});current.run.status='complete';if(generateTitle&&!current.titleGeneration&&!current.titleManual&&!current.fork&&current.messages.filter(m=>m.role==='assistant').length===1){current.titleGeneration={status:'pending'};needsTitle=true;}});
+          if(queued){if(++followUps>20)throw Error('Follow-up limit reached.');step--;continue;}
           if(needsTitle){const titleJob=finishTitle(id).finally(()=>jobs.delete(titleJob));jobs.add(titleJob);titleJob.catch(()=>{});}return;
         }
         if(action.kind!=='tool'||step===6)throw Error('Tool limit reached. Send a follow-up to continue.');
@@ -93,18 +99,28 @@ export function discussionAgent({store,context,llm,saveNote,generateTitle,editAr
         await store.update(id,current=>{const prior=current.messages.find(m=>m.id===activityId);if(prior)prior.text=JSON.stringify(results.at(-1));else current.messages.push({id:activityId,role:'tool',runId:current.run.id,text:JSON.stringify(results.at(-1)),createdAt:new Date().toISOString()});});
       }
     }catch(e){await store.update(id,t=>{t.run={...t.run,status:'error',failureStage:stage,error:['invalid-agent-response','invalid-tool-arguments'].includes(e.code)?e.message:e.code||'Agent could not finish during '+stage+'. Your message and completed actions are saved. Send a follow-up to continue.'};});}
-    finally{running.delete(id);}
+    finally{if(running.get(id)===runId)running.delete(id);}
   }
   async function finishTitle(id){const completed=await store.get(id);if(completed.titleGeneration?.status!=='pending')return;try{const generated=await generateTitle(completed.messages);await store.update(id,current=>{if(!current.titleManual&&current.title===completed.title)current.title=generated.title;current.titleGeneration={status:'ready',model:generated.model,provider:generated.provider};});}catch{await store.update(id,current=>{current.titleGeneration={status:'failed'};});}}
   async function send(id,value,attachments=[]){
     const uploaded=await conversationImages(attachments);
     const message=text(value).trim()||(uploaded.length?'Help me understand the attached image.':'');if(!message)throw new HttpError('Enter a message.');
     if(running.size>=4&&!running.has(id))throw new HttpError('Four discussions are already running. Wait for one to finish.',429);
-    if(running.has(id))throw new HttpError('This thread is still responding.',409);
-    running.add(id);
-    try{await store.update(id,t=>{if(t.archivedAt)throw new HttpError('Restore this conversation before sending.',409);if(t.run?.status==='running')throw new HttpError('This thread is already responding.',409);if(t.run)t.runs=[...(t.runs||[]),t.run];t.run={id:randomUUID(),status:'running',startedAt:new Date().toISOString()};if(t.title==='Discussion'||t.title==='New discussion')t.title=message.split('\n')[0].slice(0,80);t.messages.push({id:randomUUID(),role:'user',runId:t.run.id,text:message,images:uploaded,createdAt:new Date().toISOString()});t.composer='';});}
-    catch(e){running.delete(id);throw e;}
-    const job=execute(id).finally(()=>jobs.delete(job));jobs.add(job);job.catch(()=>{});return store.get(id);
+    let start=false,runId;
+    await store.update(id,t=>{
+      if(t.archivedAt)throw new HttpError('Restore this conversation before sending.',409);
+      enqueueMessage(t,{id:randomUUID(),role:'user',text:message,images:uploaded,createdAt:new Date().toISOString()});
+      if(t.run?.status!=='running'){
+        if(running.size>=4)throw new HttpError('Four discussions are already running. Wait for one to finish.',429);
+        if(t.run)t.runs=[...(t.runs||[]),t.run];
+        t.run={id:randomUUID(),status:'running',startedAt:new Date().toISOString()};start=true;
+      }
+      runId=t.run.id;t.messages.at(-1).runId=runId;
+      if(t.title==='Discussion'||t.title==='New discussion')t.title=message.split('\n')[0].slice(0,80);t.composer='';
+    });
+    if(!start)return store.get(id);
+    running.set(id,runId);
+    const job=execute(id,runId).finally(()=>jobs.delete(job));jobs.add(job);job.catch(()=>{});return store.get(id);
   }
   return {isBusy:()=>jobs.size>0,send,tool,models:()=>llm.models(),settled:async()=>{while(jobs.size)await Promise.allSettled([...jobs]);}};
 }
