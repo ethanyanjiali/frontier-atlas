@@ -1,7 +1,20 @@
+const sizingInstalled=Symbol.for('atlas.htmlFigure.sizing');
+export function installFigureSizing(host=globalThis.window){
+ if(!host||host[sizingInstalled])return;
+ host[sizingInstalled]=true;
+ host.addEventListener('message',event=>{
+  if(event.data?.type!=='atlas-figure-height'||!Number.isFinite(event.data.height)||event.data.height<0)return;
+  const frame=[...host.document.querySelectorAll('iframe[data-auto-height="true"]')].find(f=>f.contentWindow===event.source);
+  if(!frame)return;
+  const height=Math.min(100000,Math.ceil(event.data.height)+2);
+  if(Math.abs(frame.getBoundingClientRect().height-height)>1)frame.style.height=height+'px';
+ });
+}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Generated markup never enters the parent DOM. Generated scripts and network access
 // remain blocked; autoHeight permits only our nonce-protected measurement script.
 export function htmlFigure(d){
+ if(d.autoHeight)installFigureSizing();
  if(typeof d.html!=='string'||d.html.length>40000||typeof d.title!=='string'||!Number.isInteger(d.height)||d.height<240||d.height>1200)throw Error('Invalid HTML figure');
  const nonce=d.autoHeight?crypto.randomUUID().replaceAll('-',''):'';
  const policy="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'none'; font-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";

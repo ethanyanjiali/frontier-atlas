@@ -147,7 +147,7 @@ test('a global provider change does not forward the old vendor model or effort',
 
 test('HTML visuals are explicitly opted in, isolated, and bounded; regular HTML stays code',()=>{
  const result=messageHtml('```atlas-html\n<style>p{color:red}</style><h2>Architecture</h2><svg viewBox="0 0 20 20"></svg></iframe><script>parent.bad=true</script>\n```');
- assert.match(result,/class="chat-html-figure"/);assert.match(result,/sandbox=""/);assert.match(result,/script-src &#39;none&#39;/);assert.match(result,/connect-src &#39;none&#39;/);assert.match(result,/&lt;h2&gt;Architecture/);assert.doesNotMatch(result,/<script>|allow-scripts|allow-same-origin/);assert.equal((result.match(/<iframe /g)||[]).length,1);
+ assert.match(result,/class="chat-html-figure"/);assert.match(result,/sandbox="allow-scripts"/);assert.match(result,/script-src &#39;nonce-/);assert.match(result,/connect-src &#39;none&#39;/);assert.match(result,/&lt;h2&gt;Architecture/);assert.doesNotMatch(result,/<script>|allow-same-origin/);assert.equal((result.match(/<iframe /g)||[]).length,1);
  assert.doesNotMatch(messageHtml('```html\n<h2>Code example</h2>\n```'),/<iframe/);
  assert.doesNotMatch(messageHtml('```atlas-html\n'+('x'.repeat(40001))+'\n```'),/<iframe/);
 });

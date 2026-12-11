@@ -61,3 +61,6 @@ Tests cover cross-thread replacement, stale approvals/base rejection, persistenc
 ### UI refresh — 2026-12-09
 
 Presentation colors now follow the shared light/dark tokens. Generated HTML defaults are adaptive; author-defined colors and saved evidence are not rewritten. Proposals, approvals and history are unchanged. See [shared presentation](../presentation/README.md) for tokens and appearance ownership.
+
+### Content-sized HTML diagrams — 2026-12-10
+HTML visuals now expand to their rendered content height in Understanding and discussions, including existing saved figures. The historical 560px height is only an initial placeholder; it is not a scrolling viewport. The shared nonce-protected measurement script reports size after layout and width changes. Only the matching iframe window may resize its frame; duplicate listeners are prevented. Generated scripts, same-origin access, network and popup privileges remain blocked. No saved revisions are rewritten.

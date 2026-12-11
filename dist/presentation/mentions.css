@@ -1,0 +1,8 @@
+/* Shared compact source picker for independently owned chat hosts. */
+:is(#discussions,#composer) .atlas-mention-picker{padding:5px;border:1px solid var(--ui-line);border-radius:16px;background:var(--ui-surface);box-shadow:0 4px 24px var(--ui-shadow-color)}
+:is(#discussions,#composer) .atlas-mention-picker [role=option]{position:static;display:flex;align-items:center;gap:8px;width:100%;height:auto;min-height:32px;margin:0;padding:8px;border:0;border-radius:10px;background:transparent;color:var(--ui-text);font:400 13px var(--ui-font);text-align:left}
+:is(#discussions,#composer) .atlas-mention-picker [role=option]:is(:hover,[aria-selected=true]){background:var(--ui-soft)}
+:is(#discussions,#composer) .atlas-mention-picker .mention-icon{flex:0 0 18px;width:18px;display:grid;place-items:center;overflow:visible}
+:is(#discussions,#composer) .atlas-mention-picker .mention-icon img{width:18px;height:18px}
+:is(#discussions,#composer) .atlas-mention-picker .mention-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(#discussions,#composer) .atlas-mention-picker .mention-type{flex:0 0 auto;display:block;margin:0;font:400 10px var(--ui-font);color:var(--ui-secondary);letter-spacing:0;white-space:nowrap}

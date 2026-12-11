@@ -54,9 +54,9 @@ test('agent uses allowlisted tools, records evidence/results, creates questions 
 }));
 
 test('parallel sends queue; provider failure and server restart preserve messages and completed edits',()=>fixture(async({dir,store,context})=>{
-  const t=await store.create(owner);let release;const waiting=new Promise(r=>release=r);
-  const agent=discussionAgent({store,context,llm:{generateText:async()=>{await waiting;throw Error('private provider error');}},saveNote:async()=>{}});
-  await agent.send(t.id,'Preserve this');await agent.send(t.id,'Follow-up');assert.equal((await store.get(t.id)).messages.at(-1).delivery,'queued');release();await agent.settled();
+  const t=await store.create(owner);let release,started;const waiting=new Promise(r=>release=r),generating=new Promise(r=>started=r);
+  const agent=discussionAgent({store,context,llm:{generateText:async()=>{started();await waiting;throw Error('private provider error');}},saveNote:async()=>{}});
+  await agent.send(t.id,'Preserve this');await generating;await agent.send(t.id,'Follow-up');assert.equal((await store.get(t.id)).messages.at(-1).delivery,'queued');release();await agent.settled();
   assert.equal((await store.get(t.id)).messages[0].text,'Preserve this');assert.equal((await store.get(t.id)).run.status,'error');
   await store.update(t.id,t=>{t.run.status='running';});const reopened=await new DiscussionStore(join(dir,'discussions.json')).init();assert.equal((await reopened.get(t.id)).run.status,'interrupted');
 }));

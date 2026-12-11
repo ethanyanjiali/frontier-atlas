@@ -39,7 +39,7 @@ function owner(path){
   if(path.startsWith('modules/llm/'))return 'llm';
   if(path.startsWith('modules/release/')||path.startsWith('scripts/')||path.startsWith('dist/server/'))return 'release';
   if(path.startsWith('modules/graph/')||['store.mjs','seed.mjs','dist/app.js','dist/graph-camera.js','dist/graph-codebase.js','dist/graph-codebase-link.js','dist/graph-search.js','dist/graph-icons.js','dist/graph-view.js','dist/graph-drag.js','dist/graph-map.js','dist/graph-map-worker.js','dist/graph-layout-session.js','dist/graph-map-render.js','dist/graph-tiles.js','dist/graph-tiles-render.js','dist/graph-mind.js','dist/graph-compact.js','dist/graph-radial.js','dist/graph-city.js','dist/graph-theme.js'].includes(path))return 'graph';
-  if(path==='dist/html-visual.js'||path==='dist/page-routes.js'||path==='dist/portable-state.js')return 'http';
+  if(path==='dist/mention-view.js'||path==='dist/codeviz-integration.js'||path==='dist/html-visual.js'||path==='dist/page-routes.js'||path==='dist/portable-state.js')return 'http';
   if(path.startsWith('modules/library/')||path.startsWith('dist/library/'))return 'library';
   if(path.startsWith('modules/workspace/')||path==='dist/navigation.js'||path==='dist/panel-layout.js'||path==='dist/shell-controls.js')return 'workspace';
   if(path.startsWith('lib/'))return 'http';

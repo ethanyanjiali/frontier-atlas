@@ -1,3 +1,4 @@
+import {codevizEnabled,codevizReady} from './codeviz-integration.js';
 import {preferences,preferencesReady} from './portable-state.js';
 import {codebasePreferenceKey,codebaseQueryKey,codebaseShortcut} from './graph-codebase-link.js';
 
@@ -6,6 +7,7 @@ export function mountCodebase({host,document:doc=document,settings=preferences,r
  let selected=null,dialogTopic=null,busy=false;
  host.classList.add('codebase-actions');host.setAttribute('role','group');host.setAttribute('aria-label','Codebase');host.hidden=true;
  host.innerHTML='<button type="button" class="action node-action-icon" data-codebase-open aria-label="Link codebase" title="Link codebase"><img class="codeviz-icon" src="/graph-codeviz-icon.png" alt="" aria-hidden="true"></button><button type="button" class="action codebase-settings" data-codebase-settings data-edit-control aria-label="Codebase settings" title="Codebase settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>';
+ void codevizReady.then(()=>render());
  const open=host.querySelector('[data-codebase-open]'),edit=host.querySelector('[data-codebase-settings]');
  edit.setAttribute('aria-haspopup','dialog');
  const dialog=doc.createElement('dialog');dialog.className='codebase-dialog';dialog.setAttribute('aria-label','Codebase');
@@ -18,8 +20,8 @@ export function mountCodebase({host,document:doc=document,settings=preferences,r
  const locked=()=>doc.body.classList.contains('graph-locked');
  const source=topic=>topic?settings.getItem(codebasePreferenceKey(topic.uuid)):null;
  const message=text=>{error.textContent=text||'';error.hidden=!text;};
- function render(){const linked=!!source(selected);host.hidden=!selected||locked()&&!linked;host.classList.toggle('linked',linked);open.title=linked?'Open codebase in Codeviz':'Link codebase';open.setAttribute('aria-label',open.title);open.disabled=busy;edit.hidden=!linked||locked();edit.disabled=busy;}
- function configure(){if(!selected||locked())return;dialogTopic={...selected};input.value=source(dialogTopic)||'';remove.hidden=!input.value;input.readOnly=false;setQueryOption(dialogTopic);form.querySelector('[type=submit]').hidden=false;message();dialog.showModal();input.focus();}
+ function render(){const linked=!!source(selected);host.hidden=!codevizEnabled()||!selected||locked()&&!linked;host.classList.toggle('linked',linked);open.title=linked?'Open codebase in Codeviz':'Link codebase';open.setAttribute('aria-label',open.title);open.disabled=busy;edit.hidden=!linked||locked();edit.disabled=busy;}
+ function configure(){if(!codevizEnabled()||!selected||locked())return;dialogTopic={...selected};input.value=source(dialogTopic)||'';remove.hidden=!input.value;input.readOnly=false;setQueryOption(dialogTopic);form.querySelector('[type=submit]').hidden=false;message();dialog.showModal();input.focus();}
  function showLaunchError(topic,text){dialogTopic=topic;input.value=source(topic)||'';input.readOnly=locked();setQueryOption(topic);remove.hidden=locked()||!input.value;form.querySelector('[type=submit]').hidden=locked();message(text);if(!dialog.open)dialog.showModal();}
  async function save(value){
   if(busy||locked()||!dialogTopic)return;const topic=dialogTopic,key=codebasePreferenceKey(topic.uuid),previous=settings.getItem(key);busy=true;

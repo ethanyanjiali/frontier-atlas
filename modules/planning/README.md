@@ -101,3 +101,9 @@ The source tool accepts fileKey, offset/limit and PDF pageStart; artifact reads 
 
 ### Longer questions — 2026-12-10
 User messages accept up to 100,000 characters. Pending messages share a 200,000-character admission budget. Model history selects complete recent messages within 240,000 characters, always retaining the newest message; older messages remain saved. Planning no longer silently clips each message to 6,000 characters. Provider context limits remain independent and may still return an error.
+
+2026-12-10: Model and effort controls now share the composer footer with the existing @ and Send controls. Planning source selection and tool behavior are unchanged.
+
+2026-12-10 — Composer spacing follows the pane width: narrow chats put model/effort on a separate footer row above actions. Empty discussion status/title rows collapse and the welcome prompt uses compact top spacing. Planning uses three layout rows after relocating controls. No conversation or provider behavior changes.
+
+2026-12-11 — Mention pickers share the pure row renderer `dist/mention-view.js` and `presentation/mentions.css`: leading type icon, single-line title and right-aligned readable type. @ inserts a query in the composer; typed mentions do not add a redundant search input. Catalogs, keyboard handling and saved references remain host-owned.

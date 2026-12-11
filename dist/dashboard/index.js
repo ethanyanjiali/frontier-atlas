@@ -60,7 +60,6 @@ $('#board').onkeydown=e=>{if(!arranging||!e.target.closest('.resize')||!['ArrowL
 if(window.atlasDesktop?.developerStatus)window.atlasDesktop.developerStatus().then(s=>{if(!s.enabled)return;$('#dev-refresh').hidden=false;$('#dev-refresh').onclick=()=>safe(async()=>{const latest=await window.atlasDesktop.developerStatus();if(latest.shellAction==='restart')await window.atlasDesktop.requestRestart();else await window.atlasDesktop.refresh();});}).catch(()=>{});
 await safe(async()=>{try{await load(true);}catch(error){$('#summary').textContent='Dashboard could not load.';throw error;}});setInterval(()=>{if(polling||!hostActive||document.hidden||$('#editor').open||arranging)return;polling=true;safe(()=>load()).finally(()=>polling=false);},5000);
 
-window.addEventListener('message',event=>{if(event.data?.type!=='atlas-figure-height'||!Number.isFinite(event.data.height)||event.data.height<0)return;const frame=[...document.querySelectorAll('iframe[data-auto-height="true"]')].find(f=>f.contentWindow===event.source);if(frame){const height=Math.ceil(event.data.height)+2;if(Math.abs(frame.getBoundingClientRect().height-height)>1)frame.style.height=height+'px';}});
 
 // Checking freshness is tied to entering Dashboard, never its status poll.
 async function checkDue(force=false){if(!hostActive||!current()||document.hidden||dueCheck||(!force&&Date.now()-lastDueCheck<1000))return;dueCheck=true;lastDueCheck=Date.now();try{await api('check-due',{dashboardId:current().id});await load();}catch(e){notice(e.message);}finally{dueCheck=false;}}

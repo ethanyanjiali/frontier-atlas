@@ -19,7 +19,7 @@ p{margin:6px 0 16px;color:var(--ui-secondary)}
 #setup{display:flex;flex-direction:column;min-width:0;min-height:0;margin:0}
 .settings-content{overflow:auto;min-height:0;flex:1;padding:26px 30px 32px;scrollbar-gutter:stable}
 .settings-content>section{padding:0;border:0;margin:0;background:transparent}
-.settings-footer{padding:14px 24px;border-top:1px solid var(--ui-line-soft);background:var(--ui-surface)}
+.settings-footer{flex-shrink:0;padding:14px 24px;border-top:1px solid var(--ui-line-soft);background:var(--ui-surface)}
 .settings-footer .actions{justify-content:flex-end;margin:0}
 #status{font-size:12px;color:var(--ui-danger);white-space:pre-wrap;margin:0 0 12px}#status:empty{display:none}
 label{display:block;margin:16px 0 0;font-size:13px;font-weight:500}
@@ -42,4 +42,4 @@ details{padding:12px 14px;background:var(--ui-canvas);border:1px solid var(--ui-
 .appearance-settings{padding:0 0 24px;margin:0 0 24px;border-bottom:1px solid var(--ui-line-soft)}
 #app-updates{padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--ui-line-soft)}#update-progress{width:100%;accent-color:var(--ui-accent-fill)}#update-error{color:var(--ui-danger)}
 main:has(.settings-tabs[hidden]){grid-template-columns:1fr;max-width:760px}main:has(.settings-tabs[hidden]) .settings-content>section+section{padding-top:28px;margin-top:28px;border-top:1px solid var(--ui-line)}
-@media(max-width:700px){body{padding:0}main{height:100dvh;width:100%;border-radius:0;border:0;grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr)}header{padding:16px 20px}.settings-tabs{flex-direction:row;border-right:0;border-bottom:1px solid var(--ui-line);padding:8px 12px;gap:4px}.settings-tabs button{justify-content:center}.settings-nav-label{display:none}.settings-content{padding:22px 20px}.settings-footer{padding:12px 20px}main:has(.settings-tabs[hidden]){grid-template-rows:auto minmax(0,1fr)}}
+@media(max-width:700px){body{padding:0}main{height:100dvh;width:100%;border-radius:0;border:0;grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr)}header{padding:16px 20px}.settings-tabs{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--ui-line);padding:8px 12px;gap:4px}.settings-tabs button{justify-content:center;width:auto;flex:1 1 auto}.settings-nav-label{display:none}.settings-content{padding:22px 20px}.settings-footer{flex-shrink:0;padding:12px 20px}main:has(.settings-tabs[hidden]){grid-template-rows:auto minmax(0,1fr)}}

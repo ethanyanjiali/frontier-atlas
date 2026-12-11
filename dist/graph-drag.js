@@ -11,3 +11,11 @@ export function dropTarget(nodes,excluded,point,{scale,pan,width,height}){
     if(Math.abs(dx)<=n.width/2&&Math.abs(dy)<=n.height/2&&Math.hypot(dx,dy)<distance){target=n;distance=Math.hypot(dx,dy);}
   }return target;
 }
+
+// Screen-space velocity: zoom must not change edge-panning speed.
+export function edgePanVelocity(point,{width,height},margin=64,speed=520){
+ if(!point||point.x<0||point.y<0||point.x>width||point.y>height)return {x:0,y:0};
+ const axis=(position,size)=>{const band=Math.min(margin,size/3);if(band<=0)return 0;return position<band?speed*(1-position/band):position>size-band?-speed*(1-(size-position)/band):0;};
+ return {x:axis(point.x,width),y:axis(point.y,height)};
+}
+export function dragOffset(start,point,pan){return {dx:point.x-start.x+start.px-pan.x,dy:point.y-start.y+start.py-pan.y};}

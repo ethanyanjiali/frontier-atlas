@@ -32,6 +32,6 @@ export function sourceBadgesHtml(sources=[]){
  const title=String(s.title||u.hostname).replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim()||u.hostname;
  return [`<a class="chat-source-badge" href="${escape(u.href)}" title="${escape(title)}" target="_blank" rel="noopener noreferrer">${escape(title.length>120?title.slice(0,117)+'…':title)} ↗</a>`];}catch{return [];}}).join(' ');
 }
-export function storedMessageHtml(message){const links=sourceBadgesHtml(message.sources);return messageHtml(message.text)+(message.figure?htmlFigure(message.figure):'')+(links?'<div class="discussion-sources">'+links+'</div>':'');}
+export function storedMessageHtml(message){const links=sourceBadgesHtml(message.sources);return (message.mentions||[]).map(r=>`<span class="discussion-chip">${r.type==='codebase'?'Codeviz · ':'@'}${escape(r.title)}</span>`).join('')+messageHtml(message.text)+(message.figure?htmlFigure({...message.figure,autoHeight:true}):'')+(links?'<div class="discussion-sources">'+links+'</div>':'');}
 
 export function studyQuoteHtml(thread){const quote=thread.study?.quote;return typeof quote==='string'&&quote.trim()?`<aside class="discussion-study-quote" aria-label="Highlighted source passage"><small>Highlighted passage</small><blockquote>${escape(quote)}</blockquote></aside>`:'';}

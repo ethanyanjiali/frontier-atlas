@@ -12,7 +12,7 @@ test('node selection announces the new topic before requesting details',()=>{
 test('dragging or panning never selects a node; a stationary click does',async()=>{
  const body=source.split("graph.addEventListener('pointerup',async e=>{")[1].split("\n});")[0];
  for(const completed of [{id:'node',moving:true,target:'parent',moved:true},{id:'node',moved:true},{id:'node',moved:false}]){
-  const selected=[];const context={pointers:new Map(),drag:completed,finishDrag(){},byId:()=>({parent:'old'}),mutate:async()=>{},select:id=>selected.push(id),focusBranch(){}};
+  const selected=[];const context={pointers:new Map(),drag:completed,finishDrag(){},updateDragTarget(){},byId:()=>({parent:'old'}),mutate:async()=>{},select:id=>selected.push(id),focusBranch(){}};
   const run=vm.runInNewContext('(async e=>{'+body+'})',context);await run({pointerId:1});assert.deepEqual(selected,completed.moved?[]:['node']);
  }
 });

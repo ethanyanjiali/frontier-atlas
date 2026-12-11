@@ -1,3 +1,5 @@
+import {codevizReady} from '../codeviz-integration.js';
+import {mountMentions} from './mentions.js';
 import {modelOptions,effortOptions} from './model-controls.js';
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const key=e=>`${e?.type}:${e?.id}`;
@@ -14,6 +16,13 @@ export function mountDiscussions({root,entry,manageButton,api=defaultApi,capabil
 
   const $=s=>root.querySelector(s);
   root.innerHTML=`<header class="discussion-header"><button data-back>← Details</button><strong></strong><button data-threads aria-label="Manage threads" title="Manage conversations">☰</button></header><div class="discussion-model-bar chat-model-controls"><select aria-label="Model for this conversation" title="Change model for this conversation" disabled><option>Loading model…</option></select><select class="discussion-effort" aria-label="Reasoning effort" title="Reasoning effort" disabled><option>Low effort</option></select><span data-provider></span></div><div class="discussion-thread-title"></div><p class="discussion-status" role="status"></p><div class="discussion-messages" aria-label="Conversation" role="log"></div><details class="discussion-context"><summary>Sources in this conversation</summary><div data-contexts></div><div data-evidence></div></details><form class="discussion-composer"><textarea aria-label="Message" placeholder="Ask anything, explore an idea, or ask me to bring in another source…" rows="3"></textarea><div data-images></div><button type="button" data-attach aria-label="Attach images" title="Attach images">＋</button><input data-image-files type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><button data-send aria-label="Send message" title="Send message">↑</button></form>`;
+  const form=$('.discussion-composer'),footer=document.createElement('div');footer.className='discussion-compose-footer';
+  const mentionButton=document.createElement('button');mentionButton.type='button';mentionButton.className='atlas-mention-button';mentionButton.dataset.mention='';mentionButton.textContent='@';mentionButton.title='Mention an Atlas source';mentionButton.setAttribute('aria-label','Mention an Atlas source');
+  const codevizButton=document.createElement('button');codevizButton.type='button';codevizButton.dataset.codevizMention='';codevizButton.title='Mention a Codeviz codebase';codevizButton.setAttribute('aria-label','Mention a Codeviz codebase');codevizButton.innerHTML='<img src="/graph-codeviz-icon.png" alt="">';
+  footer.append($('[data-attach]'),mentionButton,codevizButton,$('.discussion-model-bar'),$('[data-send]'));form.append(footer);
+  const mentions=mountMentions({form,input:form.querySelector('textarea'),api,onChange:saveComposer});
+  mentionButton.onclick=()=>{const input=form.querySelector('textarea');input.focus();input.setRangeText((input.selectionStart&&!/\s$/.test(input.value.slice(0,input.selectionStart))?' ':'')+'@',input.selectionStart,input.selectionEnd,'end');input.dispatchEvent(new Event('input',{bubbles:true}));};codevizButton.onclick=()=>mentions.open('codebase');
+  mentionButton.hidden=codevizButton.hidden=capabilities.context===false;void codevizReady.then(enabled=>{codevizButton.hidden=!enabled||capabilities.context===false;});
   $('.discussion-context').hidden=capabilities.context===false;
   $('[data-back]').hidden=capabilities.back===false;
   $('.discussion-header').hidden=capabilities.back===false&&capabilities.threads===false;
@@ -40,14 +49,14 @@ export function mountDiscussions({root,entry,manageButton,api=defaultApi,capabil
     clearTimeout(timer);if(busy||thread.titleGeneration?.status==='pending'){const token=epoch;timer=setTimeout(()=>{if(token===epoch)safe(()=>refresh());},1500);}
   }
   window.addEventListener('focus',()=>{if(!root.hidden&&thread)safe(()=>refresh());});
-  async function refresh(composer=false){const token=epoch,id=thread?.id;const loaded=await api();if(token!==epoch)return;data=loaded;if(id&&data.threads[id])thread=data.threads[id];if(composer)$('.discussion-composer textarea').value=thread?.composer||'';paint();}
+  async function refresh(composer=false){const token=epoch,id=thread?.id;const loaded=await api();if(token!==epoch)return;data=loaded;if(id&&data.threads[id])thread=data.threads[id];if(composer){$('.discussion-composer textarea').value=thread?.composer||'';mentions.set(thread?.composerMentions||[]);}paint();}
   async function open(ref,title,threadId=null,host=externalHost||defaultHost){
     if(!root.hidden)document.dispatchEvent(new CustomEvent('atlas:discussion-close'));
     externalHost=host;epoch++;const token=epoch;clearTimeout(timer);owner={...ref};label=title||ref.id;
     if(externalHost)externalHost.append(root);else if(ref.type==='artifact'){const host=await new Promise((resolve,reject)=>document.dispatchEvent(new CustomEvent('atlas:artifact-chat-host',{detail:{id:ref.id,resolve,reject}})));if(token!==epoch)return;host.append(root);}else home.append(root);
     root.hidden=false;entry.hidden=true;updateManagerButton();
     document.dispatchEvent(new CustomEvent('atlas:discussion-visibility',{detail:{open:true,surface:externalHost?'workspace':ref.type}}));
-    pendingImages=[];paintImages();thread=null;models=null;messageSignature='';$('.discussion-model-bar select').innerHTML='<option>Loading model…</option>';$('.discussion-model-bar select').disabled=true;$('[data-provider]').textContent='';$('.discussion-header strong').textContent=label;$('.discussion-thread-title').textContent='';$('.discussion-messages').innerHTML=emptyHtml();$('.discussion-composer textarea').value='';$('[data-send]').disabled=true;status('Opening conversation…');
+    pendingImages=[];paintImages();mentions.set();thread=null;models=null;messageSignature='';$('.discussion-model-bar select').innerHTML='<option>Loading model…</option>';$('.discussion-model-bar select').disabled=true;$('[data-provider]').textContent='';$('.discussion-header strong').textContent=label;$('.discussion-thread-title').textContent='';$('.discussion-messages').innerHTML=emptyHtml();$('.discussion-composer textarea').value='';$('[data-send]').disabled=true;status('Opening conversation…');
     await safe(async()=>{const next=await api('/open',{owner,threadId});if(token!==epoch)return;thread=next;await refresh(true);if(token!==epoch)return;try{models=await api('/models');}catch{models=null;$('[data-provider]').textContent='Model information unavailable';}if(token===epoch){paint();$('.discussion-composer textarea').focus();document.dispatchEvent(new CustomEvent('atlas:discussion-shown',{detail:{owner:thread.owner,threadId:thread.id,surface:externalHost?'workspace':owner.type}}));}});
   }
   $('.discussion-model-bar select').onchange=e=>safe(async()=>{const id=thread.id,token=epoch,model=e.target.value;e.target.disabled=true;const updated=await api('/'+id,{model,effort:null},'PATCH');if(token===epoch){thread=updated;paint();}});
@@ -75,9 +84,10 @@ export function mountDiscussions({root,entry,manageButton,api=defaultApi,capabil
   $('.discussion-composer').addEventListener('paste',e=>{if(e.clipboardData.files.length){e.preventDefault();e.stopPropagation();safe(()=>attachImages(e.clipboardData.files));}});
   $('.discussion-composer').addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});
   $('.discussion-composer').addEventListener('drop',e=>{if(e.dataTransfer.files.length){e.preventDefault();e.stopPropagation();safe(()=>attachImages(e.dataTransfer.files));}});
-  $('.discussion-composer textarea').oninput=e=>{const id=thread?.id,value=e.target.value;if(!id)return;saveQueue=saveQueue.catch(()=>{}).then(()=>api('/'+id,{composer:value},'PATCH')).catch(e=>status(e.message));};
-  $('.discussion-composer textarea').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(thread)$('.discussion-composer').requestSubmit();}};
-  $('.discussion-composer').onsubmit=e=>{e.preventDefault();if(!thread||sending||sendBlocked())return;sending=true;safe(async()=>{try{const id=thread.id,token=epoch,value=$('.discussion-composer textarea').value,images=pendingImages.map(i=>i.data);$('[data-send]').disabled=true;status('Sending…');await saveQueue;await api('/'+id+'/messages',{text:value,images});document.dispatchEvent(new CustomEvent('atlas:discussion-activity',{detail:{threadId:id}}));if(token===epoch){pendingImages=[];paintImages();if($('.discussion-composer textarea').value===value)$('.discussion-composer textarea').value='';await refresh();}}finally{sending=false;if(thread)$('[data-send]').disabled=sendBlocked();}});};
+  function saveComposer(){const id=thread?.id,value=$('.discussion-composer textarea').value,refs=mentions.get();if(!id)return;saveQueue=saveQueue.catch(()=>{}).then(()=>api('/'+id,{composer:value,composerMentions:refs},'PATCH')).catch(e=>status(e.message));}
+  $('.discussion-composer textarea').oninput=saveComposer;
+  $('.discussion-composer textarea').onkeydown=e=>{if(mentions.keydown(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(thread)$('.discussion-composer').requestSubmit();}};
+  $('.discussion-composer').onsubmit=e=>{e.preventDefault();if(!thread||sending||sendBlocked())return;sending=true;safe(async()=>{try{const id=thread.id,token=epoch,value=$('.discussion-composer textarea').value,images=pendingImages.map(i=>i.data),refs=mentions.get();$('[data-send]').disabled=true;status('Sending…');await saveQueue;await api('/'+id+'/messages',{text:value,images,mentions:refs});document.dispatchEvent(new CustomEvent('atlas:discussion-activity',{detail:{threadId:id}}));if(token===epoch){pendingImages=[];paintImages();mentions.set();if($('.discussion-composer textarea').value===value)$('.discussion-composer textarea').value='';await refresh();}}finally{sending=false;if(thread)$('[data-send]').disabled=sendBlocked();}});};
 
 }
 const root=document.querySelector('#discussions'),entry=document.querySelector('#discuss-node');

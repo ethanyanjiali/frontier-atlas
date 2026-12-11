@@ -13,7 +13,7 @@ const parser=new Marked({gfm:true,breaks:false,async:false,renderer:{
   },
   code(token){
     const language=(token.lang||'').split(/\s/)[0].toLowerCase(),source=token.text;
-    if(language==='atlas-html'&&source.length<=40000)return htmlFigure({title:'Visual explanation',html:source,height:560}).replace('understanding-figure understanding-html-figure','chat-html-figure');
+    if(language==='atlas-html'&&source.length<=40000)return htmlFigure({title:'Visual explanation',html:source,height:560,autoHeight:true}).replace('understanding-figure understanding-html-figure','chat-html-figure');
     if(language==='mermaid'&&source.length<=20000)return `<figure class="chat-diagram" data-diagram="${escape(source)}"><pre><code>${escape(source)}</code></pre><figcaption>Diagram</figcaption></figure>`;
     const rendered=language&&hljs.getLanguage(language)&&source.length<100000?hljs.highlight(source,{language,ignoreIllegals:true}).value:escape(source);
     return `<div class="chat-code"><div class="chat-code-header"><span>${escape(language||'Code')}</span><button data-copy-code type="button">Copy code</button></div><pre><code class="hljs">${rendered}</code></pre></div>`;

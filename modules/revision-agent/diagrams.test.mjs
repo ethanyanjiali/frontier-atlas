@@ -19,7 +19,7 @@ test('HTML designer rejects active markup, external resources, malformed output 
 });
 test('HTML figures isolate markup and styles with an escaped sandboxed srcdoc and restrictive CSP',()=>{
  const html=figureMarkdown('```atlas-diagram\n'+JSON.stringify({...htmlDesign,title:'<unsafe>',html:'</iframe><script>parent.bad=true</script>'})+'\n```',s=>s);
- assert.match(html,/sandbox=""/);assert.match(html,/referrerpolicy="no-referrer"/);assert.match(html,/script-src &#39;none&#39;/);assert.match(html,/connect-src &#39;none&#39;/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>|allow-scripts|allow-same-origin/);
+ assert.match(html,/sandbox="allow-scripts"/);assert.match(html,/referrerpolicy="no-referrer"/);assert.match(html,/script-src &#39;nonce-[a-f0-9]+&#39;/);assert.match(html,/connect-src &#39;none&#39;/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>|allow-same-origin/);
  assert.equal((html.match(/<iframe /g)||[]).length,1);assert.match(html,/&lt;unsafe&gt;/);
  assert.match(figureMarkdown('```atlas-diagram\n'+JSON.stringify({...htmlDesign,height:'400;bad'})+'\n```',s=>s),/could not render/);
 });

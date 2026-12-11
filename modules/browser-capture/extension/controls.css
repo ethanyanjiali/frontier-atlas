@@ -24,3 +24,5 @@
 .ui-theme-menu .ui-theme-close { display: block; margin: 16px 0 0 auto; border: 0; padding: 8px 12px; color: var(--ui-accent); background: var(--ui-soft); border-radius: var(--ui-radius); font: inherit; cursor: pointer; }
 .ui-appearance-error { font-size: 13px; color: var(--ui-danger); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: 0s !important; scroll-behavior: auto !important; } }
+
+button.atlas-mention-button{font:400 20px var(--ui-font);color:var(--ui-accent);background:transparent;border:0;border-radius:50%;padding:0;display:grid;place-items:center}

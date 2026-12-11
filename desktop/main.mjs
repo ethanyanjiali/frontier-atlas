@@ -210,7 +210,7 @@ async function refreshGraph(owner){
 }
 async function restartAll(changedLibrary){
  starting=true;
- try{const saved=await settingsStore.read(),targets=[...windows].map(w=>({w,id:changedLibrary?saved.graphId:windowSessions.get(w)?.graphId,route:changedLibrary?'/':routeFor(w)}));await pool.close({interrupt});await sidecars.close();for(const {w,id,route} of targets)await startBackend(route,w,id);}
+ try{const saved=await settingsStore.read(),targets=[...windows].map(w=>({w,id:changedLibrary?saved.graphId:windowSessions.get(w)?.graphId,route:changedLibrary?'/':routeFor(w)}));await pool.close();await sidecars.close();for(const {w,id,route} of targets)await startBackend(route,w,id);}
  finally{starting=false;}
 }
 

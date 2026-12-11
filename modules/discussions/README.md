@@ -217,3 +217,16 @@ Artifact reads now accept offset/limit (default 24k, maximum 48k characters) and
 
 ### Longer questions — 2026-12-10
 User messages accept up to 100,000 characters. Pending messages share a 200,000-character admission budget. Model history selects complete recent messages within 240,000 characters, always retaining the newest message; older messages remain saved. Planning no longer silently clips each message to 6,000 characters. Provider context limits remain independent and may still return an error.
+
+### Content-sized HTML diagrams — 2026-12-10
+HTML visuals now expand to their rendered content height in Understanding and discussions, including existing saved figures. The historical 560px height is only an initial placeholder; it is not a scrolling viewport. The shared nonce-protected measurement script reports size after layout and width changes. Only the matching iframe window may resize its frame; duplicate listeners are prevented. Generated scripts, same-origin access, network and popup privileges remain blocked. No saved revisions are rewritten.
+
+### Composer controls and explicit mentions — 2026-12-10
+The shared Topic/Artifact/Workspace composer puts model, effort, attachments, @, Codeviz and Send in a wrapping footer below the text. @ searches active topics, artifacts and conversations; the dedicated Codeviz icon discovers exact connected repository IDs through Graph's injected public adapter. Mentions are removable chips, saved with composer drafts and each sent message, and forwarded in both initial model input and queued/native follow-ups. They identify sources for the agent to read/query, not preloaded source content or permission grants. Codeviz query permissions remain enforced by Graph. At most 12 mentions are accepted; sending validates current catalog membership and canonical labels. Missing/offline choices produce an error without losing the composer. Escape closes the picker; arrow keys and Enter choose results. Mentions are disabled on hosts without context capabilities. No provider-specific integration or automatic Codeviz question is created by selecting a mention.
+GET /api/discussions/codebases returns safe repository choices; message POST accepts mentions:[{type,id,title}]. PATCH accepts composerMentions for drafts. Existing messages/drafts need no migration.
+
+2026-12-10 — Composer spacing follows the pane width: narrow chats put model/effort on a separate footer row above actions. Empty discussion status/title rows collapse and the welcome prompt uses compact top spacing. Planning uses three layout rows after relocating controls. No conversation or provider behavior changes.
+
+2026-12-10 — The @ picker contains only Atlas sources; the separate Codeviz button opens repository choices directly. Planning and Discussion use the shared atlas-mention-button presentation class. The installation Codeviz toggle hides its button and disables tools; existing conversation history remains saved.
+
+2026-12-11 — Mention pickers share the pure row renderer `dist/mention-view.js` and `presentation/mentions.css`: leading type icon, single-line title and right-aligned readable type. @ inserts a query in the composer; typed mentions do not add a redundant search input. Catalogs, keyboard handling and saved references remain host-owned.

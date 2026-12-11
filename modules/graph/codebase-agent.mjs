@@ -4,15 +4,17 @@ import {codevizClient} from './codeviz-client.mjs';
 
 // Inject this public Graph projection into chats. No caller sees discovery tokens
 // or can supply an arbitrary gateway, machine, repository ID or filesystem path.
-export function codebaseAgent({readGraph,readPreferences,client=codevizClient()}){
+export function codebaseAgent({readGraph,readPreferences,enabled=async()=>true,client=codevizClient()}){
  async function linked(){
+  if(!await enabled())return [];
   const {nodes}=await readGraph(),prefs=await readPreferences(),index=new Map(nodes.map(n=>[n.id,n]));
   return nodes.filter(n=>{const seen=new Set();for(let p=n;p;p=index.get(p.parent)){if(p.archivedAt||seen.has(p.id))return false;seen.add(p.id);}return !!prefs[codebasePreferenceKey(n.uuid)];}).map(n=>{
    const source=prefs[codebasePreferenceKey(n.uuid)];return {nodeId:n.id,uuid:n.uuid,title:n.title,source,enabled:prefs[codebaseQueryKey(n.uuid)]===source};
   });
  }
  const catalog=async()=> (await linked()).slice(0,100).map(({nodeId,title,enabled})=>({nodeId,title,enabled}));
- return {catalog,async tool(owner,args,{onActivity}={}){
+ return {enabled,catalog,async tool(owner,args,{onActivity}={}){
+  if(!await enabled())throw new HttpError('Codeviz integration is disabled in Settings.',403);
   if(args.action==='list')return {codebases:await catalog()};
   if(args.action==='repositories')return {repositories:await client.repositories()};
   if(!['overview','ask','status'].includes(args.action))throw new HttpError('Use list, overview, ask or status for Codeviz.');
@@ -22,6 +24,7 @@ export function codebaseAgent({readGraph,readPreferences,client=codevizClient()}
    if(args.action==='status'&&(typeof args.jobId!=='string'||! /^[A-Za-z0-9]+$/.test(args.jobId)))throw new HttpError('Use the jobId returned by Codeviz.');
    let grant=null;
    const authorize=async resolved=>{
+    if(!await enabled())throw new HttpError('Codeviz integration is disabled in Settings.',403);
     const nodes=await linked();
     if(resolved){const matches=nodes.filter(n=>{const t=codebaseTarget(n.source);return t.source.replace(/\/$/,'')===resolved.source.replace(/\/$/,'')&&resolved.aliases.includes(t.backend||'local');});if(matches.length){const allowed=matches.find(n=>n.enabled);if(!allowed)throw new HttpError('Enable Allow agent questions in the linked topic’s Codebase settings.',403);grant={uuid:allowed.uuid,source:allowed.source};}}
     if(grant&&!nodes.some(n=>n.uuid===grant.uuid&&n.enabled&&n.source===grant.source))throw new HttpError('Codebase permission was revoked.',403);

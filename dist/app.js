@@ -10,7 +10,7 @@ import {createMind,mindView,mindEdges,graphNodeMarkup} from './graph-mind.js';
 import {mapView,mapFocus,nextDetailStep} from './graph-map.js';
 import {createTileSession} from './graph-layout-session.js';
 import {terrainMarkup,cityMarkup,mapColor,riverMarkup,mapBreadcrumb} from './graph-map-render.js';
-import {branchIds,dropTarget} from './graph-drag.js';
+import {branchIds,dropTarget,edgePanVelocity,dragOffset} from './graph-drag.js';
 let topics=[],recentShortcuts=null,pickMode=false,pickedIds=new Set();
 const readOnly=document.documentElement.dataset.readOnly==='true';
 let graphLocked=readOnly||preferences.getItem('atlas:graph-read-only')==='true';
@@ -226,12 +226,31 @@ document.querySelector('#zoom-out').onclick=()=>zoom(1/1.25);document.querySelec
 graph.addEventListener('wheel',e=>{e.preventDefault();if(drag?.moving)return;const r=graph.getBoundingClientRect();zoom(e.deltaY>0?1/1.1:1.1,e.clientX-r.left,e.clientY-r.top);},{passive:false});
 const pointers=new Map();let drag=null,pinch=null;
 const hint=document.querySelector('#graph-drop-hint');
-function finishDrag(){drag=null;pinch=null;graph.classList.remove('dragging');hint.hidden=true;render();}
+let dragPanFrame=null,dragPanTime=null;
+function stopDragPan(){if(dragPanFrame!==null)cancelAnimationFrame(dragPanFrame);dragPanFrame=null;dragPanTime=null;}
+function updateDragTarget(){
+ if(!drag?.moving||!drag.point)return;
+ Object.assign(drag,dragOffset(drag,drag.point,pan));
+ const r=graph.getBoundingClientRect(),target=dropTarget(displayedNodes,drag.branch,{x:drag.point.x-r.left,y:drag.point.y-r.top},{scale,pan,width,height});
+ drag.target=target?.id||null;hint.hidden=false;hint.textContent=target?`Move “${byId(drag.id).title}” under “${target.title}”`:'Drop on a node · Hold near an edge to pan · Esc cancels';
+}
+function panDraggedBranch(time){
+ dragPanFrame=null;
+ if(!drag?.moving||pointers.size!==1||graphLocked||pickMode){stopDragPan();return;}
+ const r=graph.getBoundingClientRect(),velocity=edgePanVelocity({x:drag.point.x-r.left,y:drag.point.y-r.top},{width:r.width,height:r.height});
+ if(!velocity.x&&!velocity.y){stopDragPan();return;}
+ const elapsed=dragPanTime===null?1/60:Math.min(32,Math.max(0,time-dragPanTime))/1000;dragPanTime=time;
+ pan={x:pan.x+velocity.x*elapsed,y:pan.y+velocity.y*elapsed};updateDragTarget();
+ // Refresh viewport-culling when the camera moves; no layout or hierarchy mutation.
+ if(presentation==='tiles')document.querySelector('#territories').innerHTML=terrainMarkup(currentLayout(),displayedNodes,scale,{pan,width,height,selected:highlightCleared?null:selected,rotation});
+ transform();dragPanFrame=requestAnimationFrame(panDraggedBranch);
+}
+function finishDrag(){stopDragPan();drag=null;pinch=null;graph.classList.remove('dragging');hint.hidden=true;render();}
 graph.addEventListener('pointerdown',e=>{
   if(busy||(e.button!==0&&e.pointerType==='mouse'))return;
   e.preventDefault();pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});graph.setPointerCapture(e.pointerId);
   if(pointers.size===1){const id=e.target.closest('.node')?.dataset.id;drag={expand:e.target.closest('.cluster')?.dataset.expand,id,x:e.clientX,y:e.clientY,px:pan.x,py:pan.y,dx:0,dy:0,moved:false,moving:false,target:null,branch:id?branchIds(topics,id):new Set()};}
-  if(pointers.size===2){drag=null;hint.hidden=true;const[a,b]=[...pointers.values()],r=graph.getBoundingClientRect(),cx=(a.x+b.x)/2-r.left,cy=(a.y+b.y)/2-r.top;pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),scale,worldX:(cx-pan.x)/scale,worldY:(cy-pan.y)/scale};render();}
+  if(pointers.size===2){stopDragPan();drag=null;hint.hidden=true;const[a,b]=[...pointers.values()],r=graph.getBoundingClientRect(),cx=(a.x+b.x)/2-r.left,cy=(a.y+b.y)/2-r.top;pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),scale,worldX:(cx-pan.x)/scale,worldY:(cy-pan.y)/scale};render();}
   graph.classList.add('dragging');
 });
 graph.addEventListener('pointermove',e=>{
@@ -240,12 +259,12 @@ graph.addEventListener('pointermove',e=>{
   if(!drag)return;drag.dx=e.clientX-drag.x;drag.dy=e.clientY-drag.y;
   if(Math.hypot(drag.dx,drag.dy)>6)drag.moved=true;if(!drag.moved)return;
   if(!pickMode&&!graphLocked&&drag.id&&byId(drag.id)?.parent&&!drag.expand){
-    drag.moving=true;const r=graph.getBoundingClientRect(),target=dropTarget(displayedNodes,drag.branch,{x:e.clientX-r.left,y:e.clientY-r.top},{scale,pan,width,height});
-    drag.target=target?.id||null;hint.hidden=false;hint.textContent=target?`Move “${byId(drag.id).title}” under “${target.title}”`:'Drop on a node to move this branch · Esc cancels';render();
+    drag.moving=true;drag.point={x:e.clientX,y:e.clientY};updateDragTarget();render();
+    if(dragPanFrame===null)dragPanFrame=requestAnimationFrame(panDraggedBranch);
   }else{pan={x:drag.px+drag.dx,y:drag.py+drag.dy};transform();}
 });
 graph.addEventListener('pointerup',async e=>{
-  pointers.delete(e.pointerId);const completed=drag;finishDrag();
+  if(drag?.moving){drag.point={x:e.clientX,y:e.clientY};updateDragTarget();}pointers.delete(e.pointerId);const completed=drag;finishDrag();
   if(completed?.moving){
     // Dropping changes hierarchy only; selection and panel visibility belong to clicks.
     if(completed.target&&byId(completed.id)?.parent!==completed.target)await mutate(`/api/nodes/${encodeURIComponent(completed.id)}`,{parent:completed.target},'PATCH',()=>{},'Branch moved.');
@@ -253,6 +272,8 @@ graph.addEventListener('pointerup',async e=>{
   }
   if(completed&&!completed.moved){if(completed.expand)focusBranch(completed.expand);else if(completed.id)select(completed.id);}
 });
+window.addEventListener('blur',()=>{if(drag){pointers.clear();finishDrag();}});
+graph.addEventListener('lostpointercapture',e=>{if(pointers.has(e.pointerId)){pointers.clear();finishDrag();}});
 graph.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);finishDrag();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag?.moving){e.preventDefault();pointers.clear();finishDrag();}});
 async function loadGraph(){
