@@ -94,3 +94,10 @@ Shared theme tokens now style title bars, priorities, tasks, menus, dialogs and 
 Planning accepts follow-ups while its agent lock is held, persists them as queued user messages and keeps the composer available. It never starts a second mutation loop. Each safe loop boundary consumes waiting messages, including intent, item references and source pills. The optional provider steering handshake can deliver during native tool work; accepted reference bindings/evidence remain available to subsequent Atlas tools. Final-answer races suppress the outdated answer and continue within a bounded follow-up budget. Revision guards remain on submissions and item writes; failures retain submitted messages. UI labels distinguish waiting from delivered messages. Queue-only acceptance returns `{accepted:true,queued:true}`.
 
 Updated clients submit `referenceBindings` from the displayed list with each chat message. Valid stable item IDs preserve the meaning of labels such as A1 even when background work changes the list revision; this permits message-only admission without a stale-revision rejection. Older clients still use the revision guard. Item mutations retain their original version/revision checks. Unknown or malformed binding maps are rejected.
+
+### Reader and intake fixes — 2026-12-10
+
+The source tool accepts fileKey, offset/limit and PDF pageStart; artifact reads return continuation and filename inventory. The assistant is instructed to follow continuation when it needs the rest of the evidence. Source lookup remains in the injected library projection.
+
+### Longer questions — 2026-12-10
+User messages accept up to 100,000 characters. Pending messages share a 200,000-character admission budget. Model history selects complete recent messages within 240,000 characters, always retaining the newest message; older messages remain saved. Planning no longer silently clips each message to 6,000 characters. Provider context limits remain independent and may still return an error.

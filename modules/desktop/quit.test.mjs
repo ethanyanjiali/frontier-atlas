@@ -4,3 +4,9 @@ test('active jobs and failed shutdown leave app running and permit retry',async(
 test('installation saves window routes and stops backends before handing quit to native updater',async()=>{
  const events=[];const request=createQuitCoordinator({isBusy:async()=>false,onBusy:()=>assert.fail(),prepareInstall:()=>events.push('save routes'),stop:()=>events.push('stop'),relaunch:()=>assert.fail('Native updater owns relaunch'),quit:options=>{assert.equal(options.install,true);events.push('native install');},onError:()=>assert.fail()});assert.equal(await request({install:true,restart:true}),true);assert.deepEqual(events,['save routes','stop','native install']);
 });
+test('busy work can be interrupted for quit/restart and critical transfers cannot be interrupted',async()=>{
+ const events=[];let safe=true;const request=createQuitCoordinator({isBusy:async()=>true,canInterrupt:()=>safe,onBusy:async options=>{assert.equal(options.canInterrupt,safe);return 'stop';},stop:async opts=>events.push(['stop',opts.interrupt]),relaunch:()=>events.push('restart'),quit:()=>events.push('quit'),onError:()=>assert.fail()});assert.equal(await request({restart:true}),true);assert.deepEqual(events,[['stop',true],'restart','quit']);safe=false;events.length=0;assert.equal(await request(),false);assert.deepEqual(events,[]);
+});
+test('quit when finished drains jobs without interruption and coalesces requests',async()=>{
+ let active=true,stops=0;const request=createQuitCoordinator({isBusy:async()=>active,onBusy:()=> 'wait',wait:async()=>{active=false;},stop:async({interrupt})=>{assert.equal(interrupt,false);stops++;},quit:()=>{},onError:()=>assert.fail()});const first=request();assert.equal(request(),first);assert.equal(await first,true);assert.equal(stops,1);
+});

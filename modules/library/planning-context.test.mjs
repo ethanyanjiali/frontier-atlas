@@ -23,3 +23,10 @@ test('recent artifact discovery uses capture time, searches title and summary, a
  await writeFile(join(artifacts,'index.json'),JSON.stringify({schema:1,revision:0,artifacts:items}));const search=planningSources({paths:{graph,artifacts,graphId:'g'}});
  const recent=await search('',{type:'artifact',sort:'recent'});assert.equal(recent.length,30);assert.equal(recent[0].title,'Review 34');assert.ok(recent.every(r=>r.type==='artifact'&&r.graphId==='g'&&!r.text&&!r.source));assert.equal((await search('review highlights',{type:'artifact',sort:'recent'}))[0].title,'Review 34');assert.deepEqual(await search('missing',{type:'artifact'}),[]);
 });
+
+test('planning reads every part of a long saved artifact and exposes supplementary filenames',async t=>{
+ const {ArtifactStore}=await import('../artifacts/store.mjs'),dir=await mkdtemp(join(tmpdir(),'planning-full-read-'));t.after(()=>rm(dir,{recursive:true,force:true}));const artifacts=join(dir,'Artifacts'),store=await new ArtifactStore(artifacts).init();
+ const text='Sentence with evidence.\n'.repeat(6000),a=await store.text({title:'Long source',text,nodeIds:[]}),read=planningContext({paths:{graphId:'g',artifacts}});let ref={graphId:'g',type:'artifact',id:a.id},combined='';
+ do{const part=await read(ref);assert.equal(part.files[0].key,'original');combined+=part.text;ref=part.continuation;}while(ref);assert.equal(combined,text);
+ await assert.rejects(read({graphId:'g',type:'artifact',id:a.id,offset:-1}),/offset/);await assert.rejects(read({graphId:'g',type:'artifact',id:a.id,fileKey:'unknown'}),/not found/);
+});

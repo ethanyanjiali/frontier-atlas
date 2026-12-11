@@ -1,3 +1,5 @@
+import {pdfView} from './pdf-view.mjs';
+import {objectFile} from './object-file.mjs';
 import {svgPreview} from './svg-preview.mjs';
 import {join} from 'node:path';
 import {pdfPageRenderer} from './pdf-pages.mjs';
@@ -56,7 +58,7 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
     if(!item||item.mimeType!=='application/pdf'||!Number.isInteger(page)||page<1||page>200)throw new HttpError('PDF page not found.',404);
     if(hash!==item.sha256)throw new HttpError('The saved PDF changed. Reopen Study from the updated artifact.',409);
     const textLayer=new URL(req.url,'http://local').searchParams.get('layer')==='text';
-    let bytes;try{bytes=await renderPdfPage(key?join(store.directory,'objects',key):store.objectPath(item.id),hash,page,textLayer?'text':'image',Number(new URL(req.url,'http://local').searchParams.get('width'))||1400);}catch{throw new HttpError('PDF page could not be rendered. Open the saved PDF to read this page.',422);}
+    let bytes;try{bytes=await renderPdfPage(key?objectFile(store.directory,key,'application/pdf'):store.objectPath(item.id),hash,page,textLayer?'text':'image',Number(new URL(req.url,'http://local').searchParams.get('width'))||1400);}catch{throw new HttpError('PDF page could not be rendered. Open the saved PDF to read this page.',422);}
     res.writeHead(200,{'Content-Type':textLayer?'application/json; charset=utf-8':'image/png','Cache-Control':'private, max-age=3600','Content-Length':bytes.length});res.end(bytes);return true;
   }
   const match=path.match(/^\/api\/artifacts\/([0-9a-f-]{36})(?:\/(codeviz|content|download|preview|analyze|suggestions|refetch|estimate-date|pdf|restore|supplements|podcast-supplements|attachment)(?:\/([0-9a-f-]{36}))?)?$/);
@@ -77,9 +79,13 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
   if(req.method!=='GET')return false;
   let item=await store.get(id);
   if(!action){sendJson(res,200,{artifact:item});return true;}
+  if(['content','pdf','attachment'].includes(action)&&new URL(req.url||path,'http://localhost').searchParams.get('viewer')==='1'){
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'self'; base-uri 'none'",'X-Content-Type-Options':'nosniff'});
+    res.end(pdfView({id,title:item.title,src:path}));return true;
+  }
   let file=store.objectPath(id);
-  if(action==='attachment'){const attachment=item.source.attachments?.find(a=>a.key===attachmentKey);if(!attachment)throw new HttpError('Attachment not found.',404);file=store.directory+'/objects/'+attachment.key;item={...item,...attachment};}
-  if(action==='pdf'){if(item.pdf?.status!=='ready')throw new HttpError('Reading PDF is not ready.',404);file=store.directory+'/objects/'+item.pdf.key;item={...item,mimeType:'application/pdf',filename:'reading-copy.pdf'};}
+  if(action==='attachment'){const attachment=item.source.attachments?.find(a=>a.key===attachmentKey);if(!attachment)throw new HttpError('Attachment not found.',404);file=objectFile(store.directory,attachment.key,attachment.mimeType);item={...item,...attachment};}
+  if(action==='pdf'){if(item.pdf?.status!=='ready')throw new HttpError('Reading PDF is not ready.',404);file=objectFile(store.directory,item.pdf.key,'application/pdf');item={...item,mimeType:'application/pdf',filename:'reading-copy.pdf'};}
   if(action==='preview'){
     if(wordFormat(item)){const result=await extractWord(item,file);if(result.reason)throw new HttpError('This document could not be previewed. Download the saved original.',415);sendJson(res,200,{text:result.text,format:'text',limited:!!result.partial});return true;}
     if(item.size>2*1024*1024||!(/^(text\/|application\/(json|xml|javascript))/.test(item.mimeType)))throw new HttpError('Use the downloaded original to view this artifact.',415);
@@ -89,7 +95,12 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
     sendJson(res,200,{text,format:html?'html-text':'text',limited:html});return true;
   }
   if(action==='content'&&item.mimeType==='image/svg+xml'&&!new URL(req.url,'http://localhost').searchParams.has('download')){if(item.size>25*1024*1024)throw new HttpError('SVG preview exceeds 25 MB.',413);let svg;try{svg=svgPreview(await readFile(file,'utf8')).svg;}catch{throw new HttpError('This SVG cannot be previewed. Download the original.',415);}res.writeHead(200,{'Content-Type':'image/svg+xml','Content-Security-Policy':"sandbox; default-src 'none'; style-src 'none'",'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'});res.end(svg);return true;}
-  const {size}=await stat(file);let start=0,end=size-1,status=200;
+  let size;try{const info=await stat(file);if(!info.isFile())throw Object.assign(Error('Not a file'),{code:'ENOENT'});size=info.size;}catch(error){
+    if(!['ENOENT','EACCES','EPERM'].includes(error.code))throw error;
+    const message=error.code==='ENOENT'?'The saved PDF file is missing or has not downloaded from iCloud yet. Make the artifact folder available offline, then retry. If it is still missing, restore the original file from a backup.':'Atlas cannot read the saved PDF. Check the artifact folder’s permissions and iCloud availability, then retry.';
+    if(item.mimeType==='application/pdf'&&['content','pdf','attachment'].includes(action)&&!new URL(req.url,'http://localhost').searchParams.has('download')){res.writeHead(error.code==='ENOENT'?404:403,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"sandbox; default-src 'none'; style-src 'unsafe-inline'",'X-Content-Type-Options':'nosniff'});res.end('<!doctype html><html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>PDF preview unavailable</title><style>body{font:15px/1.6 system-ui;padding:24px;max-width:38em}h1{font-size:20px}</style><h1>PDF preview unavailable</h1><p>'+message+'</p><p>Your artifact metadata and notes are unchanged.</p></html>');return true;}
+    throw new HttpError(item.mimeType==='application/pdf'?message:'The saved file is unavailable. Check that it has downloaded from iCloud and that Atlas can read it.',error.code==='ENOENT'?404:403);
+  }let start=0,end=size-1,status=200;
   if(req.headers.range&&size){
     const range=req.headers.range.match(/^bytes=(\d*)-(\d*)$/);
     if(!range){res.writeHead(416,{'Content-Range':`bytes */${size}`});res.end();return true;}

@@ -1,3 +1,4 @@
+import {objectFile} from './object-file.mjs';
 import {rednotePostIdentity} from './source-date.mjs';
 import {copyRecord,purgeRecord} from './record-transfer.mjs';
 import {saveCapturedAttachments,removeCapturedAttachments} from './captured-attachments.mjs';
@@ -75,7 +76,7 @@ export class ArtifactStore {
     if(!eligible.length)return;
     await this.commit(items=>{for(const r of eligible){const a=items[r.artifactId];if(!a.inboxState&&!a.deletedAt&&!a.nodeIds.length)a.inboxState='pending';}return null;});
   }
-  objectPath(id){if(!/^[0-9a-f-]{36}$/.test(id))throw new HttpError('Invalid artifact ID.',404);return join(this.directory,'objects',this.data?.artifacts[id]?.contentKey||id);}
+  objectPath(id){if(!/^[0-9a-f-]{36}$/.test(id))throw new HttpError('Invalid artifact ID.',404);return objectFile(this.directory,this.data?.artifacts[id]?.contentKey||id,this.data?.artifacts[id]?.mimeType);}
   commit(change){
     const operation=this.queue.then(async()=>{const next=structuredClone(this.data),item=change(next.artifacts);next.revision++;await this.persist(next);this.data=next;return structuredClone(item);});
     this.queue=operation.catch(()=>{});return operation;
@@ -101,7 +102,7 @@ export class ArtifactStore {
   }
   isBusy(){return this.jobs.size>0;}
   async settled(){while(this.jobs.size)await Promise.allSettled([...this.jobs]);}
-  async put(stream,input,{mimeType='application/octet-stream',filename='artifact',source={type:'upload'},limit=FILE_LIMIT,stageInbox=false,attachments=[]}={}){
+  async put(stream,input,{mimeType='application/octet-stream',filename='artifact',source={type:'upload'},limit=FILE_LIMIT,stageInbox=false,sourceEventDate,attachments=[]}={}){
     if(/^(audio|video)\//.test(mimeType)||/\.(?:mp4|mov|mkv|webm|mp3|wav|m4a|flac|avi|ogg)$/i.test(filename)){if(stream.method)stream.resume();else stream.destroy?.();throw new HttpError('Raw audio/video uploads are deferred. Add a YouTube link or upload a transcript instead.',415);}
     const fields=metadata(input,String(filename).slice(0,300)),id=randomUUID(),path=this.objectPath(id),temp=path+'.tmp';
     let captured=[];let size=0;const hash=createHash('sha256');
@@ -111,6 +112,7 @@ export class ArtifactStore {
       await rename(temp,path);
       captured=await saveCapturedAttachments(this.directory,attachments);if(captured.length)source={...source,attachments:[...(source.attachments||[]),...captured]};
       const now=new Date().toISOString(),item={id,...fields,filename:String(filename).slice(0,300),mimeType:String(mimeType).split(';')[0].toLowerCase(),size,sha256:hash.digest('hex'),source,createdAt:now,updatedAt:now};
+      if(sourceEventDate!==undefined)try{const date=eventDate(sourceEventDate);if(date)item.eventDate={...date,method:'source',estimated:false};}catch{}
       if(stageInbox)item.inboxState='pending';
       const automatic=input.autoTitle===true&&!input.title?.trim();
       if(automatic){item.title=(await artifactContext(item,path)).fallback;item.titleGeneration={status:'pending',method:'source'};}

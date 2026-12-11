@@ -41,7 +41,7 @@ export async function steerableCodex({binary,cwd,env,model,instructions,input,im
  child.on('error',()=>fail(Error('Codex CLI is unavailable.')));child.on('close',()=>{if(!finished)fail(Error('Codex connection ended before completion.'));});
  const abort=()=>fail(Object.assign(Error('Codex generation was cancelled.'),{code:'provider-cancelled'}));signal?.addEventListener('abort',abort,{once:true});
  const timer=setTimeout(()=>fail(Object.assign(Error('Codex generation timed out.'),{code:'provider-timeout'})),timeout);
- const poll=setInterval(()=>void steer(),250);
+ const poll=setInterval(()=>void steer(),100);
  try{
   if(signal?.aborted)throw Error('Codex generation was cancelled.');
   await rpc('initialize',{clientInfo:{name:'atlas-conversation',version:'1.0.2'},capabilities:{experimentalApi:true}});write({method:'initialized',params:{}});

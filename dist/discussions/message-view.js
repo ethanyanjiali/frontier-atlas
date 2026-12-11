@@ -4,7 +4,7 @@ import {renderMarkdown} from './vendor/markdown.js';
 export const messageHtml=value=>renderMarkdown(value);
 export function toolLabel(raw){
   try{const call=JSON.parse(raw);if(call.result?.error)return 'Action could not complete: '+call.result.error;
-    if(call.tool==='codebase')return call.result?.status==='running'?'Asking Codeviz…':call.arguments?.action==='ask'?'Codeviz answered'+(call.result?.revision?' · '+String(call.result.revision).slice(0,10):''):'Read Codeviz context';
+    if(call.tool==='codebase')return call.result?.status==='running'?'Asking Codeviz…':call.result?.status==='pending'?'Codeviz is still working · follow up to check':(call.arguments?.action==='ask'||call.arguments?.action==='status')?'Codeviz answered'+(call.result?.revision?' · '+String(call.result.revision).slice(0,10):''):'Read Codeviz context';
     if(call.tool==='notes')return ({list:'Listed journal entries',read:'Read a journal entry',create:'Created a journal entry',update:'Updated a journal entry'})[call.arguments?.action]||'Used journal entries';
     if(call.tool==='artifact_capture')return call.arguments?.action==='collect'?'Collected linked pages and rebuilt reading PDF':'Inspected linked pages';
     if(call.tool==='artifact_supplement')return 'Saved supplemental text';

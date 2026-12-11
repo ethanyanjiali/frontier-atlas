@@ -21,3 +21,5 @@ Verification: unit tests for persistence, native synchronization, stale reads, f
 2026-12-09 typography audit: feature-owned controls and reading surfaces now reference `--ui-font` instead of repeating different system font stacks. Code and PDF text layers keep their intentional fonts. Project dates share metadata sizing; only counts use the larger statistic style.
 
 The Graph-owned `dist/graph-codeviz-icon.png` is copied unchanged from [Codeviz](https://github.com/ethanyanjiali/codeviz), `desktop/build/icon.png`. It identifies the external app in both linked-node badges and connection controls; it does not replace Atlas branding or topic glyphs. The local asset works offline and keeps its original colors in both themes.
+
+2026-12-10: isolated button-theme fixture checks production styles across six surfaces in light/dark and hover states, including Workspace-hosted discussion send/attach controls. Host color rules must be scoped to host-owned buttons; filled controls retain paired foreground/background tokens.

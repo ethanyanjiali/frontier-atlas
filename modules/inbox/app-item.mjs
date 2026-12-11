@@ -24,6 +24,8 @@ export function appItem(input){
  const id=createHash('sha256').update(source.app+'\0'+input.idempotencyKey).digest('hex');
  const digest=createHash('sha256').update(bytes).update(JSON.stringify({filename,title,kind,mimeType,source})).digest('hex');
  // Export timestamps may vary on resend; content identity is the stable contract.
- const contentHash=createHash('sha256').update(bytes).digest('hex');
- return {id,digest,contentHash,title,filename,kind,mimeType,bytes,source:provenance,idempotencyKey:input.idempotencyKey};
+ const contentHash=createHash('sha256').update(mimeType==='text/markdown'?bytes.toString('utf8').replace(/^> Exported from Codeviz:.*(?:\r?\n|$)/gm,''):bytes).digest('hex');
+ const dateString=value=>typeof value==='string'&&value.length<=64&&Number.isFinite(Date.parse(value))?value:undefined;
+ const documentMetadata={createdAt:dateString(input.documentMetadata?.createdAt),modifiedAt:dateString(input.documentMetadata?.modifiedAt)};
+ return {eventDate:input.eventDate,documentMetadata,exportedAt:dateString(input.exportedAt),id,digest,contentHash,title,filename,kind,mimeType,bytes,source:provenance,idempotencyKey:input.idempotencyKey};
 }

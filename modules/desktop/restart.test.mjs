@@ -19,3 +19,4 @@ test('restart restores only valid graph windows in the same library, retaining e
  const saved=restartSession('/library',[{graphId:id,route:'/workspace?item=node:n&thread=t'},{graphId:other,route:'/artifact/a'},{graphId:id,route:'https://example.com'},null,{graphId:id,route:'//evil.example'}]);
  assert.equal(saved.windows.length,2);assert.deepEqual(restoredWindows(saved,'/another',[id]),[]);assert.deepEqual(restoredWindows(saved,'/library',[id]),[saved.windows[0]]);
 });
+test('busy restart delegates the stop/wait choice to the quit coordinator',async()=>{let options;const request=createRestartPrompt({allowBusy:true,isBusy:async()=>true,notifyBusy:()=>assert.fail(),confirm:async()=>true,requestQuit:async value=>{options=value;return true;}});assert.deepEqual(await request(),{restarted:true});assert.deepEqual(options,{restart:true});});

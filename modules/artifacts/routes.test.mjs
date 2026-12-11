@@ -172,3 +172,19 @@ test('SVG serves a static preview but downloads exact original bytes; Codeviz op
  res=response();await route(request('POST'),res,path+'/codeviz');assert.equal(opened,item.source.codeviz_url);await store.settled();
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('PDF content and ranges resolve extension-suffixed blobs; missing previews explain recovery',async()=>{
+ const {rename,readFile}=await import('node:fs/promises');const dir=await mkdtemp(join(tmpdir(),'atlas-pdf-filename-'));
+ try{const store=await new ArtifactStore(dir).init(),raw='%PDF-1.7\noriginal PDF bytes',item=await store.put(Readable.from([raw]),{title:'Example',autoSummary:false},{filename:'example.pdf',mimeType:'application/pdf'});await store.settled();const canonical=store.objectPath(item.id);await rename(canonical,canonical+'.pdf');assert.equal(store.objectPath(item.id),canonical+'.pdf');const before=await readFile(join(dir,'index.json'));
+ const route=artifactRoutes({ready:Promise.resolve(store),getNodes:async()=>[]}),path='/api/artifacts/'+item.id;
+ for(const action of ['content','download']){const res=response();await route({...request('GET'),url:path+'/'+action},res,path+'/'+action);assert.equal(res.status,200);assert.equal(res.body().toString(),raw);}
+ let res=response();await route({...request('GET','',{range:'bytes=0-4'}),url:path+'/content'},res,path+'/content');assert.equal(res.status,206);assert.equal(res.body().toString(),'%PDF-');assert.deepEqual(await readFile(join(dir,'index.json')),before);
+ await rm(canonical+'.pdf');res=response();await route({...request('GET'),url:path+'/content'},res,path+'/content');assert.equal(res.status,404);assert.match(res.headers['Content-Type'],/text\/html/);assert.match(res.body().toString(),/PDF preview unavailable/);assert.match(res.body().toString(),/iCloud/);assert.doesNotMatch(res.body().toString(),new RegExp(dir));
+ await assert.rejects(route({...request('GET'),url:path+'/download'},response(),path+'/download'),e=>e.status===404&&/saved PDF file/.test(e.message));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('standalone PDF preview retains exit controls when the underlying file is missing',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-pdf-exit-'));try{const store=await new ArtifactStore(dir).init(),item=await store.put(Readable.from(['%PDF-fixture']),{title:'Example <PDF>',autoSummary:false},{filename:'example.pdf',mimeType:'application/pdf'});await store.settled();await rm(store.objectPath(item.id));const route=artifactRoutes({ready:Promise.resolve(store),getNodes:async()=>[]}),path='/api/artifacts/'+item.id+'/content',req=request('GET');req.url=path+'?viewer=1';const res=response();await route(req,res,path);assert.equal(res.status,200);const html=res.body().toString();assert.match(html,/Close preview/);assert.match(html,/Back to artifact/);assert.match(html,/Example &lt;PDF&gt;/);assert.ok(html.includes('src="'+path+'#navpanes=0"'));assert.doesNotMatch(html,/src="[^\"]*viewer=1/);const raw=response(),rawReq=request('GET');rawReq.url=path;await route(rawReq,raw,path);assert.equal(raw.status,404);assert.match(raw.body().toString(),/PDF preview unavailable/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

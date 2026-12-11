@@ -12,14 +12,19 @@ export function discussionContext({store,getNodes,listArtifacts,readArtifact,rea
     if(ref.type==='thread'){
       let t;try{t=await store.get(ref.id);}catch(e){if(e.status===404)return {ref,title:'Missing thread',missing:true,text:''};throw e;}return {ref,title:t.title,version:t.updatedAt,text:JSON.stringify({owner:t.owner,draft:t.draft,draftVersion:t.draftVersion,messages:t.messages.filter(m=>m.role!=='tool').slice(-30)}).slice(0,24000),partial:true};
     }
+    if(ref.type==='artifact'&&(!Number.isSafeInteger(ref.offset??0)||(ref.offset??0)<0||!Number.isSafeInteger(ref.limit??24000)||(ref.limit??24000)<1||(ref.limit??24000)>48000||!Number.isSafeInteger(ref.pageStart??1)||(ref.pageStart??1)<1))throw new HttpError('Use a nonnegative character offset, a limit from 1 to 48000 and a positive PDF pageStart.');
     entity(ref);const c=await catalog();
     if(ref.type==='node'){
       const n=c.nodes.find(n=>n.id===ref.id);return n?{ref,title:n.title,version:JSON.stringify([n.parent,n.updatedAt,n.archivedAt]),text:JSON.stringify({node:n,questions:c.questions.filter(q=>entityKey(q.owner)===entityKey(ref))}),partial:false}:{ref,title:'Missing node',missing:true,text:''};
     }
     const a=c.artifacts.find(a=>a.id===ref.id)||await getArtifact(ref.id).catch(()=>null);if(!a)return {ref,title:'Missing artifact',missing:true,text:''};
-    let content;try{content=ref.fileKey&&readArtifactFile?await readArtifactFile(a.id,ref.fileKey):await readArtifact(a.id);}catch{return {ref,title:a.title,missing:true,text:'Saved artifact content is unavailable.'};}
+    let content;try{content=ref.fileKey&&readArtifactFile?await readArtifactFile(a.id,ref.fileKey,{pageStart:ref.pageStart}):await readArtifact(a.id,{pageStart:ref.pageStart});}catch{return {ref,title:a.title,missing:true,text:'Saved artifact content is unavailable.'};}
     const files=[{key:'original',filename:a.filename,mimeType:a.mimeType,size:a.size},...(a.source?.attachments||[]).map(f=>({key:f.key,filename:f.filename,mimeType:f.mimeType,size:f.size})),...(a.pdf?.status==='ready'?[{key:'reading-pdf',filename:'Reading copy.pdf',mimeType:'application/pdf'}]:[])];
-    return {ref,files,title:a.title,version:a.sha256+':'+a.updatedAt,text:content.text?.slice(0,24000)||a.summary||'',images:content.images||[],partial:!!content.partial||(content.text?.length||0)>24000,basis:content.basis,reason:content.reason};
+    const offset=ref.offset??0,limit=ref.limit??24000;
+    if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>48000)throw new HttpError('Use a nonnegative character offset and a limit from 1 to 48000.');
+    const summaryFallback=!content.text&&!!a.summary; if(summaryFallback)content={...content,partial:true,reason:content.reason||'summary-only'};
+    const full=content.text||a.summary||'',end=Math.min(full.length,offset+limit),nextOffset=end<full.length?end:null;
+    return {ref,files,title:a.title,version:a.sha256+':'+a.updatedAt,text:full.slice(offset,end),images:offset?[]:content.images||[],offset,nextOffset,totalCharacters:full.length,nextPage:content.nextPage||null,pageStart:content.pageStart||null,partial:!!content.partial||offset>0||nextOffset!==null,basis:content.basis,reason:content.reason||undefined,coverage:{returnedCharacters:Math.max(0,end-offset),extractionPartial:!!content.partial,extractionReason:content.partial?(content.reason||'The saved source or extraction is incomplete; this is separate from the response character limit.'):null},continuation:nextOffset!==null?{type:'artifact',id:a.id,...(ref.fileKey?{fileKey:ref.fileKey}:{}),...(ref.pageStart?{pageStart:ref.pageStart}:{}),offset:nextOffset,limit}:content.nextPage?{type:'artifact',id:a.id,...(ref.fileKey?{fileKey:ref.fileKey}:{}),pageStart:content.nextPage,offset:0,limit}:null,notice:nextOffset!==null?'Response character limit reached. Call read with continuation to read the next part.':content.partial?'Extraction is partial; check coverage and nextPage.':offset?'End of saved text.':'Complete saved text.'};
   }
   async function attach(id,ref){
     const source=await read(ref);if(source.missing)throw new HttpError('Source no longer exists.',404);

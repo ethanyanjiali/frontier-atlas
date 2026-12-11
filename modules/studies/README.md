@@ -217,3 +217,6 @@ Reader chrome, outline, notes/excerpts and dialogs consume the shared light/dark
 ### Queued conversation messages — 2026-12-10
 
 Study accepts follow-ups on an active canonical artifact thread and displays Queued/Delivered labels. Admission is atomic in the injected thread store; a running Discussion or Study owner keeps its existing run. Study exposes the native-provider steering handshake with selected-passage context and images preserved. If steering is unsupported or a message races with completion, Study suppresses the outdated result and regenerates from the queued conversation, bounded to 20 follow-up continuations. Insert requests remain explicit; no duplicate run is started. Queue fields belong to canonical Discussion messages, not the Study snapshot.
+
+### Longer questions — 2026-12-10
+User messages accept up to 100,000 characters. Pending messages share a 200,000-character admission budget. Model history selects complete recent messages within 240,000 characters, always retaining the newest message; older messages remain saved. Planning no longer silently clips each message to 6,000 characters. Provider context limits remain independent and may still return an error.

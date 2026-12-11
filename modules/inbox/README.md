@@ -93,3 +93,7 @@ API v1: authenticated `GET /v1/health` lists graphs, `default_graph`, and `max_b
 Drafts receive the normal asynchronous summary/topic processing; supplied titles remain intact and missing titles request generation. Keep promotes the same ID and verified original bytes; Discard removes draft files. Neither operation modifies graph structure. Original source metadata is retained under `source.provenance`, with known Codeviz fields also exposed directly; sender-controlled fields cannot become Atlas attachment paths or capture instructions.
 
 Verification: `local-intake.test.mjs`, `app-drafts.test.mjs`, library catalog tests, artifact SVG preview/route tests, and `scripts/desktop-intake-smoke.mjs` cover auth/rotation, routing/read-only, duplicate races/restarts, Keep/Discard, byte preservation, and the actual isolated desktop main→backend→Inbox path. Tests do not use private libraries or live models.
+
+### Reader and intake fixes — 2026-12-10
+
+Codeviz intake accepts eventDate and bounded documentMetadata.createdAt/modifiedAt plus exportedAt. A valid source event date is saved atomically before background enrichment with method source and estimated false; invalid dates are ignored. Export time never supplies the event date, and manual edits still win. Markdown retry identity ignores the Codeviz export-time header while preserving the first saved original bytes. Tests cover retries, Keep, invalid dates and enrichment/manual precedence.

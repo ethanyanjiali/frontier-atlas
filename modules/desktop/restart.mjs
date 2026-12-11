@@ -1,8 +1,8 @@
 // User confirmation is independent of Electron and shares the normal quit coordinator.
-export function createRestartPrompt({isBusy,notifyBusy,confirm,requestQuit}){
+export function createRestartPrompt({isBusy,notifyBusy,confirm,requestQuit,allowBusy=false}){
  let pending;
  return ()=>pending||=(async()=>{
-  if(await isBusy()){await notifyBusy();return {restarted:false};}
+  if(!allowBusy&&await isBusy()){await notifyBusy();return {restarted:false};}
   if(!await confirm())return {restarted:false};
   return {restarted:await requestQuit({restart:true})};
  })().finally(()=>{pending=null;});

@@ -122,3 +122,23 @@ test('follow-up arriving during final generation suppresses stale answer and con
  await agent.send(t.id,'Initial');await started;await agent.send(t.id,'Correction');release();await agent.settled();
  assert.deepEqual((await store.get(t.id)).messages.filter(m=>m.role==='assistant').map(m=>m.text),['Current']);
 }));
+
+test('long saved transcript can be reconstructed with continuation and selected files receive PDF page options',()=>fixture(async({store,artifacts,context})=>{
+ const text=Array.from({length:13208},(_,i)=>`word${i}`).join(' '),a=await artifacts.text({title:'Long transcript',text,nodeIds:[]});
+ let ref={type:'artifact',id:a.id},combined='',count=0;
+ do{const part=await context.read(ref);combined+=part.text;count++;assert.equal(part.totalCharacters,text.length);if(part.continuation){assert.equal(part.partial,true);assert.match(part.notice,/character limit/);}ref=part.continuation;}while(ref);
+ assert.equal(combined,text);assert.ok(count>2);
+ await assert.rejects(context.read({type:'artifact',id:a.id,offset:-1}),/offset/);
+ await assert.rejects(context.read({type:'artifact',id:a.id,limit:48001}),/limit/);
+ const calls=[],paged=discussionContext({store,getNodes:async()=>[],listArtifacts:()=>artifacts.all(),readArtifactFile:async(id,key,opts)=>{calls.push(opts);return {text:'PDF page',pageStart:opts.pageStart||1,nextPage:201,partial:true};}});
+ const part=await paged.read({type:'artifact',id:a.id,fileKey:'reading-pdf',pageStart:1});assert.equal(part.continuation.pageStart,201);assert.equal(part.continuation.fileKey,'reading-pdf');await paged.read(part.continuation);assert.equal(calls[1].pageStart,201);
+}));
+
+test('long questions reach the provider intact and survive reopening; oversized sends reject',()=>fixture(async({dir,store,context})=>{
+ const t=await store.create(owner,'Long question');let input;
+ const agent=discussionAgent({store,context,llm:{generateText:async request=>{input=JSON.parse(request.input);return {text:JSON.stringify({kind:'answer',text:'Received',tool:'',arguments:''})};}}});
+ const question='x'.repeat(99996)+'TAIL';await agent.send(t.id,question);await agent.settled();
+ assert.equal(input.messages.at(-1).text,question);
+ const reopened=await new DiscussionStore(join(dir,'discussions.json')).init();assert.equal((await reopened.get(t.id)).messages[0].text,question);
+ await assert.rejects(agent.send(t.id,question+'x'),/100000/);
+}));

@@ -22,3 +22,18 @@ test('retry recovers a draft saved before its receipt and SVG/PNG bytes remain u
  const input={...payload,...patch,kind:'codeviz-diagram',idempotencyKey:String(index+1).repeat(64)},parsed=appItem(input),draft=await f.manager.ingestApp(parsed);const recovered=await f.service.receive(input);assert.equal(recovered.id,draft.id);assert.deepEqual(await readFile(f.drafts.objectPath(draft.id)),parsed.bytes);await f.drafts.settled();await f.service.action(parsed.id,'accept');assert.deepEqual(await readFile(f.saved.objectPath(draft.id)),parsed.bytes);
  }
 }));
+
+test('Codeviz source dates survive Keep and retries; export time never supplies a date',()=>fixture(async f=>{
+ const eventDate={value:'2026-12-10T14:02:11-08:00',basis:'event',evidence:'First question'},documentMetadata={createdAt:eventDate.value,modifiedAt:'2026-12-10T15:30:05-08:00'};
+ const input={...payload,eventDate,documentMetadata,exportedAt:'2026-12-10T22:00:00-08:00',text:payload.text+'\n> Exported from Codeviz: 2026-12-10T22:00:00-08:00\n'},result=await f.service.receive(input);
+ await f.drafts.settled();let draft=await f.drafts.get(result.id);assert.equal(draft.eventDate.value,eventDate.value);assert.equal(draft.eventDate.method,'source');assert.equal(draft.eventDate.estimated,false);assert.deepEqual(draft.source.documentMetadata,documentMetadata);
+ await f.service.action(appItem(input).id,'accept');await f.saved.update(result.id,{eventDate:'2026-12-09'});
+ const retry=await f.service.receive({...input,text:input.text.replace('22:00:00','23:00:00')});assert.equal(retry.duplicate,true);assert.equal((await f.saved.get(result.id)).eventDate.value,'2026-12-09');
+ for(const [i,date] of [undefined,{value:'invalid'}].entries()){const item=await f.service.receive({...payload,idempotencyKey:String(i+4).repeat(64),eventDate:date,exportedAt:input.exportedAt});await f.drafts.settled();assert.equal((await f.drafts.get(item.id)).eventDate,undefined);}
+}));
+
+test('background enrichment cannot replace a source date and later manual edits win',async()=>{
+ const {Readable}=await import('node:stream'),root=await mkdtemp(join(tmpdir(),'atlas-source-date-'));
+ try{const store=await new ArtifactStore(root,{titles:{generate:async()=>({summary:'Generated summary',summaryGeneration:{status:'ready'},eventDate:{value:'2025',precision:'year',method:'llm',estimated:true}})}}).init();const item=await store.put(Readable.from(['Source text']),{title:'Source',autoSummary:true},{filename:'source.md',mimeType:'text/markdown',sourceEventDate:{value:'2026-12-10',basis:'event'}});await store.settled();assert.equal((await store.get(item.id)).eventDate.value,'2026-12-10');await store.update(item.id,{eventDate:'2026-12-01'});store.scheduleTitle(await store.get(item.id));await store.settled();assert.equal((await store.get(item.id)).eventDate.method,'manual');assert.equal((await store.get(item.id)).eventDate.value,'2026-12-01');
+ }finally{await rm(root,{recursive:true,force:true});}
+});

@@ -25,7 +25,7 @@ test('token rotation retries once, unavailable machines and failed jobs have act
  const failed=client(path=>path.endsWith('/codebases')?catalog:{id:'job123',status:'error',error_info:{title:'unsafe diagnostics'}});await assert.rejects(failed.api.query({source:'/repo'},{action:'ask',question:'test'}),/could not answer/);
 });
 test('polling is bounded and revoked access stops further requests',async()=>{
- let clock=0;const c=client(path=>path.endsWith('/codebases')?catalog:{id:'job123',status:'running'},{now:()=>clock,sleep:async()=>{clock+=2000;},timeout:3000});await assert.rejects(c.api.query({source:'/repo'},{action:'ask',question:'test'}),/three minutes/);assert.ok(c.calls.length<=4);
+ let clock=0;const c=client(path=>path.endsWith('/codebases')?catalog:{id:'job123',status:'running'},{now:()=>clock,sleep:async()=>{clock+=2000;},timeout:3000});const pending=await c.api.query({source:'/repo'},{action:'ask',question:'test'});assert.equal(pending.status,'pending');assert.equal(pending.jobId,'job123');assert.ok(c.calls.length<=4);
  let allowed=true;const revoked=client(path=>{if(path.endsWith('/ask'))allowed=false;return path.endsWith('/codebases')?catalog:{id:'job123',status:'running'};});await assert.rejects(revoked.api.query({source:'/repo'},{action:'ask',question:'test',authorize:async()=>{if(!allowed)throw Error('revoked');}}),/revoked/);assert.equal(revoked.calls.length,2);
 });
 test('topic permission follows UUID and exact destination; archive/remove/relink revoke access without mutations',async()=>{
@@ -39,4 +39,27 @@ test('both graph presentations show an accessible badge only when linked',()=>{
  const n={id:'topic',title:'Repository',width:160,height:64,x:0,y:0,parent:'root',depth:1,lines:['Repository'],hiddenCount:4},before=structuredClone(n);
  for(const renderer of [cityMarkup,graphNodeMarkup]){const options={scale:.5,selected:false,color:'#333'};assert.doesNotMatch(renderer(n,options),/codebase-badge/);const html=renderer(n,{...options,codebase:true});assert.match(html,/aria-label="Linked to Codeviz"/);assert.match(html,/class="cluster"/);}
  assert.deepEqual(n,before);
+});
+
+test('slow questions remain resumable and retries never submit a second job',async()=>{
+ let clock=0,done=false;const c=client(path=>path.endsWith('/codebases')?catalog:path.endsWith('/ask')?{id:'job123',status:'queued'}:done?{status:'done',result:{answer:'Finished evidence',revision:'rev'}}:{status:'running'},{now:()=>clock,sleep:async()=>{clock+=2000;},timeout:3000});
+ const first=await c.api.query({source:'/repo'},{action:'ask',question:'Slow question'});assert.equal(first.status,'pending');
+ assert.equal((await c.api.query({source:'/repo'},{action:'ask',question:'Slow question'})).status,'pending');assert.equal(c.calls.filter(c=>c.path.endsWith('/ask')).length,1);
+ await assert.rejects(c.api.query({source:'/repo',backend:'box1'},{action:'status',jobId:first.jobId}),/no longer tracked/);
+ done=true;const result=await c.api.query({source:'/repo'},{action:'status',jobId:first.jobId});assert.equal(result.text,'Finished evidence');assert.equal(result.status,'done');assert.equal(c.calls.filter(c=>c.path.endsWith('/ask')).length,1);
+});
+test('a revoked pending job cannot be checked again',async()=>{
+ let clock=0;const c=client(path=>path.endsWith('/codebases')?catalog:{id:'job123',status:'running'},{now:()=>clock,sleep:async()=>{clock+=2000;},timeout:1000});const pending=await c.api.query({source:'/repo'},{action:'ask',question:'Slow'}),before=c.calls.length;await assert.rejects(c.api.query({source:'/repo'},{action:'status',jobId:pending.jobId,authorize:async()=>{throw Error('revoked');}}),/revoked/);assert.equal(c.calls.length,before);
+});
+
+test('repository discovery supports exact connected codebases outside the current artifact',async()=>{
+ const c=client(path=>path.endsWith('/codebases')?catalog:{id:'job123',status:'done',result:{answer:'Remote source evidence'}});
+ const repos=await c.api.repositories();assert.deepEqual(repos.map(r=>r.codebaseId),['local/repo','box1/repo']);assert.ok(repos.every(r=>!('path' in r)));
+ const result=await c.api.query({codebaseId:'box1/repo'},{action:'ask',question:'Compare the scheduler implementation'});assert.equal(result.codebase,'Remote repo');assert.equal(c.calls.at(-1).path,'/v1/codebases/box1/repo/ask');
+ await assert.rejects(c.api.query({codebaseId:'local/guessed'},{action:'overview'}),/exact codebaseId/);
+});
+test('repository queries allow unlinked codebases but preserve linked-topic opt-out and revocation',async()=>{
+ const node={id:'topic',uuid:'permanent',title:'Repo'},prefs={[codebasePreferenceKey(node.uuid)]:'/repo'};let remove=false;
+ const service=codebaseAgent({readGraph:async()=>({nodes:[node]}),readPreferences:async()=>prefs,client:{repositories:async()=>[{codebaseId:'local/other'}],query:async(target,{authorize})=>{await authorize({source:target.codebaseId==='local/other'?'/other':'/repo',machine:'local',aliases:['local']});if(remove){delete prefs[codebaseQueryKey(node.uuid)];await authorize();}return {text:'Answer',codebase:target.codebaseId};}}});
+ const owner={type:'artifact',id:'unrelated-artifact'};assert.equal((await service.tool(owner,{action:'repositories'})).repositories[0].codebaseId,'local/other');assert.equal((await service.tool(owner,{action:'ask',codebaseId:'local/other',question:'How?'})).codebase,'local/other');await assert.rejects(service.tool(owner,{action:'ask',codebaseId:'local/repo',question:'How?'}),/Enable Allow/);prefs[codebaseQueryKey(node.uuid)]='/repo';remove=true;await assert.rejects(service.tool(owner,{action:'ask',codebaseId:'local/repo',question:'How?'}),/revoked/);
 });

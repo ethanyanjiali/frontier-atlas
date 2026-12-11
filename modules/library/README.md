@@ -150,3 +150,7 @@ Graph windows and embedded Projects/Planning views load preferences independentl
 This policy applies only to flat workspace preferences, including recent-node shortcuts and legacy preference import. Layout snapshots, camera/Undo history and graph mutations retain strict conflict rejection. Cross-graph reads and read-only snapshots cannot write. Tests use two independent clients and a real temporary PresentationStore to exercise stale caches, concurrent/queued changes, business-rule errors, later recovery and graph identity isolation.
 
 Local intake catalog (2026-12-10): `intake-catalog.mjs` reads graph names and persisted read-only policy without starting graph backends or synchronizing registry labels. The last opened writable graph is preferred; otherwise use the first writable graph, or null. Malformed/unreadable policy fails closed for that graph. The receiving backend rechecks policy before writing. Catalog tests verify destination selection and unchanged registry bytes.
+
+### Reader and intake fixes — 2026-12-10
+
+Planning source projection resolves canonical or legacy .pdf object filenames, lists associated files, and supports fileKey, offset/limit and pageStart for originals and supplements. Responses supply continuation and explicit partial-coverage notices rather than silently clipping at 24k characters. It remains read-only and graph-scoped.

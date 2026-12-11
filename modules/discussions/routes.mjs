@@ -1,3 +1,4 @@
+import {MESSAGE_MAX_CHARS} from '../../lib/conversation-input.mjs';
 import {HttpError,readJson,sendJson} from '../../lib/http.mjs';
 import {entity,text} from './store.mjs';
 
@@ -26,7 +27,7 @@ export function discussionRoutes({ready,context,agent,beforeRead=async()=>{}}){r
     if(b.effort!==undefined){if(t.run?.status==='running')throw new HttpError('Wait for the current reply before changing effort.',409);t.effort=b.effort;}
     if(b.model!==undefined){t.effort=b.effort??null;if(t.run?.status==='running')throw new HttpError('Wait for the current reply before changing models.',409);t.model=b.model;}
     if(b.title!==undefined){t.title=text(b.title,160);t.titleManual=true;}
-    if(b.composer!==undefined)t.composer=text(b.composer);
+    if(b.composer!==undefined)t.composer=text(b.composer,MESSAGE_MAX_CHARS);
     if(b.draft!==undefined){if(b.draftVersion!==t.draftVersion)throw new HttpError('Draft changed. Reload before saving.',409);t.draft=text(b.draft);t.draftVersion++;}
     if(b.removeContext!==undefined)t.contexts=t.contexts.filter(c=>c.id!==b.removeContext);
   }));}
