@@ -1,5 +1,34 @@
 [
   {
+    "tag_name": "v1.1.2",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.1.2",
+    "body": "# Atlas 1.1.2 — Clearer conversations and reliable settings\n\n- Fix Settings save failing during backend restart because of an undefined interruption flag. Restore graph windows and routes after a graceful restart.\n- Repair the Integrations settings layout and give each settings section a distinct icon.\n- Move conversation model and effort controls into a spacious responsive composer footer. Remove empty status spacing and Planning’s unused layout row.\n- Share compact mention rows and @ button styling between Planning and discussions. Discussions can mention Atlas sources or select an exact repository through a separate Codeviz picker; queued messages retain their references.\n- Add an enabled-by-default Codeviz integration toggle in Settings. Disabling hides connection controls and graph badges and blocks queries, launches and incoming exports without deleting saved connections or artifacts.\n- Expand generated HTML diagrams to their content height instead of trapping them in a fixed-height scrolling frame, while preserving sandbox restrictions.\n- Pan the graph automatically near viewport edges while dragging a node, so branches can be moved to off-screen parents.\n\n## Installation\n\nmacOS Apple Silicon, macOS 13 or newer. Developer ID signed and Apple notarized. Update through Settings → App → Download, install and restart, or download the ZIP. Libraries and credentials are preserved. Chrome and mobile releases are unchanged.\n\n## Verification\n\nOffline regression and provider-contract suites, isolated composer/settings/diagram fixtures, packaged runtime checks, source/archive privacy audits, signing and notarization checks gate publication. No personal library or private Git history is included.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-1.1.2-mac-arm64.zip",
+        "size": 202116002,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.2/Atlas-1.1.2-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.2/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 1729,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.2/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.2/SHA256SUMS"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.1.1",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.1.1",
     "body": "# Atlas 1.1.1 — Reliable reading and conversations\n\n- Recover saved PDFs whose filenames include the PDF extension. Show useful preview errors and keep explicit Close and Back controls available in standalone previews.\n- Let agents continue reading long transcripts and PDFs through explicit text/page continuation, with file inventories and clear partial-coverage explanations.\n- Fix conversation send-icon contrast and attachment-button overlap with long text.\n- Accept questions up to 100,000 characters in discussions, Planning and Study. Preserve complete messages instead of silently shortening Planning questions; bound queued text separately.\n- Reduce native Codex follow-up polling latency. Fresh idle messages still start immediately after saving.\n- Offer wait-until-finished or stop-work options when quitting/restarting with background agents active. Saved data is retained; interrupted responses may need retrying.\n- Keep slow Codeviz questions pending rather than failing after three minutes. Follow-up status checks reuse the existing job, and agents can discover other connected codebases. Pending-job tracking lasts for the current Atlas backend session.\n- Preserve supplied document dates in Codeviz intake and avoid duplicate imports when only the export timestamp changes.\n\n## Installation\n\nmacOS Apple Silicon, macOS 13 or newer. Developer ID signed and Apple notarized. Update through Settings → App → Download, install and restart, or download the ZIP. Existing libraries and credentials are preserved. Chrome and mobile versions are unchanged.\n\n## Verification\n\nOffline regression and provider-contract suites, isolated desktop fixtures, packaged runtime checks, source/archive privacy audits, signing and notarization checks gate publication. No personal library or private Git history is included.\n",
