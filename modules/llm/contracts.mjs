@@ -5,6 +5,7 @@ export const featureContracts=Object.freeze({
  'planning.priorityLinks':{role:'conversation',output:'taskIds; advisory matching of supplied active tasks to a priority'},
  'planning.closure':{role:'conversation',output:'summary, situation, note, readUrls; closed-task outcome grounded in supplied links'},
  'planning.turn':{role:'conversation',output:'answer or Planning application tool request; graph-scoped planning with provider-native source access'},
+ 'artifact.read-images':{role:'generation',modelClass:'economy',output:'pages[] with index, text, visualDescription, status, limitations; saved image evidence before summary synthesis'},
  'artifact.enrich':{role:'generation',modelClass:'economy',output:'title, summary, eventDate'},
  'artifact.suggest-topics':{role:'generation',modelClass:'economy',output:'suggestions[] with node id and reason'},
  'artifact.find-podcast-transcript':{role:'conversation',output:'podcast boolean and candidate transcript URLs for the exact episode'},

@@ -100,3 +100,9 @@ Protocol references checked for this revision: [Muse overview](https://dev.meta.
 2026-12-10: Dashboard research workers request the existing `modelClass: economy` selection with no explicit tile model/effort override. The configured provider's economy model and supported effort apply; planning/design remain selected-model calls. No provider or billing fallback is introduced. A deterministic supported stock-source refresh bypasses the LLM entirely.
 
 2026-12-10: Conversation Request adds optional getFollowUps/acknowledgeFollowUps callbacks plus typed AbortSignal. Providers may steer the active turn at safe boundaries and acknowledge only accepted message IDs. Unsupported adapters ignore the callbacks; host loops handle delivery before the next generation. This adds no tools or permissions to restricted generation and never switches providers.
+
+2026-12-12: `artifact.read-images` uses the configured economy generation model to return indexed saved-image text, visual descriptions and coverage. Artifacts sends two images per call with bounded concurrency before text synthesis; providers must honor the images and JSON schema. No tools, web access, provider fallback or API-key billing are enabled. The exported private-provider contract/guide includes this purpose.
+
+### Codex privacy preferences
+
+Restricted Codex generation and project checks explicitly disable built-in analytics and feedback even when the command ignores user configuration. Interactive clients also have their own settings. These options do not prevent a hosted provider from receiving requests, processing their contents or retaining permitted logs. Training preferences belong to the provider account. Verify with `node --test modules/llm/codex.test.mjs modules/agent-sessions/sessions.test.mjs`.

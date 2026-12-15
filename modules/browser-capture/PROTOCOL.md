@@ -1,4 +1,4 @@
-# Desktop capture protocol v2 (extensions 0.3.x–0.4.x)
+# Desktop capture protocol v2
 
 Chrome calls native host `local.atlas.capture` with `{version:2,action,...}`. Host registration allows only extension `cckbedhfglioiafefpnioniepbpdaefn`; credentials never enter the extension. Messages use uint32 little-endian byte length plus UTF-8 JSON; input is capped at 46 MiB (32 MiB PDF base64 plus metadata), replies are small. The local socket is mode 0600 within the app profile. The desktop retains its authenticated ephemeral HTTP backend; native IPC is a narrow adapter, not a general HTTP proxy.
 
@@ -8,6 +8,10 @@ Chrome calls native host `local.atlas.capture` with `{version:2,action,...}`. Ho
 - All failures return `{error}`. No credentials, arbitrary local paths, arbitrary backend endpoints or executable commands can be requested. Caller-supplied graph IDs are validated against the selected library by the normal catalog resolver.
 
 A newly launched app must finish setup before capture. Native registration occurs when the packaged macOS app opens; debug instances do not register a host. 0.2.x desktop binaries lack this bridge and cannot use extension 0.3.0. App and extension versions remain independent; protocol v2 is the compatibility contract.
+
+## Report provenance (local development)
+
+Both routes use the existing v2 `upload` action. Published Claude reports keep their public HTTPS viewer URL in the normal `chrome-print` capture field. Local HTML reports use `{"protocolVersion":1,"method":"chrome-print","local":true,"title":"Report"}` with a PDF and no `url`. The title is a nonempty file stem of at most 150 characters without separators or control characters. The desktop never receives a source path to open. Local captures bypass URL import and URL deduplication. Older backends may reject the missing URL and need refreshing.
 
 ---
 

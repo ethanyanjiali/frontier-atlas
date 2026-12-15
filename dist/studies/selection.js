@@ -9,9 +9,15 @@ export function sourceSelection(host, selected){
   if(range.compareBoundaryPoints(Range.END_TO_END,clipped)<0)clipped.setEnd(range.endContainer,range.endOffset);
   if(clipped.collapsed||!clipped.toString().length)continue;
   const prefix=document.createRange();prefix.selectNodeContents(block);prefix.setEnd(clipped.startContainer,clipped.startOffset);
-  const start=Number(block.dataset.start)+prefix.toString().length;
-  parts.push({start,end:start+clipped.toString().length});
+  const from=prefix.toString().length,to=from+clipped.toString().length;
+  parts.push({start:sourceOffset(block,from),end:sourceOffset(block,to,true)});
  }
  if(!parts.length)return null;
  return {start:Math.min(...parts.map(p=>p.start)),end:Math.max(...parts.map(p=>p.end)),rect:range.getBoundingClientRect()};
+}
+
+// Markdown removes syntax and decodes entities; PDF/plain spans remain linear.
+export function sourceOffset(block,index,end=false){
+ if(block.dataset.sourceMap){const map=JSON.parse(block.dataset.sourceMap);return end?map[Math.max(0,index-1)]?.[1]:map[index]?.[0];}
+ return Number(block.dataset.start)+index;
 }

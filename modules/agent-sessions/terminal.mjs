@@ -39,7 +39,11 @@ async function replaceContext(contextFile,markdown,contextRoot){
 export function terminalLauncher({readConfig,runner,resolveBinary,sessionReference=s=>s.reference,env,platform=process.platform,createThread=createCodexThread,createAntigravity=createAntigravitySession,now=Date.now,profile={},contextRoot=defaultContextRoot()}){
  const starting=new Map(),contexts=new Map();
  const profileIdentity=()=>({processNames:profile.executable?[basename(profile.executable)]:[],prefixArgs:profile.args||[]});
- const contextPaths=session=>contexts.get(session.client+':'+sessionReference(session))||(session.contextFile?[session.contextFile]:[]);
+ // A manually attached conversation may have been launched by a different project.
+ const contextPaths=session=>{
+  const saved=session.contextFile?[session.contextFile]:[];
+  return session.pinned?saved:contexts.get(session.client+':'+sessionReference(session))||saved;
+ };
  async function executable(client){const config=await readConfig();if(config.provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');if(!['codex','claude-code','grok','antigravity'].includes(client))throw Error('Terminal launch is available for Codex, Claude Code, Grok Build and Antigravity.');const binary=profile.executable?await resolveBinary(profile.executable):client==='codex'&&config.codexBinary&&config.codexBinary!=='codex'?config.codexBinary:await resolveBinary(client==='codex'?'codex':client==='grok'?'grok':client==='antigravity'?'agy':'claude');if(!isAbsolute(binary))throw Error('Install '+(client==='codex'?'Codex':client==='grok'?'Grok Build':client==='antigravity'?'Antigravity CLI (agy)':'Claude Code')+' on this Mac first.');try{await access(binary,constants.X_OK);}catch{throw Error('The selected agent executable is unavailable.');}return binary;}
  return {
   async isRunning(session){
@@ -53,7 +57,7 @@ export function terminalLauncher({readConfig,runner,resolveBinary,sessionReferen
    if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');
    const reference=sessionReference(session),key=session.client+':'+reference,opening=starting.get(key);
    if(opening&&now()-opening.at>=5000)starting.delete(key);
-   return focusRunningTerminal({client:session.client,reference,...profileIdentity()},runner,{startingTTY:starting.get(key)?.tty,onFound:processes=>{const paths=processes.map(p=>p.contextFile).filter(Boolean);if(paths.length)contexts.set(key,paths);}});
+   return focusRunningTerminal({client:session.client,reference,...profileIdentity()},runner,{startingTTY:starting.get(key)?.tty,onFound:processes=>{const paths=processes.map(p=>p.contextFile).filter(Boolean);if(paths.length&&!session.pinned)contexts.set(key,paths);}});
   },
   async refreshContext(session,markdown){
    const paths=[...new Set(contextPaths(session))];if(!paths.length)return false;
@@ -72,7 +76,7 @@ export function terminalLauncher({readConfig,runner,resolveBinary,sessionReferen
    const remembered=contextPaths(session)[0],directory=remembered?dirname(remembered):await mkdtemp(join(await privateRoot(contextRoot),'atlas-agent-context-'));
    if(!remembered)await chmod(directory,0o700);
    const contextFile=remembered||join(directory,'CONTEXT.md');let restore;
-   try{restore=await replaceContext(contextFile,markdown,contextRoot);const command=terminalCommand({...prepared,reference:session.reference,contextFile,fresh,prefixArgs:profile.args||[]});const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});if(result.code!==0)throw Error('Could not open Terminal. Allow Atlas to control Terminal in macOS Automation settings, then retry.');const key=session.client+':'+session.reference;contexts.set(key,[contextFile]);const tty=result.stdout?.trim();if(/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty||''))starting.set(key,{tty,at:now()});return {opened:true,contextFile};}
+   try{restore=await replaceContext(contextFile,markdown,contextRoot);const command=terminalCommand({...prepared,reference:session.reference,contextFile,fresh,prefixArgs:profile.args||[]});const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});if(result.code!==0)throw Error('Could not open Terminal. Allow Atlas to control Terminal in macOS Automation settings, then retry.');const key=session.client+':'+session.reference;if(!session.pinned)contexts.set(key,[contextFile]);const tty=result.stdout?.trim();if(/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty||''))starting.set(key,{tty,at:now()});return {opened:true,contextFile};}
    catch(error){if(restore)await restore();if(!remembered)await rm(directory,{recursive:true,force:true});throw error;}
   },
   // Projects replaces live credentials with an offline notice before closing.

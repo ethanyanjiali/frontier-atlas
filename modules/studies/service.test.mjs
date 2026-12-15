@@ -130,3 +130,53 @@ test('Study includes queued follow-ups in the current conversation before saving
  assert.deepEqual(requests[1].conversation.filter(m=>m.role==='user').map(m=>m.text),['Initial','More detail']);
  assert.deepEqual((await options.threadStore.get(a.id)).messages.filter(m=>m.role==='assistant').map(m=>m.text),['Updated']);
 }));
+
+const studyCatalog=()=>({defaultModel:'base',defaultEffort:'low',models:[
+ {id:'base',efforts:['low','medium']},{id:'deep',efforts:['high','xhigh']}
+]});
+test('Study sends per-thread choices, restores them on reopen and shares changes with artifact discussions',()=>fixture(async(s,options)=>{
+ const requests=[],generate=s.conversation.generateText;
+ s.conversation.models=studyCatalog;
+ s.conversation.generateText=async request=>{requests.push([request.model,request.reasoningEffort]);return generate(request);};
+ await s.open(id);await s.annotate(id,{start:0,end:9});
+ const a=(await s.get(id)).annotations[0];
+ await s.ask(id,a.id,{text:'Explain',model:'deep',effort:'xhigh'});await s.settled();
+ const reopened=await new StudyService(options).init();
+ const saved=(await reopened.get(id)).annotations[0];
+ assert.equal(saved.model,'deep');assert.equal(saved.effort,'xhigh');
+ assert.equal(saved.messages.at(-1).effort,'xhigh');
+ await reopened.ask(id,a.id,{text:'Again'});await reopened.settled();
+ await reopened.ask(id,a.id,{text:'Diagram',insert:true,model:'base'});await reopened.settled();
+ const changed=await options.threadStore.get(a.id);
+ assert.equal(changed.model,'base');assert.equal(changed.effort,'low');
+ assert.equal((await reopened.get(id)).annotations[0].insertions.length,1);
+ const other=await options.threadStore.create({type:'artifact',id},'Another discussion');
+ await options.threadStore.update(other.id,t=>{t.model='base';t.effort='medium';t.messages.push({id:'first',role:'user',text:'Question'});});
+ const shared=(await reopened.get(id)).annotations.find(v=>v.threadId===other.id);
+ assert.equal(shared.model,'base');assert.equal(shared.effort,'medium');
+ await reopened.ask(id,other.id,{text:'Follow up'});await reopened.settled();
+ assert.deepEqual(requests,[['deep','xhigh'],['deep','xhigh'],['base','low'],['base','medium']]);
+}));
+test('Study validates model and effort and keeps queued messages on the active run',()=>fixture(async(s,options)=>{
+ const requests=[];let release,enter;
+ const started=new Promise(resolve=>enter=resolve),waiting=new Promise(resolve=>release=resolve);
+ s.conversation={models:studyCatalog,generateText:async r=>{
+  requests.push([r.model,r.reasoningEffort]);enter();await waiting;
+  return {text:JSON.stringify({text:'Explanation',html:''})};
+ }};
+ await s.open(id);await s.annotate(id,{start:0,end:9});
+ const a=(await s.get(id)).annotations[0];
+ await assert.rejects(s.ask(id,a.id,{text:'Invalid',model:'missing'}),/available model/);
+ await assert.rejects(s.ask(id,a.id,{text:'Invalid',model:'deep',effort:'low'}),/supported effort/);
+ assert.equal((await s.get(id)).annotations[0].messages.length,0);
+ assert.deepEqual((await options.threadStore.all()).threads,{});
+ await s.ask(id,a.id,{text:'Initial',model:'deep',effort:'high'});await started;
+ try{
+  await assert.rejects(s.ask(id,a.id,{text:'Change',model:'base',effort:'low'}),{status:409});
+  await s.ask(id,a.id,{text:'Queued'});
+  const t=await options.threadStore.get(a.id);
+  assert.deepEqual([t.run.model,t.run.effort],['deep','high']);
+  assert.deepEqual(t.messages.map(m=>m.text),['Initial','Queued']);
+ }finally{release();await s.settled();}
+ assert.deepEqual(requests,[['deep','high'],['deep','high']]);
+}));

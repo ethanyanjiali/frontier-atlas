@@ -18,8 +18,8 @@ test('Codeviz-generated remote and diagram links retain their complete destinati
  assert.deepEqual(codebaseTarget(input),expected);
  assert.deepEqual(Object.fromEntries(new URL(codebaseUrl(input)).searchParams),expected);
  const saved=codebaseShortcut(input);assert.deepEqual(codebaseTarget(saved),expected);assert.equal(codebaseShortcut(saved),saved);
- const pasted='codeviz: //open?source=%2Fdata%2Fusers%2Ftest%2Fsource%2Fcode%2Fsglang%2Fsrc&backend=devvm26553.example.test';
- assert.deepEqual(codebaseTarget(codebaseShortcut(pasted)),{source:'/data/users/test/source/code/sglang/src',backend:'devvm26553.example.test'});
+ const pasted='codeviz: //open?source=%2Fdata%2Fusers%2Ftest%2Fsource%2Fcode%2Fsglang%2Fsrc&backend=build-01.example.test';
+ assert.deepEqual(codebaseTarget(codebaseShortcut(pasted)),{source:'/data/users/test/source/code/sglang/src',backend:'build-01.example.test'});
  assert.ok(codebaseShortcut(pasted).startsWith('codeviz://open?'));
  assert.equal(codebaseShortcut('codeviz://open?source=%2Flocal%2Frepo'),'/local/repo','Legacy local preferences remain paths');
  for(const prefix of ['codeviz:open','codeviz:///open','codeviz://open/'])assert.equal(codebaseTarget(prefix+'?source=%2Frepo&select=part').sel,'part');

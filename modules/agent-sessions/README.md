@@ -4,7 +4,7 @@ Starts/resumes one external session in Terminal and queries a connected session 
 
 ## Files and public interface
 
-- `index.mjs`: `agentSessions({readConfig,runner?,env?,home?,clients?})` returns `list()`, `supports(client)`, `key(session) -> Promise<string>`, `resolve(session) -> Promise<session>`, `activity(session)`, `ask(session,question,checkpoint?) -> {text,client,sessionId,sourceSessionId?}` and `terminal`.
+- `index.mjs`: `agentSessions({readConfig,runner?,env?,home?,clients?})` returns `list()`, `supports(client)`, `key(session) -> Promise<string>`, `resolve(session) -> Promise<session>`, `activity(session,{refresh?}?)`, `ask(session,question,checkpoint?) -> {text,client,sessionId,sourceSessionId?}` and `terminal`.
 - `terminal.mjs`: native folder selection, quoted Terminal commands, private durable context handoff files and failed-launch cleanup.
 - `terminal-focus.mjs`: exact interactive-session process/TTY lookup and existing Terminal tab focus, without reading terminal contents or sending input.
 - `codex-thread.mjs`: creates a durable native Codex thread through its local app-server, without a model turn.
@@ -111,3 +111,7 @@ The reader retains a bounded recent tail of user/assistant text, combines stream
 Manual checks and the existing three-day automatic fallback are supported. Antigravity does not yet expose a lightweight activity probe here, so the 32 KiB activity trigger remains Codex/Claude-only. Claims in saved messages remain agent evidence, not independent verification of files or tests.
 
 Validation: temporary subprocess tests cover exact identity, chunked Unicode, excluded reasoning/tools/foreign-session messages, denied capability requests, empty/missing/bounded history and custom launchers. Project regression tests preserve Codex history when switching to Antigravity, feed saved evidence into a custom Atlas provider, and attribute the new report to the current connection. Read-only live acceptance on the user's requested connected Antigravity conversation returned user/assistant history successfully, without a prompt or model turn; no personal text or identifiers are included in fixtures.
+
+### 2026-12-14 — Exact Claude Code session override
+
+An explicitly selected Claude Code connection with `pinned:true` uses its exact native UUID for status, focus, Open, activity, concurrency keys and progress reports. Unpinned sessions retain verified continuation discovery. `activity(session,{refresh:true})` bypasses both positive and negative caches for a new selection. This checks local file metadata only. It cannot confirm the contents, login state or availability of a future CLI resume. Pinned connections use only their own saved context path so a process or cached path from another connection cannot redirect a handoff. The continuation fixture verifies a pin when a longer descendant exists and a previously missing log has just appeared.

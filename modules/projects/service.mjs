@@ -48,6 +48,43 @@ export class Projects{
  return this.store.change(id,input.version,p=>{if(entry){if(closureStatuses.includes(p.status))throw new HttpError('This project is already closed. Reopen it before closing again.',409);if(p.progress.length>=5000)throw new HttpError('Progress history limit reached.',413);p.progress.push(entry);}Object.assign(p,patch);return p;});}
  async closeProject(id,input){if(!closureStatuses.includes(input.status))throw new HttpError('Choose Complete or Abandon.');return this.update(id,{version:input.version,status:input.status,note:input.note,artifactIds:input.artifactIds});}
  async addSession(id,input){await this.writable();if(this.checks.jobs.has(id)||this.launches.has(id))throw new HttpError('Wait for the agent operation to finish.',409);const value=session(input);if(!Number.isSafeInteger(input.version))throw new HttpError('Reload the project before saving.',409);const updated=await this.store.change(id,input.version,p=>{if(p.sessions.length>=100)throw new HttpError('Session limit reached.',413);const s={...value,id:randomUUID(),createdAt:new Date().toISOString()};p.sessions.push(s);p.currentSessionId=s.id;delete p.contextRevoked;delete p.progressCheck;delete p.activityBaseline;return p;});this.bridge.revoke(id);return updated;}
+ async changeSession(id,input){
+  await this.writable();
+  const available=()=>{
+   if(this.checks.jobs.has(id)||this.launches.has(id))throw new HttpError('Wait for the agent operation to finish.',409);
+  };
+  available();
+  const previous=await this.store.get(id);
+  if(input.version!==previous.version)throw new HttpError('Project changed. Reload before switching sessions.',409);
+  const current=previous.sessions.find(s=>s.id===previous.currentSessionId);
+  if(current?.client!=='claude-code'||!(current.reference||current.url))throw new HttpError('Connect Claude Code before changing its session.',409);
+  const reference=text(input.reference??'',200).toLowerCase();
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(reference))throw new HttpError('Paste the full Claude Code session ID, including the hyphens.');
+  if(current.pinned&&current.reference===reference)throw new HttpError('This session is already connected.');
+  // Keep the old record for checkpoint attribution. Never inherit its handoff path.
+  const next=session({client:current.client,label:current.label,directory:current.directory,reference,pinned:true});
+  const activity=await this.sessions?.activity?.(next,{refresh:true});
+  if(!activity?.bytes)throw new HttpError('Could not find a unique saved Claude Code session with that ID on this Mac. Check the ID and try again.',422);
+  await this.writable();
+  const updated=await this.store.change(id,input.version,p=>{
+   available();
+   if(p.sessions.length>=100)throw new HttpError('Session limit reached.',413);
+   p.currentSessionId=randomUUID();
+   p.sessions.push({...next,id:p.currentSessionId,createdAt:new Date().toISOString()});
+   delete p.contextRevoked;
+   delete p.progressCheck;
+   delete p.activityBaseline;
+   p.sharedContext=null;
+   delete p.lastSharedAt;
+   return p;
+  });
+  this.bridge.revoke(id);
+  // Retire only the saved path, even when automatic continuation resolution is ambiguous.
+  current.pinned=true;
+  try{await this.connectionNotice(previous,'This project switched to a different Claude Code session.');}
+  catch{console.warn('The previous project token was revoked but its offline notice could not be written.');}
+  return updated;
+ }
  async selectSession(id,input){await this.writable();if(this.checks.jobs.has(id)||this.launches.has(id))throw new HttpError('Wait for the progress check to finish.',409);if(!Number.isSafeInteger(input.version))throw new HttpError('Reload the project before saving.',409);const updated=await this.store.change(id,input.version,p=>{if(!p.sessions.some(s=>s.id===input.sessionId))throw new HttpError('Session not found.',404);p.currentSessionId=input.sessionId;delete p.contextRevoked;delete p.progressCheck;delete p.activityBaseline;return p;});this.bridge.revoke(id);return updated;}
  async progress(id,input,sessionId=null){await this.writable();const note=text(input.text,12000);if(!note)throw new HttpError('Write a progress note.');const revision=text(input.contextRevision||'',80);return this.store.change(id,undefined,p=>{if(sessionId&&p.currentSessionId!==sessionId)throw new HttpError('Session no longer linked.',403);if(closureStatuses.includes(p.status))throw new HttpError('Reopen the project before adding progress.',409);if(p.progress.length>=5000)throw new HttpError('Progress history limit reached.',413);p.progress.push({id:randomUUID(),at:new Date().toISOString(),text:note,sessionId,actor:sessionId?'agent':'user',contextRevision:revision});return p;});}
  async addBranches(id,input){await this.writable();if(!Number.isSafeInteger(input.version))throw new HttpError('Reload the project before saving.',409);if(!Array.isArray(input.ids))throw new HttpError('Choose branches from the graph.');const branches=scope(input.ids.map(id=>({type:'node',id,descendants:true})));if(!branches.length)throw new HttpError('Choose at least one branch.');const catalog=await this.knowledge.catalog(),nodes=new Map(catalog.nodes.map(n=>[n.id,n]));for(const b of branches)if(!nodes.has(b.id))throw new HttpError('A selected branch is no longer available.',409);return this.store.change(id,input.version,p=>{for(const b of branches){let cursor=b.id;const seen=new Set();while(cursor&&!seen.has(cursor)){seen.add(cursor);if(p.excluded.some(e=>e.type==='node'&&e.id===cursor))throw new HttpError('This branch is excluded. Remove its exclusion first.',409);cursor=nodes.get(cursor)?.parentId;}const existing=p.scope.find(s=>s.type==='node'&&s.id===b.id);if(existing)existing.descendants=true;else p.scope.push(b);}scope(p.scope);return p;});}

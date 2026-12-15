@@ -14,3 +14,19 @@
 .atlas-reader th{background:#edf2e9;text-align:left}.atlas-reader thead{display:table-header-group}.atlas-reader tr{break-inside:avoid}
 .atlas-reader pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f3ef;padding:10pt;font-size:9pt}.atlas-reader a{color:#315c45;text-decoration:none}
 .atlas-reader blockquote{margin:12pt 0;padding:4pt 12pt;border-left:3pt solid #b9cbb2}
+
+/* Linked project cards and statistic tiles survive removal of publisher classes. */
+.atlas-reader [data-atlas-cards]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0;font:9.5pt/1.35 Arial,sans-serif}
+.atlas-reader [data-atlas-cards]>a{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere;break-inside:avoid;border:1px solid #d5dce2;border-radius:9px;padding:10px;color:#29333c}
+.atlas-reader [data-atlas-cards]>a>p:first-child{color:#647181;font-size:9pt;margin-bottom:0}
+.atlas-reader [data-atlas-cards]>a>h3{margin:5px 0 8px}
+.atlas-reader [data-atlas-cards]>a>span:last-child{color:#1262b2;margin-top:auto;font-weight:500}
+.atlas-reader dl:has(>div>dt+dd){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;break-inside:avoid}
+.atlas-reader dl>div:has(>dt+dd){display:flex;flex-direction:column;padding:11px;border:1px solid #e2e5e9;font:9pt/1.4 Arial,sans-serif;color:#505b69}
+.atlas-reader dl>div>dd{margin:0;order:-1;font-size:14pt;font-weight:600;color:#232e39}
+.atlas-reader a:has(>figure){display:block;break-inside:avoid}
+.atlas-reader figure:not([data-atlas-static-figure])>img:only-of-type{display:block;max-height:218mm;object-fit:contain;margin:auto}
+.atlas-reader li{break-inside:avoid;overflow-wrap:anywhere}
+.atlas-reader main:has([data-atlas-cards]){font:10pt/1.45 Arial,sans-serif}
+.atlas-reader main:has([data-atlas-cards]) h2{margin:13pt 0 6pt}
+.atlas-reader main:has([data-atlas-cards]) p{margin-bottom:6pt}

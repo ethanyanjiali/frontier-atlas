@@ -23,7 +23,7 @@ export function codexProvider({runner=run,env=process.env,models=codexModelCatal
       const directory=await mkdtemp(join(tmpdir(),'atlas-codex-'));
       try{
         const output=join(directory,'response.txt');
-        const args=['exec','--ignore-user-config','--ephemeral','--skip-git-repo-check','--sandbox','read-only','--color','never','--json','-c','approval_policy="never"','-c',`model_reasoning_effort="${reasoningEffort}"`,'-c','web_search="disabled"'];
+        const args=['exec','--ignore-user-config','--ephemeral','-c','analytics.enabled=false','-c','feedback.enabled=false','--skip-git-repo-check','--sandbox','read-only','--color','never','--json','-c','approval_policy="never"','-c',`model_reasoning_effort="${reasoningEffort}"`,'-c','web_search="disabled"'];
         for(const flag of ['shell_tool','unified_exec','apps','plugins','browser_use','computer_use','code_mode_host','view_image','goals'])args.push('--disable',flag);
         if(selected!=='codex-default')args.push('--model',selected);
         if(jsonSchema){const schema=join(directory,'schema.json');await writeFile(schema,JSON.stringify(jsonSchema),{mode:0o600});args.push('--output-schema',schema);}

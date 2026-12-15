@@ -1,13 +1,21 @@
+import {browserSource} from './source-pages.js';
 import {withSpacePage} from './space-page.js';
 import {scrollingScreenshot} from './scroll-capture.js';
 import {saveDesktopPage,nativeRequest} from './desktop.js';
 import {captureMetadata,printTab,printableCopy} from './capture.js';
 export async function saveCustom(chrome,input,{request=m=>nativeRequest(chrome,m)}={}){
+ if(input.url?.startsWith('file:'))throw Error('Use Print to PDF for local HTML reports.');
  const cap=await request({action:'capabilities'});if(!cap.customCapture)throw Error('Update Atlas desktop to use screenshots and custom capture. Automatic and PDF capture still work.');
  const result=await request({action:'custom-capture',graphId:cap.graphId,url:input.url,title:input.title||'',text:input.text||'',files:input.files||[],mode:input.mode||'custom'});if(!/^[0-9a-f-]{36}$/.test(result.id||''))throw Error('Atlas did not confirm the save.');return result.id;
 }
 export async function saveMode(chrome,tab,mode='auto',options={}){
+ if(!tab.url)throw Error('Chrome did not share this tab. For a local report, enable Allow access to file URLs in Save to Atlas → Details.');
  const sourceUrl=new URL(tab.url);
+ if(sourceUrl.protocol==='file:'){
+  if(!['auto','print'].includes(mode))throw Error('Use Save automatically or Print to PDF for a local HTML report.');
+  return saveDesktopPage(chrome,tab,options);
+ }
+ if(mode==='print'&&browserSource(tab.url)==='claude-artifact')return saveDesktopPage(chrome,tab,options);
  if(mode==='print'&&sourceUrl.protocol==='https:'&&sourceUrl.hostname==='huggingface.co'&&/^\/spaces\/[^/]+\/[^/]+\/?$/.test(sourceUrl.pathname))return saveDesktopPage(chrome,tab,options);
  if(mode==='auto'){try{return await saveDesktopPage(chrome,tab,options);}catch(error){if(error.code!=='GOOGLE_EXPORT_UNAVAILABLE')throw error;return saveMode(chrome,tab,'scroll-screenshot',{...options,googleFallback:true});}}
  const metadata=captureMetadata(tab),request=options.request||((m)=>nativeRequest(chrome,m));

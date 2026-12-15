@@ -30,6 +30,7 @@ Open http://127.0.0.1:4173. Requires Node.js 24+. Browser modules are buildless;
 - Stable UUID URLs restore node/artifact details and conversations on refresh.
 
 - **Workspace and Inbox:** resume saved work and conversations; review staged captures before Keep publishes them to the store.
+- **Calibre** — Click the books icon beside Study on a saved PDF or EPUB to link that artifact. **Artifact Store → Calibre** also lets you search for books, existing artifacts and topics. Manage the connection under **Settings → Integrations → Calibre**. Study prefers its EPUB and keeps the original PDF available.
 - **Study and Excerpts:** read saved material, ask contextual questions, save personal notes, or explicitly highlight excerpts collected across artifacts.
 - **Planning:** graph-scoped priorities and task sections, shared assistant, linked source pills, context timeline and searchable archive.
 - **Dashboard:** saved visual tiles with conversations and entry-triggered refresh intervals.

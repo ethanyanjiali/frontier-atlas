@@ -7,7 +7,7 @@ import {Readable} from 'node:stream';
 import sharp from 'sharp';
 import {articleContent} from './article.mjs';
 import {safeSvg} from './svg.mjs';
-import {readingPdf} from './reading-pdf.mjs';
+import {readingPdf,figureUrl} from './reading-pdf.mjs';
 import {getDocumentProxy,getResolvedPDFJS} from 'unpdf';
 import {articleStylesheets} from './article-svg.mjs';
 import {boundedBytes} from './reading-pdf.mjs';
@@ -55,4 +55,25 @@ test('CSS retrieval bounds bytes/count and skips imports, credentials, disabled 
  const result=await articleStylesheets(html,'https://example.test/post',{readBytes:boundedBytes,capture:async()=>{calls++;return {mimeType:'text/css',stream:Readable.from(['x'.repeat(512*1024+1)])};}});
  assert.equal(calls,8);assert.equal(result.missing,10);assert.deepEqual(result.stylesheets,[]);
  const wrong=await articleStylesheets('<svg/><link rel="stylesheet" href="/login">','https://example.test/',{readBytes:boundedBytes,capture:async()=>({mimeType:'text/html',stream:Readable.from(['<p>Sign in</p>'])})});assert.equal(wrong.missing,1);
+});
+
+test('linked project cards stay together and full-size diagrams require an exact same-origin match',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'atlas-cards-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const base='https://example.org/article',src='/_next/image?url=%2Fdiagram.png&w=640&q=90';
+ for(const full of ['https://elsewhere.example/diagram.png','/other.png','/diagram.png?other=1']){
+  assert.equal(figureUrl({src,full},base).href,new URL(src,base).href);
+ }
+ const cards=['Delta','Echo','Foxtrot'].map(name=>'<a href="/project/'+name+'"><p>Layer</p><h3>'+name+'</h3><p>A change to the existing project.</p></a>').join('');
+ const html='<article><h1>Stack</h1><div>'+cards+'</div><a href="/diagram.png"><figure><img src="'+src+'"><figcaption>The stack</figcaption></figure></a></article>';
+ const path=join(root,'source');await writeFile(path,html);
+ const requests=[],png=await sharp({create:{width:50,height:80,channels:3,background:'#01479a'}}).png().toBuffer();
+ const pdf=await readingPdf({capture:async url=>{requests.push(url);return {stream:Readable.from([png]),mimeType:'image/png'};}})({source:{originalUrl:base},size:html.length,mimeType:'text/html'},path);
+ assert.deepEqual(requests,['https://example.org/diagram.png']);assert.equal(pdf.images,1);
+ const doc=await getDocumentProxy(new Uint8Array(pdf.bytes));
+ try{
+  const page=await doc.getPage(1),links=await page.getAnnotations(),labels=(await page.getTextContent()).items.filter(i=>['Delta','Echo','Foxtrot'].includes(i.str));
+  assert.equal(labels.length,3);assert.equal(new Set(labels.map(i=>i.transform[4])).size,3);
+  assert.ok(links.some(link=>link.url==='https://example.org/project/Echo'));
+ }finally{await doc.loadingTask.destroy();}
 });

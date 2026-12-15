@@ -26,3 +26,20 @@ test('continued conversation growth triggers the existing automatic policy witho
 });
 
 test('multiple native restarts follow a proven linear continuation chain',async t=>{const {home,save}=await fixture(t);await save(next,turns(next,4));await save(other,turns(other,6));assert.equal(await claudeContinuation({home})(old),other);});
+
+test('manual session pins bypass continuation selection across status, activity and reports',async t=>{
+ const {home,save}=await fixture(t),calls=[];
+ const sessions=agentSessions({home,env:{},runner:async(binary,args)=>{
+  calls.push(args);return {code:0,stdout:JSON.stringify({result:'Fixture'})};
+ }});
+ const pinned={client:'claude-code',reference:next,pinned:true};
+ assert.equal(await sessions.activity(pinned),null);
+ await save(next,turns(next,4));await save(other,turns(other,6));
+ assert.equal((await sessions.resolve({...pinned,pinned:false})).reference,other);
+ assert.equal((await sessions.resolve(pinned)).reference,next);
+ assert.equal(await sessions.key(pinned),'claude-code:'+next);
+ assert.equal((await sessions.activity(pinned,{refresh:true})).bytes,Buffer.byteLength(encode(turns(next,4))));
+ assert.equal(calls.length,0);
+ assert.equal((await sessions.ask(pinned,'Status?')).sessionId,next);
+ assert.equal(calls[0][calls[0].indexOf('--resume')+1],next);
+});

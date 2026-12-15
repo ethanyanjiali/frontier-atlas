@@ -81,3 +81,23 @@ test('unchanged history cannot generate repeated new baselines, but a continued 
  await service.checks.start(p.id);await service.checks.close();await service.checks.start(p.id);await service.checks.close();let saved=await service.store.get(p.id);assert.equal(saved.progress.length,1);assert.equal(saved.progressCheck.changed,false);
  native='22222222-2222-4333-8444-555555555555';activity={...activity,bytes:100000,modifiedAt:456};await service.checks.start(p.id);await service.checks.close();saved=await service.store.get(p.id);assert.equal(saved.progress.length,2);assert.equal(saved.currentState.evidence.sessionId,native);assert.equal(saved.currentState.evidence.sourceSessionId,reference);assert.deepEqual(saved.currentState.evidence.activity,activity);
 });
+
+test('no-change summaries do not advance the recorded timeline baseline',async t=>{
+ let callsToSummary=0;
+ const {service,p,calls}=await fixture(t,{generate:async request=>{
+  if(request.purpose==='projects.progress-question')return {text:JSON.stringify({question:'What changed since the timeline checkpoint?'})};
+  callsToSummary++;
+  return {text:JSON.stringify({summary:'An outreach draft is ready; it has not been sent.',delta:callsToSummary===1?'':'Drafted the outreach note; sending remains unconfirmed.',hasChanges:callsToSummary>1,blockers:'',nextStep:''})};
+ }});
+ await service.progress(p.id,{text:'Research kit completed.'},p.currentSessionId);
+ const baseline=(await service.store.get(p.id)).progress[0];
+ await service.checks.start(p.id);await service.checks.close();
+ let saved=await service.store.get(p.id);assert.equal(saved.progressCheck.changed,false);assert.equal(saved.progress.length,1);assert.match(saved.currentState.summary,/draft/);
+ await service.checks.start(p.id);await service.checks.close();
+ const secondQuestion=calls.filter(c=>c.purpose==='projects.progress-question')[1],secondReport=JSON.parse(calls.filter(c=>c.purpose==='projects.progress-summary')[1].input);
+ assert.equal(JSON.parse(secondQuestion.input).previous,baseline.text);assert.equal(secondReport.previous,baseline.text);assert.equal(secondReport.previousAt,baseline.at);assert.match(secondReport.lastCheck.summary,/not been sent/);
+ saved=await service.store.get(p.id);assert.equal(saved.progress.length,2);assert.equal(saved.progressCheck.changed,true);assert.match(saved.progress[1].text,/sending remains unconfirmed/);
+ await service.checks.start(p.id);await service.checks.close();
+ assert.equal(JSON.parse(calls.filter(c=>c.purpose==='projects.progress-summary')[2].input).previous,saved.progress[1].text);
+ assert.equal((await service.store.get(p.id)).progress.length,2,'repeated draft reports must not duplicate the timeline');
+});

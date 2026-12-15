@@ -14,7 +14,10 @@ export function articleContent(html,{stylesheets=[]}={}){
  const main=$('.available-content .body.markup').first().length?$('.available-content .body.markup').first():$('.body.markup').first().length?$('.body.markup').first():$('article').first().length?$('article').first():$('main').first().length?$('main').first():$('body');
  let recommendations=false;const blocks=[];main.find('h1,h2,h3,h4,p,li,pre,figcaption,img,svg,canvas,table,dl,div,dt,dd,[data-atlas-chart]').each((_,el)=>{const n=$(el),tag=el.tagName;if(/^h[1-4]$/.test(tag)&&/^keep reading$/i.test(n.text().trim()))recommendations=true;if(recommendations)return;if(n.parents('table,svg,pre,dl').length)return;if(tag==='div'&&(n.find('div,p,li,pre,h1,h2,h3,h4,figure,figcaption,img,svg,canvas,table,dl,dt,dd,section,article,[data-atlas-chart]').length||n.parents('p,li,figcaption,dt,dd').length))return;if(['p','li'].includes(tag)&&n.find('p,li').length)return;
   if(n.attr('data-atlas-chart')){const chart=charts.get(n.attr('data-atlas-chart'));blocks.push({type:'image',src:'chart:'+n.attr('data-atlas-chart'),chart,alt:chart.spec.description||'Chart'});return;}
-  if(tag==='img'){const src=n.attr('data-src')||n.attr('src');if(src)blocks.push({type:'image',src,alt:n.attr('alt')||''});return;}
+  if(tag==='img'){
+   const src=n.attr('data-src')||n.attr('src'),full=n.closest('figure').closest('a[href]').attr('href');
+   if(src)blocks.push({type:'image',src,alt:n.attr('alt')||'',...(full?{full}: {})});return;
+  }
   if(tag==='svg'){if(Number(n.attr('width'))>0&&Number(n.attr('width'))<=24&&Number(n.attr('height'))>0&&Number(n.attr('height'))<=24)return;blocks.push({type:'image',src:'inline-svg:'+blocks.length,svg:svgSnapshots.get(el)||$.html(el),alt:n.attr('aria-label')||n.find('title').first().text()||'Diagram'});return;}
   if(tag==='canvas'){blocks.push({type:'unsupported',text:'Embedded vector or interactive chart is not captured in this reading PDF.'});return;}
   if(tag==='dl'){
@@ -29,7 +32,8 @@ export function articleContent(html,{stylesheets=[]}={}){
    blocks.push({type:'table',rows,text:rows.map(row=>row.map(c=>c.text).join(' | ')).join('\n')});return;
   }
   const text=tag==='pre'?n.text().replace(/\u2060/g,'').replace(/\r\n/g,'\n').trimEnd():proseText(n);
-  if(text)blocks.push({...(n.attr('id')?.startsWith('atlas-page-')?{destination:n.attr('id')}:{ }),...(n.children('a').length===1&&n.children('a').text()===n.text()?{href:n.children('a').attr('href')}:{ }),type:/^h/.test(tag)?'heading':tag==='figcaption'?'caption':tag==='li'?'list':tag==='pre'?'code':'text',text});
+  const card=/^h[2-4]$/.test(tag)&&n.parent().is('a[href]')&&n.prev().is('p')&&n.next().is('p')?n.parent():null;
+  if(text)blocks.push({...(card?{href:card.attr('href'),card:{label:proseText(n.prev()),description:proseText(n.next())}}:{}),...(n.attr('id')?.startsWith('atlas-page-')?{destination:n.attr('id')}:{ }),...(n.children('a').length===1&&n.children('a').text()===n.text()?{href:n.children('a').attr('href')}:{ }),type:/^h/.test(tag)?'heading':tag==='figcaption'?'caption':tag==='li'?'list':tag==='pre'?'code':'text',text});
  });
  if(!blocks.length&&main.text().trim())blocks.push({type:'text',text:main.text().trim()});
  return {...captureCoverage(html),title:title.trim(),author:author?.trim()||'',published,blocks,text:[title,author,published,...blocks.filter(b=>b.text).map(b=>b.text)].filter(Boolean).join('\n\n')};

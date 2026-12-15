@@ -24,7 +24,27 @@ export function mountPdfReader({host,pages,source,markup,onLoaded=()=>{},zoom=1}
   try{const response=await fetch(page.url+'&layer=text&textVersion=3',{signal:AbortSignal.timeout(35000)});if(!response.ok)throw Error('Could not load selectable PDF text.');const layer=await response.json();if(disposed)return;const items=verifiedPageItems(page,layer,source);const text=document.createElement('div');text.className='pdf-text-layer';const spans=items.map(item=>{const span=document.createElement('span');span.className='source-block';span.dataset.start=item.start;span.innerHTML=markup(item);text.append(span);return span;});el.append(text);const row={el,layer,items,spans};loaded.push(row);size(row);resize.observe(el);if(items.length)el.querySelector('.pdf-loading')?.remove();else el.querySelector('.pdf-loading').textContent='No selectable text on this page.';onLoaded();
   }catch(error){if(!disposed){const status=el.querySelector('.pdf-loading');if(status)status.textContent=error.message;}}
  }
- for(const page of pages){if(!isPdfPageUrl(page.url))continue;const figure=document.createElement('figure');figure.className='pdf-reader-page';figure.id='pdf-page-'+page.page;figure.dataset.page=page.page;const image=document.createElement('img');image.src=page.url;image.loading='lazy';image.draggable=false;image.alt='Original PDF page '+page.page;image.onload=()=>{if(!figure.style.height)figure.style.aspectRatio=image.naturalWidth+'/'+image.naturalHeight;};image.onerror=()=>{const status=figure.querySelector('.pdf-loading')||figure.appendChild(document.createElement('p'));status.className='pdf-loading';status.textContent='PDF page unavailable. The saved source may have changed.';};const label=document.createElement('span');label.className='pdf-page-number';label.textContent='Page '+page.page;const status=document.createElement('p');status.className='pdf-loading';status.textContent='Loading selectable page…';figure.append(image,label,status);host.append(figure);observer.observe(figure);qualityObserver.observe(figure);}
+ for(const page of pages){
+  if(!isPdfPageUrl(page.url))continue;
+  const figure=document.createElement('figure');
+  figure.className='pdf-reader-page';figure.id='pdf-page-'+page.page;figure.dataset.page=page.page;
+  const image=document.createElement('img');
+  image.loading='lazy';image.draggable=false;image.alt='Original PDF page '+page.page;
+  const label=document.createElement('span');label.className='pdf-page-number';label.textContent='Page '+page.page;
+  const status=document.createElement('p');status.className='pdf-loading';status.textContent='Loading selectable page…';
+  // Image and selectable text finish independently. Text success must not clear an image error.
+  const failure=document.createElement('p');failure.className='pdf-image-error';failure.setAttribute('role','status');
+  const retry=document.createElement('button');retry.type='button';retry.textContent='Retry';
+  failure.append('Could not display PDF page '+page.page+'. You can also read it in Structured view. ',retry);
+  retry.onclick=()=>{retry.disabled=true;image.src=page.url;};
+  image.onerror=()=>{if(disposed)return;retry.disabled=false;figure.append(failure);};
+  image.onload=()=>{
+   failure.remove();
+   if(!figure.style.height)figure.style.aspectRatio=image.naturalWidth+'/'+image.naturalHeight;
+  };
+  image.src=page.url;
+  figure.append(image,label,status);host.append(figure);observer.observe(figure);qualityObserver.observe(figure);
+ }
  layout();
  return {setZoom(value){const top=host.getBoundingClientRect().top,anchor=[...host.children].find(el=>el.getBoundingClientRect().bottom>top),before=anchor?.getBoundingClientRect(),fraction=before?(top-before.top)/before.height:0;currentZoom=normalizePdfZoom(value);layout();if(anchor){const after=anchor.getBoundingClientRect();host.scrollTo({top:host.scrollTop+after.top-top+fraction*after.height,behavior:'instant'});}return currentZoom;},update(){for(const row of loaded)row.spans.forEach((span,i)=>{const html=markup(row.items[i]);if(span.innerHTML!==html)span.innerHTML=html;});},destroy(){disposed=true;clearTimeout(qualityTimer);host.removeEventListener('wheel',wheel);observer.disconnect();qualityObserver.disconnect();resize.disconnect();}};
 }

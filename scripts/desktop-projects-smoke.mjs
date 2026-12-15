@@ -88,7 +88,12 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  service.checks.generation.generateText=async r=>({text:JSON.stringify(r.purpose==='projects.progress-question'?{question:'Recent progress?'}:{summary:'Automatic check finished while Projects was hidden.',delta:'Published the new fixture revision.',hasChanges:true,blockers:'',nextStep:'Review'})});
  await service.checks.start(p.id,{automatic:true});await service.checks.close();
  await run('document.getElementById("launch").click()');await wait(`${d}.querySelector('.current-state p')?.textContent==='Automatic check finished while Projects was hidden.'`);
- assert.match(await run(`${d}.querySelector('.progress-timeline').textContent`),/Published the new fixture revision/);service.checks.generation.generateText=originalGeneration;
+ assert.match(await run(`${d}.querySelector('.progress-timeline').textContent`),/Published the new fixture revision/);
+ assert.match(await run(`${d}.getElementById('progress-check-result').textContent`),/Timeline updated/);
+ const checkpointCount=(await service.store.get(p.id)).progress.length;
+ await run(`${d}.getElementById('check-progress').click()`);await wait(`${d}.getElementById('progress-check-result')?.textContent.includes('no new timeline update identified')`);
+ assert.equal((await service.store.get(p.id)).progress.length,checkpointCount);
+ service.checks.generation.generateText=originalGeneration;
 
  // Live branch membership changes without editing the project selection.
  catalog.artifacts.push({...catalog.artifacts[0],id:'new',title:'New impact evidence'});await run(`${d}.getElementById('refresh-context').click()`);await wait(`${d}.querySelectorAll('#context-list .source-card').length===3`);
@@ -130,6 +135,22 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  running=true;await run(`${d}.getElementById('agent-tab').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Show Claude Code')`);assert.equal(focusedCount,0);assert.equal(openedCount,1);await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').getAttribute('aria-busy')==='false'`);assert.equal(focusedCount,1);assert.equal(openedCount,1);assert.equal(preparedCount,1);running=false;await run(`${d}.getElementById('agent-tab').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Open Claude Code')`);
  await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').getAttribute('aria-busy')==='false'`);assert.equal(openedCount,2);assert.equal(createdCount,1);assert.equal(terminalCalls[1].session.reference,terminalCalls[0].session.reference);assert.equal(terminalCalls[1].handoff.fresh,false);
  failLaunch=true;await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('notice').textContent.includes('Fixture Terminal could not open')`);assert.equal(createdCount,1);assert.equal(preparedCount,3);
+ // Switch the existing project to a saved session without creating another Terminal or sending input.
+ const replacement='abcdef01-2222-4333-8444-555555555555';
+ service.sessions.activity=async s=>s.reference===replacement?{bytes:256}:null;
+ await run(`${d}.getElementById('change-session').click()`);
+ assert.equal(await run(`${d}.activeElement.id`),'session-reference');
+ if(process.env.ATLAS_SMOKE_SCREENSHOTS==='1'){await new Promise(r=>setTimeout(r,100));await writeFile('/private/tmp/atlas-projects-switch.png',(await win.webContents.capturePage()).toPNG());}
+ await run(`${d}.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);
+ assert.equal(await run(`${d}.getElementById('session-editor').open`),false);
+ await run(`${d}.getElementById('change-session').click();${d}.getElementById('session-reference').value='bad-id';${d}.getElementById('session-form').requestSubmit()`);
+ await wait(`${d}.getElementById('session-error').textContent.includes('full Claude Code')`);
+ await run(`${d}.getElementById('session-reference').value='${replacement}';${d}.getElementById('session-form').requestSubmit()`);
+ await wait(`${d}.getElementById('agent-reference').textContent==='${replacement}'`);
+ assert.equal(createdCount,1);assert.equal(openedCount,2);
+ assert.ok(![...service.bridge.tokens.values()].some(c=>c.projectId===planned.id));
+ failLaunch=false;await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').getAttribute('aria-busy')==='false'`);
+ assert.equal(terminalCalls.at(-1).session.reference,replacement);assert.equal(terminalCalls.at(-1).handoff.fresh,false);
  running=true;await run(`${d}.querySelector('[data-id="${p.id}"]').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Show Codex')`);assert.equal(focusedCount,1);
  await run(`${d}.getElementById('revoke').click()`);await wait(`${d}.querySelector('[data-agent="grok"]')!==null`);assert.equal((await service.store.get(p.id)).currentSessionId,undefined);assert.ok((await service.store.get(p.id)).progress.length);assert.ok([...service.bridge.tokens.values()].every(c=>c.projectId!==p.id));assert.ok([...service.bridge.tokens.values()].some(c=>c.projectId===planned.id));
  running=false;failLaunch=false;await run(`${d}.querySelector('[data-agent="grok"]').click()`);assert.match(await run(`${d}.getElementById('connect-session').textContent`),/Start Grok Build/);await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Open Grok Build')`);assert.equal(terminalCalls.at(-1).session.client,'grok');assert.equal(terminalCalls.at(-1).handoff.fresh,true);

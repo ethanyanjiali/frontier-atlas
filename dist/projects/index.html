@@ -3,5 +3,16 @@
 <div id="notice" role="status" hidden></div>
 <main><aside><div class="list-tools"><input id="search-projects" type="search" placeholder="Search projects" aria-label="Search projects"><button id="create" class="icon" title="New project" aria-label="New project">+</button></div><select id="filter" aria-label="Filter projects"><option value="">All projects</option><option value="active">Active</option><option value="planned">Planned</option><option value="completed">Completed</option><option value="abandoned">Abandoned</option></select><div id="list"></div></aside><article id="detail"><p class="empty">Choose a project or create one.</p></article></main>
 <dialog id="editor"><form id="project-form"><header><h2 id="editor-title">New project</h2><button type="button" data-dismiss class="icon" aria-label="Close">×</button></header><label>Name<input name="name" required maxlength="160"></label><label>Objective<textarea name="objective" rows="4" maxlength="12000"></textarea></label><footer><button type="button" data-dismiss>Cancel</button><button type="submit" class="primary">Save</button></footer></form></dialog>
+<dialog id="session-editor" aria-labelledby="session-title">
+<form id="session-form">
+ <header><h2 id="session-title">Change Claude Code session</h2><button type="button" data-dismiss class="icon" aria-label="Close">×</button></header>
+ <p class="meta">Current session</p>
+ <p id="previous-reference"></p>
+ <label>New session ID<input id="session-reference" required maxlength="200" autocomplete="off" spellcheck="false" placeholder="Paste the full session ID" aria-describedby="session-help session-error"></label>
+ <p id="session-help" class="meta">Open and progress checks will use this exact saved session. Your timeline, selected sources and working folder stay in place. The previous session loses live access.</p>
+ <p id="session-error" class="check-error" role="alert" hidden></p>
+ <footer><button type="button" data-dismiss>Cancel</button><button type="submit" class="primary">Switch session</button></footer>
+</form>
+</dialog>
 <dialog id="sources"><header><h2 id="sources-title">Add context</h2><button data-dismiss class="icon" aria-label="Close">×</button></header><input id="source-query" type="search" placeholder="Find topics or artifacts" aria-label="Find topics or artifacts"><div id="source-results"></div></dialog>
 <script type="module" src="/projects/index.js"></script><script type="module" src="/presentation/theme.js"></script></body></html>

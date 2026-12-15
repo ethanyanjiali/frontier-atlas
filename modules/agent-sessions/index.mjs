@@ -14,11 +14,11 @@ export function sessionId(session){
 }
 function nativeSessions({readConfig=async()=>({}),runner=runSession,env=process.env,home=homedir(),profile={},platform=process.platform,createThread,createAntigravity,readAntigravity=readAntigravityHistory,contextRoot}={}){
  const activity=sessionActivity({home,env}),continuation=claudeContinuation({home,env});
- const resolve=async session=>session.client==='claude-code'?{...session,reference:await continuation(sessionId(session))}:session;
+ const resolve=async session=>session.client==='claude-code'&&!session.pinned?{...session,reference:await continuation(sessionId(session))}:session;
  const environment=()=>{const value={...env};for(const k of ['OPENAI_API_KEY','CODEX_API_KEY','CODEX_ACCESS_TOKEN','ANTHROPIC_API_KEY','ANTHROPIC_AUTH_TOKEN','LLM_API_KEY','XAI_API_KEY','GROK_API_KEY','CLAUDECODE'])delete value[k];return value;};
  const binary=async name=>{name=profile.executable||name;if(isAbsolute(name))return name;for(const path of [join(home,'.local/bin',name),'/opt/homebrew/bin/'+name,'/usr/local/bin/'+name,...String(env.PATH||'').split(':').filter(isAbsolute).map(dir=>join(dir,name))]){try{await access(path);return path;}catch{}}return name;};
  const terminal=terminalLauncher({readConfig,runner,resolveBinary:binary,sessionReference:sessionId,env:environment(),profile,platform,createThread,createAntigravity,contextRoot:contextRoot||join(home,'Library','Application Support','frontier-atlas','agent-context')});
- return {terminal,resolve,key:session=>session.client+':'+sessionId(session).toLowerCase(),supports:client=>['codex','claude-code','grok','antigravity'].includes(client),async activity(session){const resolved=await resolve(session),value=await activity(resolved.client,sessionId(resolved));if(!value)return null;const anchor=resolved.reference!==session.reference?await activity(session.client,sessionId(session)):value;return {...value,identity:anchor?.identity||value.identity,...(resolved.reference!==session.reference?{nativeSessionId:resolved.reference}:{})};},async ask(session,question,checkpoint=null){
+ return {terminal,resolve,key:session=>session.client+':'+sessionId(session).toLowerCase(),supports:client=>['codex','claude-code','grok','antigravity'].includes(client),async activity(session,options){const resolved=await resolve(session),value=await activity(resolved.client,sessionId(resolved),options);if(!value)return null;const anchor=resolved.reference!==session.reference?await activity(session.client,sessionId(session)):value;return {...value,identity:anchor?.identity||value.identity,...(resolved.reference!==session.reference?{nativeSessionId:resolved.reference}:{})};},async ask(session,question,checkpoint=null){
  if(!['codex','claude-code','grok','antigravity'].includes(session.client))throw Error('Progress checks are not connected for this agent client yet.');const config=await readConfig();if(config.provider==='debug-disabled')throw Error('Agent calls are disabled in the debug library.');
  const sourceId=sessionId(session);session=await resolve(session);const id=sessionId(session);
  const directory=await mkdtemp(join(tmpdir(),'atlas-session-check-'));
@@ -38,7 +38,7 @@ function nativeSessions({readConfig=async()=>({}),runner=runSession,env=process.
  const login=await runner(executable,[...(profile.args||[]),'login','status'],{env:nativeEnv,timeout:5000});if(login.code!==0||profile.auth!=='native'&&!/Logged in using ChatGPT/i.test(login.stdout+login.stderr))throw Error(profile.auth==='native'?'Sign in to the configured Codex client before checking this session.':'Sign in to Codex with ChatGPT on this Mac before checking this session.');
  // Even an ephemeral resume takes the original session's writer lease. Fork a
  // disposable snapshot so progress checks can run beside its interactive owner.
- const output=join(directory,'reply.txt'),args=['exec','fork',...(profile.auth==='native'?[]:['--ignore-user-config']),'--ephemeral','--skip-git-repo-check','--json','-c','sandbox_mode="read-only"','-c','approval_policy="never"','-c','web_search="disabled"'];
+ const output=join(directory,'reply.txt'),args=['exec','fork',...(profile.auth==='native'?[]:['--ignore-user-config']),'--ephemeral','-c','analytics.enabled=false','-c','feedback.enabled=false','--skip-git-repo-check','--json','-c','sandbox_mode="read-only"','-c','approval_policy="never"','-c','web_search="disabled"'];
  if(profile.modelProvider||profile.auth!=='native')args.push('-c','model_provider='+JSON.stringify(profile.modelProvider||'openai'));
  for(const flag of ['shell_tool','unified_exec','apps','plugins','browser_use','computer_use','code_mode_host','view_image','goals'])args.push('--disable',flag);
  args.push('--output-last-message',output,id,'-');const result=await runner(executable,[...(profile.args||[]),...args],{cwd:directory,env:nativeEnv,input:prompt});
@@ -70,7 +70,7 @@ export function agentSessions(options={}){
   supports:id=>clients.has(id),
   key:async session=>{const definition=get(session.client);return definition.protocol+':'+sessionId(await definition.adapter.resolve(mapped(session,definition))).toLowerCase();},
   resolve:async session=>{const definition=get(session.client);const value=await definition.adapter.resolve(mapped(session,definition));return {...value,client:session.client};},
-  activity:session=>{const definition=get(session.client);return definition.adapter.activity(mapped(session,definition));},
+  activity:(session,options)=>{const definition=get(session.client);return definition.adapter.activity(mapped(session,definition),options);},
   ask:async(session,question,checkpoint)=>{const definition=get(session.client),reply=await definition.adapter.ask(mapped(session,definition),question,checkpoint);return {...reply,client:session.client};},
   terminal:{
    isRunning:session=>sessionCall('isRunning',session),focus:session=>sessionCall('focus',session),refreshContext:(session,markdown)=>sessionCall('refreshContext',session,markdown),

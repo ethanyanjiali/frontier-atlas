@@ -114,5 +114,8 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
   if(!inline)headers['Content-Security-Policy']="sandbox; default-src 'none'";
   res.writeHead(status,headers);
   if(!size){res.end();return true;}
-  await pipeline(createReadStream(file,{start,end}),res);return true;
+  // A range-capable PDF reader cancels its initial probe after seeing headers.
+  try{await pipeline(createReadStream(file,{start,end}),res);}
+  catch(error){if(!inline||item.mimeType!=='application/pdf'||!req.aborted||error.code!=='ERR_STREAM_PREMATURE_CLOSE')throw error;}
+  return true;
 };}

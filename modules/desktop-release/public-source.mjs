@@ -5,7 +5,7 @@ const roots=new Set(['.github','desktop','dist','docs','examples','lib','mobile'
 const rootFile=/^(?:AGENTS\.md|README\.md|LICENSE(?:\.md)?|\.env\.example|\.gitignore|\.npmrc|package(?:-lock)?\.json|[^/]+\.(?:mjs|js))$/;
 const forbiddenPath=/(?:^|\/)(?:\.git|\.local|\.release|node_modules|\.env(?:\.[^/]*)?|credentials[^/]*|projects\.json|graph\.json|discussions\.json)(?:\/|$)|^(?:dist\/server|mobile\/(?:WebResources|build|release))(?:\/|$)/i;
 const secret=/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk-proj-|ghp_|github_pat_)[A-Za-z0-9_-]{20,}|\bAKIA[A-Z0-9]{16}\b/;
-const image=/^(?:desktop\/assets\/icon\.png|dist\/graph-codeviz-icon\.png|modules\/browser-capture\/extension\/icon-(?:16|32|48|128)\.png|mobile\/Assets\.xcassets\/AppIcon\.appiconset\/Atlas\.png)$/;
+const image=/^(?:desktop\/assets\/icon\.png|dist\/graph-codeviz-icon\.png|dist\/artifacts\/calibre-icon\.png|modules\/browser-capture\/extension\/icon-(?:16|32|48|128)\.png|mobile\/Assets\.xcassets\/AppIcon\.appiconset\/Atlas\.png)$/;
 export async function publicSourceManifest(root,files,{forbiddenTerms=[]}={}){
  const result=[],errors=[];
  for(const name of [...new Set(files)].sort()){

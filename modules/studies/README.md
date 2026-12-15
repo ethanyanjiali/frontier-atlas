@@ -21,7 +21,8 @@ All paths are graph-local `/api/studies/:artifactId`; IDs must be UUIDs. Existin
 - `/open {}` — create a pinned snapshot if absent; repeated opens retain it, with the guarded legacy caption repair described below.
 - `/organize {}` — start background source organization; GET exposes progress/error. Prior sections remain available during preparation or failure.
 - `/annotations {start,end,note?}` — anchored source offsets (UTF-16, end-exclusive), or an empty range for insertion. The server derives the quote from the snapshot; clients cannot supply altered original text.
-- `/ask {annotationId,text,insert?}` — append a user message and start a contextual response in the background. Only `insert:true` authorizes immediate insertion of the resulting explanation/visual.
+- `GET /models` — read the configured conversation provider’s model catalog, supported reasoning levels and defaults through the optional `conversation.models()` interface.
+- `/ask {annotationId,text,images?,insert?,model?,effort?}` — append a user message and start a contextual response in the background. Only `insert:true` authorizes immediate insertion of the resulting explanation/visual.
 - `/insert {annotationId,note|messageId}` — direct reader note or explicit insertion of an assistant response.
 - `/remove-insertion {annotationId,insertionId}` — remove added context only, preserving source and conversation.
 - `/unhighlight {annotationId}` — remove only the explicit highlight flag; source offsets, notes and canonical conversation stay intact.
@@ -37,7 +38,7 @@ Every extracted source character is preserved exactly once. Section validation r
 
 Extraction coverage is inherited from the artifact reader: large/unsupported PDFs, missing transcripts and limited attachments may be partial. The UI labels partial coverage and refuses empty text. This prototype supports at most two million extracted characters. It preserves extracted text, not the original file's typography/images. Source refetch does not alter an existing Study; automated annotation migration to updated sources is deliberately not implemented.
 
-Source passages are rendered as escaped text. Added Markdown uses Atlas's safe renderer. HTML/CSS/SVG visuals use the shared sandboxed iframe with no scripts, network, same-origin access or parent navigation; CSS/details-based interaction is supported, arbitrary JavaScript widgets are not. AI context is visibly distinct, removable and never overwrites source. Native web activity sources are retained as links. No new tool availability is assumed for a provider.
+Markdown source passages use an offset-preserving presentation over Atlas's shared Marked lexer; plain sources remain escaped text. Original view retains the verbatim source. Added Markdown uses Atlas's safe renderer. HTML/CSS/SVG visuals use the shared sandboxed iframe with no scripts, network, same-origin access or parent navigation; CSS/details-based interaction is supported, arbitrary JavaScript widgets are not. AI context is visibly distinct, removable and never overwrites source. Native web activity sources are retained as links. No new tool availability is assumed for a provider.
 
 ## Verification
 
@@ -109,6 +110,8 @@ PDF continuation handling: consecutive extracted page blocks beginning with lowe
 ### Alternate PDF reader — 2026-11-23
 For saved primary PDFs, the Structured / PDF toggle retains both presentations for comparison. PDF mode displays original page images with a transparent selectable text layer, lazy-loaded near the viewport. `dist/studies/pdf-reader.js` owns this replaceable presentation through `mountPdfReader({host,pages,source,markup,onLoaded})`, returning `update()` / `destroy()`. It does not own persistence or invoke models. The toggle remains available during organization; PDF reading does not depend on successful organization.
 
+A failed image stays visible as a page-specific error with **Retry** and a suggestion to use **Structured**. The separate text request cannot dismiss the image error. Run `./node_modules/.bin/electron scripts/desktop-study-pdf-smoke.mjs` to verify text selection, highlights and a failed page followed by a successful retry.
+
 Text-layer page content must exactly match the pinned source page range. Selections then use the existing annotation API and exact source offsets; highlights persist in `Studies/studies.json` and reference contextual threads in `Discussions/discussions.json`, shared between both views. Clicking a highlight opens its thread in Study's right-hand Discussion panel. Original PDF bytes are unchanged: highlights are Atlas overlays, not embedded annotations in an exported PDF. Reader preference is presentation state. Pages without extractable text remain visible but cannot be text-selected; OCR and non-PDF conversion are outside this prototype. PDF supplements can be selected independently as described below. Search in PDF mode currently covers loaded text layers only.
 
 Verification: Study/page tests cover exact text geometry anchors and stale-source rejection. The isolated Study smoke selects a PDF passage, persists the highlight, asks a question in the existing panel and toggles back without losing annotations. `scripts/desktop-study-pdf-smoke.mjs` renders an actual generated PDF and captures its selectable overlay for visual inspection. No native dependency or app-shell rebuild was introduced.
@@ -151,7 +154,7 @@ The right-panel heading and Close control stay sticky within its scroll containe
 
 Selection offers three independent actions: **Highlight**, **Add note**, and **Ask AI**. Highlight persists an annotation with `highlighted:true`; only that explicit flag paints source text (including PDF text layers) and includes the quote in Excerpts. Existing question anchors are preserved but never inferred to be user highlights. Annotation offsets and quotes remain tied to the immutable source snapshot.
 
-Add note opens a dedicated personal-note dialog. Saving calls `/annotations` with `note`, without creating a discussion or invoking any provider. Notes remain accessible in the reading area and Notes & discussions list. Ask AI continues to use the configured conversation provider independently.
+Add note opens a dedicated personal-note dialog. Saving calls `/annotations` with `note`, without creating a discussion or invoking any provider. Notes remain accessible in the reading area and the Annotations list. Ask AI continues to use the configured conversation provider independently.
 
 2026-12-05 — The mixed sidebar distinguishes personal notes with a paper icon and warm tint, and discussions with a chat icon. Notes preview their saved text; discussions preview the thread title or question. Entries containing both retain their discussion identity with a small note marker. Running discussions keep their type icon alongside the working spinner. Tooltips and accessible names identify each type without adding explanatory copy or changing saved annotations/order.
 
@@ -220,3 +223,38 @@ Study accepts follow-ups on an active canonical artifact thread and displays Que
 
 ### Longer questions — 2026-12-10
 User messages accept up to 100,000 characters. Pending messages share a 200,000-character admission budget. Model history selects complete recent messages within 240,000 characters, always retaining the newest message; older messages remain saved. Planning no longer silently clips each message to 6,000 characters. Provider context limits remain independent and may still return an error.
+
+### 2026-12-12 — Saved Markdown documents
+Structured reading renders headings, emphasis, strikethrough, nested ordered/unordered lists, read-only task lists, quotes, rules, links, inline/fenced/indented code and pipe tables, including inline formatting inside cells. `dist/studies/source-markdown.js` consumes the existing shared Marked lexer instead of introducing another Markdown dialect. Explicit `textFormat: markdown` or Markdown filenames identify new sources; legacy text snapshots use syntax detection. PDF and transcript sources are not guessed as Markdown. Raw HTML remains escaped, unsafe links are inert, and remote image references display their alt text without fetching; saved images retain the existing local image-placement flow.
+
+Every visible text leaf maps to exact UTF-16 source ranges, including removed Markdown syntax, CRLF normalization, stripped indentation and decoded entities. `selection.js` translates selections back to those ranges; search spans inline formatting within a paragraph/cell. Excerpts, highlights, notes and discussion anchors continue to reference the unchanged pinned source. Whole-document reference links resolve across section boundaries. `source-tables.js` owns table cell ranges, alignment and optional/escaped pipes. Contextual images assigned inside a Markdown block follow the block rather than breaking lists, code or tables. If a token cannot be mapped reliably, it is displayed as escaped source instead of guessing offsets. Original remains verbatim.
+
+Tests cover common Markdown constructs, source mappings, CRLF/Unicode/entities, table safety, image placement, links and asset serving. The isolated Study fixture verifies cell/inline selection, persisted highlights, search across emphasis, Original view and reopening, with light/dark captures. Existing ready Studies need no reorganization or model call; no source/annotation migration is performed.
+
+## EPUB reading with Calibre — 2026-12-14
+
+A linked book's preferred EPUB opens when entering Study without a specific source or annotation. Choose the original PDF in the header to return to that Study. Existing links, explicit format choices, Excerpts and conversation anchors retain their source. EPUB uses authored sections immediately, without model organization. Figures are local JPEGs from the injected `figure(artifactId, sourceKey, sha256, index)` adapter. Internal references navigate to the corresponding source passage. Font changes never change snapshot offsets.
+
+Run `node --test modules/studies/calibre.test.mjs` for source selection, EPUB navigation and annotation persistence. Run `./node_modules/.bin/electron scripts/desktop-calibre-smoke.mjs` for the book picker, linking, Study, figures and footnotes in an isolated profile.
+
+### Passage discussions in PDF view
+
+Ask AI on a PDF selection saves a discussion anchor immediately. Blue shading and an underline identify the passage even before the first message. Click it to reopen the discussion. Highlight uses yellow and explicitly creates an Excerpt. Only annotations with `highlighted:true` enter Excerpts. Older saved discussions with a thread also show the blue marker. The isolated desktop Study smoke test uses a simulated reply and checks both types across view changes.
+
+### 2026-12-14 — Discussion model and reasoning effort
+
+Choose the model and effort under the text box in Structured and PDF views. The selectors use the same option helpers as Planning and Discussions. Changing models retains a supported effort or selects an available default. A single available option is shown disabled. An unavailable catalog leaves the composer usable with existing settings.
+
+Choices stay local to the passage until Ask AI or Generate & insert. The server validates explicit choices and saves them with the message on the shared artifact discussion. The run keeps its resolved model and effort through queued follow-ups. Changing them during a reply returns 409. Study returns each thread’s preferences on its annotation without copying them into the Study file. Organization, image placement and other discussions retain their own settings.
+
+The service tests cover reopening, shared thread settings, unsupported options, insertion and queued follow-ups. The isolated desktop smoke test checks supported options, sidebar fit, simulated provider input, independent PDF passages and restoration after reload.
+
+### 2026-12-14 — Highlights in the Study sidebar
+
+The Annotations list includes explicit highlights from the open Study source even when they have no messages or notes. A highlighter icon identifies the passage preview. When the same annotation also contains a note or discussion, its row includes the quote below the title. Unsaved question anchors stay out of the list. Removing a highlight keeps any saved note or conversation.
+
+Choose a highlighted row to open its passage, including collapsed sections and lazily loaded PDF pages. Original view keeps highlights over the verbatim text. On overlapping PDF passages the explicit highlight takes visual priority over a question marker. The isolated desktop Study test covers standalone and combined rows, navigation, removal and reopening. No storage changes are required.
+
+### 2026-12-14 — Reading detail in saved Studies
+
+The sidebar and structured reader use the same `readingSections` and `sectionTree` projection. Broad shows one heading, summary and end-of-topic note control per consecutive parent group. Detailed exposes its individual sections. Ungrouped sections keep their own headings. Changing levels reuses saved ranges, keeps expanded topics open and tries to retain the visible passage by its source offset. It requires no new organization call and leaves saved text, annotations and fine-grained headings intact. The desktop Study smoke test checks both panes through a round trip with short child sections.

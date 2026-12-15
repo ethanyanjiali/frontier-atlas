@@ -43,6 +43,7 @@ All features use `generateText(request)`. The `purpose` identifies the job; `jso
 | `planning.closure` | conversation | summary, situation, note, readUrls; closed-task outcome grounded in supplied links |
 | `planning.turn` | conversation | answer or Planning application tool request; graph-scoped planning with provider-native source access |
 | `artifact.enrich` | generation, economy | title, summary, eventDate |
+| `artifact.read-images` | generation, economy | Saved image transcription and visual evidence in indexed `pages[]`; honor images, schema and output bound. |
 | `artifact.suggest-topics` | generation, economy | suggestions[] with node id and reason |
 | `artifact.find-podcast-transcript` | conversation | podcast boolean and candidate transcript URLs for the exact episode |
 | `artifact.verify-podcast-transcript` | generation | sameEpisode, transcript, complete, publicAccess, reason; compare complete fetched evidence without browsing |

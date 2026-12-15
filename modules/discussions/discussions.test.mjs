@@ -142,3 +142,22 @@ test('long questions reach the provider intact and survive reopening; oversized 
  const reopened=await new DiscussionStore(join(dir,'discussions.json')).init();assert.equal((await reopened.get(t.id)).messages[0].text,question);
  await assert.rejects(agent.send(t.id,question+'x'),/100000/);
 }));
+
+test('node discussion reads six saved image pages in batches and forwards later images to the provider',()=>fixture(async({store,artifacts})=>{
+ const item=await artifacts.text({title:'Image guide',text:'Short caption',nodeIds:['infra']});
+ const attachments=Array.from({length:6},(_,i)=>({key:'page'+i,filename:'page'+i+'.png',mimeType:'image/png'}));
+ const image=i=>'data:image/png;base64,'+Buffer.from('fixture page '+i).toString('base64');
+ const reads=[];const context=discussionContext({store,getNodes:async()=>[{id:'infra',title:'Inference',parent:null}],listArtifacts:async()=>[{...item,source:{attachments}}],readArtifact:async()=>({text:'Short caption'}),readArtifactFile:async(id,key)=>{assert.equal(id,item.id);reads.push(key);return {text:'',images:[image(Number(key.slice(4)))],basis:'image'};}});
+ let step=0;
+ const llm={generateText:async request=>{
+  const tool=args=>({text:JSON.stringify({kind:'tool',tool:'read',arguments:JSON.stringify(args),text:''})});
+  step++;if(step===1)return tool({type:'artifact',id:item.id});
+  if(step===2)return tool({type:'artifact',id:item.id,fileKeys:attachments.slice(0,4).map(f=>f.key)});
+  if(step===3){assert.deepEqual(request.images,[0,1,2,3].map(image));return tool({type:'artifact',id:item.id,fileKeys:attachments.slice(4).map(f=>f.key)});}
+  assert.deepEqual(request.images,[0,1,2,3,4,5].map(image));assert.ok(!request.input.includes('base64'));return {text:JSON.stringify({kind:'answer',text:'Read all six saved pages.',tool:'',arguments:'{}'})};
+ }};
+ const agent=discussionAgent({store,context,llm}),thread=await store.create(owner,'Read image guide');await agent.send(thread.id,'Read all the image pages in the guide.');await agent.settled();
+ assert.equal((await store.get(thread.id)).run.status,'complete');assert.deepEqual(reads,attachments.map(f=>f.key));assert.equal(step,4);
+ await assert.rejects(context.read({type:'artifact',id:item.id,fileKeys:['foreign-file']}),/inventory/);
+ await assert.rejects(context.read({type:'artifact',id:item.id,fileKeys:['page0','page0']}),/distinct/);
+}));

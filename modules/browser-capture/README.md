@@ -16,7 +16,16 @@ The following v1 documentation describes the older 0.1/0.2 transport, retained a
 
 ## Current permissions
 
-`activeTab`, `debugger` and `scripting` serve explicit page captures; `nativeMessaging` connects to desktop; `contextMenus` exposes capture choices; `storage` preserves temporary capture state and update preferences; `downloads` saves explicitly requested media. The only persistent web host permissions are `https://*.hf.space/*` and `https://cdn.syndication.twimg.com/*`. No permission changed with the appearance refresh.
+`activeTab`, `debugger` and `scripting` serve explicit page captures; `nativeMessaging` connects to desktop; `contextMenus` exposes capture choices; `storage` preserves temporary capture state and update preferences; `downloads` saves explicitly requested media. The required web host permissions are `https://*.hf.space/*` and `https://cdn.syndication.twimg.com/*`. The optional host permission `https://*.frame.claudeusercontent.com/*` covers published Claude artifact frames. Chrome controls file access separately.
+
+### Local reports and published Claude artifacts (local development)
+
+Use **Save automatically** or **Print to PDF** after the report loads. After a source update, refresh Atlas and reload the unpacked extension at `chrome://extensions`.
+
+- For a local HTML report, open **Save to Atlas → Details → Allow access to file URLs** in Chrome. Keep the .html or .htm tab selected. Atlas prints that tab, omits the folder, query and fragment from upload metadata, and uses the file stem as the initial title. The printed content itself can include personal information. Normal automatic title and summary processing applies. You can turn off file access again afterward.
+- On `https://claude.ai/artifact/<id>`, grant frame access when prompted. The extension finds one visible report frame on the expected host and prints a sanitized copy including loaded content below the fold. The public page URL stays with the artifact. Load the desired view first. Unloaded states, nested frames, scripts and interactions are excluded. If the report is missing or ambiguous, retry after loading it or choose a visible screenshot.
+- Print preparation requests exact colors, including pseudo-elements. Claude report copies retain the on-screen fills of CSS chart bars, markers and labels. The copy asks the browser to keep a chart grid with its axis when space permits. Already saved PDFs keep their original bytes.
+- Run `node --test modules/browser-capture/report-capture.test.mjs modules/artifacts/browser-source.test.mjs` for routing and provenance. The desktop capture layout and native smoke scripts cover frame contents and PDF transfer with synthetic data. The layout check rasterizes a PDF with browser background printing disabled and verifies the colored bar and dot after sanitization.
 
 ## Legacy v1 transport permissions and failure boundaries
 
@@ -170,3 +179,7 @@ Custom capture and error pages use local `theme.css` / `controls.css` mirrors of
 ## Shared appearance and brand — 2026-12-09
 
 The toolbar and extension manager use the shared Atlas mark at native icon sizes. Custom capture, failure and update screens use the same semantic light/dark tokens, compact controls, rounded surfaces and brand header as desktop. They follow system appearance. Print content is unchanged. `release.test.mjs` verifies mirrored theme/vector bytes, icon dimensions and packaged paths. This is a local UI revision: no version bump, Chrome permission, identity or capture-protocol change.
+
+### Linked cards and diagrams
+
+Print keeps linked cards and figures together where they fit. When Chrome requires the isolated printable copy, Atlas reconstructs sibling cards containing headings and descriptions, groups definition-list statistics and fits article figures with their captions. A linked full-size image can replace a Next.js resize URL when both refer to the same local image path. The reader never follows linked articles or activates controls. Verify with the isolated `scripts/desktop-capture-layout-smoke.mjs` fixture.

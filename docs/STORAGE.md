@@ -72,3 +72,9 @@ Project final entries (2026-12-07) add `kind: closure`, `outcome: completed|aban
 Each graph's `Workspace/state.json` may contain `atlas.workspace.node-codebase.<node UUID>` with an absolute local codebase folder. The value is empty after unlinking. Stable topic identity preserves the association across rename/move/archive/restore; graph Undo and artifact operations do not rewrite it. These preferences may travel with the private library, but a path must exist on the current Mac to open. They are omitted from public snapshots. No repository contents are imported, copied or deleted by this feature.
 
 2026-12-08: Linked CONTEXT.md files persist locally across shutdown; Projects replaces credentials with an offline notice and regenerates the live connection on writable graph startup. New files live under `~/Library/Application Support/frontier-atlas/agent-context/`, outside iCloud/library transfer. `contextRevoked` persists explicit revocation so restart never reconnects a revoked or disconnected session. Agent credentials remain absent from Projects JSON and published snapshots.
+
+### Calibre and EPUB Study — 2026-12-14
+
+The installation-local `calibre.json` stores only the chosen library root and library UUID. Calibre remains read-only. Graph-local artifacts retain `source.calibre` with libraryId, bookId, author and preferred file SHA-256. The primary file keeps its usual identity. Alternate and changed formats are immutable objects referenced through `source.attachments` with `calibreEdition:true`. Linking an existing PDF keeps its original object, graph links and Study key.
+
+EPUBs use the same schema-1 Study keys as PDF variants. The pinned source records text hash, file hash, chapter ranges, internal links and figure offsets. Legacy `oasisEditions` and annotation `oasisKey` fields can remain on disk. No migration or cleanup is required.

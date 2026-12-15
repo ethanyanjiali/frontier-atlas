@@ -2,7 +2,16 @@ import {browserSource} from './source-pages.js';
 export const ATLAS='http://127.0.0.1:4173';
 export const MAX_PDF=32*1024*1024;
 export function captureMetadata(tab){
- const url=new URL(tab.url);if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error('Open a normal website tab first. Chrome settings and local files cannot be captured.');
+ const url=new URL(tab.url);
+ if(url.protocol==='file:'){
+  if(url.hostname||url.pathname.startsWith('//')||!/\.html?$/i.test(url.pathname))throw Error('Local capture supports HTML reports only. Drop other files into Atlas directly.');
+  // Chrome sometimes uses the entire local path as the tab title.
+  const name=url.pathname.split('/').pop().replace(/\.html?$/i,'');
+  let title=name;try{title=decodeURIComponent(name);}catch{}
+  title=title.replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').trim().slice(0,150)||'Local report';
+  return {filename:title+'.pdf',mimeType:'application/pdf',autoTitle:true,autoSummary:true,nodeIds:[],capture:{protocolVersion:1,method:'chrome-print',local:true,title}};
+ }
+ if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error('Open a website or local HTML report. Chrome settings cannot be captured.');
  if(['localhost','127.0.0.1'].includes(url.hostname))throw Error('Open the source article rather than Atlas itself.');
  const title=(tab.title||url.hostname).slice(0,180),filename=(title.replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').trim()||'Web page')+'.pdf';
  return {filename,mimeType:'application/pdf',autoTitle:true,autoSummary:true,nodeIds:[],capture:{protocolVersion:1,method:'chrome-print',url:url.href,title}};
@@ -40,7 +49,10 @@ export async function captureCapabilities(fetcher=fetch){
 }
 export async function captureLimit(fetcher=fetch){return checkCompatibility(await captureCapabilities(fetcher));}
 // Serialize the user's loaded main document without touching the original DOM.
-export function printableSnapshot(){
+export function printableSnapshot(artifactFrame){
+ // With allFrames Chrome can invoke this in other accessible frames too.
+ if(artifactFrame&&(window===window.top||location.href!==artifactFrame))return null;
+ if(artifactFrame&&(!document.body||document.readyState==='loading'||(!document.body.innerText.trim()&&!document.querySelector('svg,img,canvas'))))return null;
  // Prefer semantic article content; link-heavy navigation must not win.
  const candidates=[...document.querySelectorAll('article,[itemprop="articleBody"],main,[role="main"],.article-body,.article-content,.news-release')];
  const scored=candidates.map(node=>{const text=node.textContent?.trim()||'',links=[...node.querySelectorAll('a')].reduce((n,a)=>n+(a.textContent?.length||0),0);return {node,length:text.length,ratio:links/Math.max(1,text.length),paragraphs:node.querySelectorAll('p').length};}).filter(c=>c.length>=500&&c.paragraphs>=3&&c.ratio<.45);
@@ -52,7 +64,10 @@ export function printableSnapshot(){
  if(main&&main!==root&&main.querySelectorAll('article').length===1&&main.textContent.length<=root.textContent.length*2&&[...main.querySelectorAll('img,svg,canvas')].some(media=>!root.contains(media)&&!!(media.compareDocumentPosition(root)&Node.DOCUMENT_POSITION_FOLLOWING)))root=main;
  const host=location.hostname||new URL(location.href).hostname;
  const hostedApp=host.endsWith('.chatgpt.site');
- if(hostedApp){
+ if(artifactFrame){
+  // Preserve the artifact's own styles and rendered layout, without its viewer.
+  root=document.documentElement;
+ }else if(hostedApp){
   root=document.querySelector('main,[role="main"]')||document.body;
   coverage='Loaded page snapshot: only the currently displayed records and filters are included. Hidden profiles and other application states are not captured.';
  }else if(host==='slack.com'||host.endsWith('.slack.com')){
@@ -76,6 +91,28 @@ export function printableSnapshot(){
  const originalNodes=[root,...root.querySelectorAll('*')],copiedNodes=[copy,...copy.querySelectorAll('*')];
  for(let i=0;i<originalNodes.length;i++){
   const original=originalNodes[i];let cloned=copiedNodes[i];
+  if(artifactFrame&&document.body.contains(original)){
+   const css=getComputedStyle(original);
+   if(original.hidden||css.display==='none'){cloned.remove();continue;}
+   if(original.tagName==='BUTTON'){
+    const label=document.createElement('span');label.append(...cloned.childNodes);
+    label.className=original.className;
+    label.style.cssText=original.style.cssText;
+    // Buttons can be plotted data points. Keep their geometry and paint.
+    for(const key of ['display','position','height','width','background-color','color','border','border-radius','padding','box-sizing'])label.style.setProperty(key,css.getPropertyValue(key));
+    cloned.replaceWith(label);cloned=label;
+   }
+   // Some charts use CSS backgrounds as data, including empty elements.
+   // Preserve the resolved screen colors even under print-specific resets.
+   if(css.backgroundColor&&css.backgroundColor!=='rgba(0, 0, 0, 0)'){
+    cloned.style.setProperty('background-color',css.backgroundColor,'important');
+    cloned.style.setProperty('color',css.color,'important');
+   }
+   if(css.display==='grid'&&original.querySelector(':scope > [role="group"] button')){
+    cloned.style.setProperty('break-inside','avoid');
+    cloned.style.setProperty('break-after','avoid');
+   }
+  }
   if(hostedApp){
    const css=getComputedStyle(original);
    if(original.hidden||css.display==='none'||css.visibility==='hidden'){cloned.remove();continue;}
@@ -98,6 +135,16 @@ export function printableSnapshot(){
    if(original===figure)cloned.setAttribute('data-atlas-static-figure',String(original.getBoundingClientRect().width));
   }
   if(original.tagName==='IMG'){
+   // A linked full-size figure can still work when the resize proxy does not.
+   const target=original.closest('a[href]')?.href;
+   if(target&&original.closest('figure')){
+    try{
+     const src=new URL(original.src),full=new URL(target);
+     if(full.origin===location.origin&&src.origin===full.origin&&src.pathname==='/_next/image'&&src.searchParams.get('url')===full.pathname&&/\.(png|jpe?g|webp|avif)$/i.test(full.pathname)){
+      cloned.src=full.href;cloned.setAttribute('data-atlas-original-image','');
+     }
+    }catch{}
+   }
    const width=original.getBoundingClientRect().width;
    if(width>0){cloned.style.cssText+=';width:'+width+'px;max-width:100%;height:auto';cloned.setAttribute('data-atlas-graphic','');}
   }
@@ -126,6 +173,11 @@ export function printableSnapshot(){
 
  if(reader){
   copy.querySelectorAll('style,link,nav,[role="navigation"],[hidden],[aria-hidden="true"],.share-tools,.social-share,.cookie-banner,.headerlink'+(hostedApp?'':',aside,[role="complementary"]')).forEach(n=>{if(n.getAttribute('aria-hidden')==='true'&&n.hasAttribute('data-atlas-graphic')){n.removeAttribute('aria-hidden');return;}n.remove();});
+  // Preserve groups of sibling linked cards, without importing site CSS.
+  for(const card of copy.querySelectorAll('a[href]:has(> :is(h2,h3,h4)):has(> p)')){
+   const group=card.parentElement;
+   if(group?.children.length>1&&[...group.children].every(n=>n.matches('a[href]')))group.setAttribute('data-atlas-cards','');
+  }
   // Keep semantic content, tables and graphics, but discard site layout constraints.
   for(const node of [copy,...copy.querySelectorAll('*')]){
    if(!node.closest('svg')&&!node.hasAttribute('data-atlas-graphic'))node.removeAttribute('style');node.removeAttribute('class');
@@ -146,7 +198,12 @@ export function printableSnapshot(){
   node.removeAttribute('sizes');
  }
  // currentSrc preserves responsive image choice; lazy images get a normal src.
- const originals=[...document.images];for(const img of copy.querySelectorAll('img')){const original=originals.find(i=>i.getAttribute('src')===img.getAttribute('src')||i.src===img.src);if(original?.currentSrc&&/^(https?:|data:)/i.test(original.currentSrc))img.src=original.currentSrc;img.loading='eager';}
+ const originals=[...document.images];for(const img of copy.querySelectorAll('img')){const original=originals.find(i=>i.getAttribute('src')===img.getAttribute('src')||i.src===img.src);if(!img.hasAttribute('data-atlas-original-image')&&original?.currentSrc&&/^(https?:|data:)/i.test(original.currentSrc))img.src=original.currentSrc;img.loading='eager';}
+ if(artifactFrame){
+  // Never load the frame's scripts, private viewer URLs or nested frames in the print tab.
+  copy.querySelectorAll('link').forEach(el=>el.remove());
+  for(const link of copy.querySelectorAll('a[href]'))if(link.href.startsWith(location.origin+'/'))link.removeAttribute('href');
+ }
  let html='<!doctype html>'+copy.outerHTML;
  if(reader){
   const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -169,6 +226,10 @@ export function preparePrint(token,restore=false){
   if(node.scrollWidth>node.clientWidth+4)rules.push('['+key+'="'+rules.length+'"]{min-width:'+Math.min(3000,node.scrollWidth)+'px!important;}');
  }
  rules.push('['+key+']{overflow:visible!important;max-height:none!important;height:auto!important;max-width:none!important;contain:none!important;}');
+ // Chromium can suppress background graphics even on a fully loaded page.
+ rules.push('*,*::before,*::after{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}');
+ rules.push('li,tr,figure{break-inside:avoid}h1,h2,h3,h4{break-after:avoid}');
+ rules.push('article :is(figure,a:has(>figure),a:has(>h3):has(>p),dl>div){break-inside:avoid!important}article figure>img:only-of-type{max-height:9in!important;object-fit:contain!important;height:auto!important;max-width:100%!important}');
  rules.push('html,body{overflow:visible!important;height:auto!important;max-height:none!important;}');
  const style=document.createElement('style');style.id=key;style.textContent='@media print{'+rules.join('')+'}';document.head.append(style);
  return width;
@@ -185,6 +246,20 @@ export async function printTab(chrome,tabId){
   if(prepared)await chrome.debugger.sendCommand(target,'Runtime.evaluate',{expression:'('+preparePrint.toString()+')('+JSON.stringify(token)+',true)'}).catch(()=>{});
   if(attached)await chrome.debugger.detach(target).catch(()=>{});
  }
+}
+// A published Claude report can be many pages taller than its viewer.
+export async function claudeArtifactSnapshot(chrome,tab){
+ const target={tabId:tab.id};
+ const observed=await chrome.scripting.executeScript({target,func:()=>{
+  const frames=[...document.querySelectorAll('iframe#frame-content[src]')].filter(f=>f.offsetWidth&&f.offsetHeight);
+  return frames.length===1?frames[0].src:null;
+ }});
+ let frame;try{frame=new URL(observed[0]?.result);}catch{}
+ if(!frame||frame.protocol!=='https:'||frame.username||frame.password||frame.port||!/^[-a-z0-9]+\.frame\.claudeusercontent\.com$/.test(frame.hostname))throw Error('Open the published Claude artifact and wait for the report to appear before saving.');
+ const results=await chrome.scripting.executeScript({target:{...target,allFrames:true},func:printableSnapshot,args:[frame.href]});
+ const copies=results.filter(r=>r.frameId!==0&&typeof r.result==='string'&&r.result.trim());
+ if(copies.length!==1)throw Error('Could not read the Claude report frame. Check extension site access, reload the artifact and retry.');
+ return copies[0].result;
 }
 export async function printableCopy(chrome,tab,{html:providedHtml}={}){
  const captured=providedHtml===undefined?await chrome.scripting.executeScript({target:{tabId:tab.id},func:printableSnapshot}):null;
@@ -221,14 +296,15 @@ export async function originalPdf(url,limit,{fetcher=fetch}={}){
  return {data:btoa(binary)};
 }
 export async function savePage(chrome,tab,{fetcher=fetch,pdfFetcher=fetch}={}){
- const metadata=captureMetadata(tab),capabilities=await captureCapabilities(fetcher),limit=checkCompatibility(capabilities);let result,destination;
+ const metadata=captureMetadata(tab);if(metadata.capture.local)throw Error('Use Save to Atlas with the desktop app for local reports.');
+ const capabilities=await captureCapabilities(fetcher),limit=checkCompatibility(capabilities);let result,destination;
  const before=await chrome.tabs.get(tab.id);if(before.url!==tab.url)throw Error('The page changed. Wait for it to finish loading, then try again.');
  const pdf=/\.pdf$/i.test(new URL(tab.url).pathname);
  if(pdf){
   if(!capabilities.originalPdfUpload)throw Error('Update Atlas to support original PDF capture.');
   result=await originalPdf(tab.url,limit,{fetcher:pdfFetcher});metadata.capture.method='chrome-pdf';
  }
- const browser=browserSource(tab.url)==='chatgpt-site';
+ const kind=browserSource(tab.url),browser=kind==='chatgpt-site'||kind==='claude-artifact';
  if(!pdf&&!browser&&capabilities.urlImportPath==='/api/artifacts/browser-capture/url'){
   destination=await chrome.tabs.create({url:ATLAS+'/artifacts',active:false});await waitForTab(chrome,destination.id);
   const outcomes=await chrome.scripting.executeScript({target:{tabId:destination.id},func:importUrlInAtlas,args:[tab.url]});
@@ -236,7 +312,8 @@ export async function savePage(chrome,tab,{fetcher=fetch,pdfFetcher=fetch}={}){
   if(imported?.id){await chrome.tabs.update(destination.id,{url:ATLAS+'/artifact/'+imported.id,active:true});return imported.id;}
   if(!imported?.unsupported)throw Error(imported?.error||'Dedicated source import failed.');
  }
- if(!pdf&&browser)result=await printableCopy(chrome,tab);
+ if(kind==='claude-artifact')result=await printableCopy(chrome,tab,{html:await claudeArtifactSnapshot(chrome,tab)});
+ else if(!pdf&&browser)result=await printableCopy(chrome,tab);
  else if(!pdf)try{result=await printTab(chrome,tab.id);}
  catch(error){if(!/different extension/i.test(error.message))throw Error('Printing failed: '+error.message);result=await printableCopy(chrome,tab);}
  const after=await chrome.tabs.get(tab.id);if(after.url!==tab.url)throw Error('The page navigated during capture. Please try again.');

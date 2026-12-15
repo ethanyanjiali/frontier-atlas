@@ -22,7 +22,8 @@ const reasons={
   'unsupported-format':'The original file is saved. Text extraction for this format is not available yet.',
   'pdf-unreadable':'The original PDF is saved, but its text could not be extracted.',
   'pdf-timeout':'The original PDF is saved. Text extraction took too long.',
-  'image-too-large':'The image is saved, but exceeds the current 4 MB analysis limit.'
+  'image-too-large':'The image is saved, but exceeds the current 32 MB analysis limit.',
+  'image-reading-failed':'The selected model could not read the saved images. Your source and previous summary are kept; retry with a model that supports images.'
 };
 export function summaryView(item){
   const info=item.summaryGeneration;

@@ -8,3 +8,13 @@ test('ordinary uploads remain unchanged; browser PDFs keep validated provenance'
  assert.throws(()=>browserUploadSource({...input,capture:{...input.capture,protocolVersion:2}}),e=>e.status===426);
  assert.throws(()=>browserUploadSource({...input,mimeType:'text/html'}));assert.throws(()=>browserUploadSource({...input,capture:null}));
 });
+test('local Chrome reports require a PDF and URL-free print provenance',()=>{
+ const capture={local:true,protocolVersion:1,method:'chrome-print',title:'Report'};
+ const input={mimeType:'application/pdf',capture};
+ const source=browserUploadSource(input);
+ assert.equal(source.originalUrl,undefined);assert.equal(source.pageTitle,'Report');assert.equal(source.captureMethod,'chrome-print');
+ for(const override of [{url:'file:///private/report.html'},{url:'https://example.org/'},{title:'/private/report.html'},{method:'chrome-pdf'},{protocolVersion:2}]){
+  assert.throws(()=>browserUploadSource({...input,capture:{...capture,...override}}),/Invalid local report/);
+ }
+ assert.throws(()=>browserUploadSource({...input,mimeType:'text/html'}),/Invalid local report/);
+});

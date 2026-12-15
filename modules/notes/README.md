@@ -26,3 +26,9 @@ Journal title policy: first nonempty save generates asynchronously. After an acc
 ### UI refresh — 2026-12-09
 
 Notes and the shared knowledge-tab chrome use the public presentation palette. Journal ownership, editing and navigation are unchanged. See [shared presentation](../presentation/README.md) for tokens and appearance ownership.
+
+### Reading a journal entry
+
+The reader uses the shared `messageHtml` renderer and `.atlas-prose` styles. Paragraphs and list items share the same body type. Only the edit timestamp uses the smaller metadata style. Use Markdown headings such as `## Next steps` for section titles. Reading an entry leaves its Markdown untouched.
+
+The Electron notes smoke test checks text size, color, spacing, tables, code blocks and narrow layouts inside the details panel in both themes.

@@ -48,7 +48,7 @@ export class ArtifactStore {
     // Provider discovery must never hold the local index (or capture routes) hostage.
     if(this.titles?.status){
       const recovery=Promise.resolve().then(()=>this.titles.status()).then(status=>{
-        if(status.configured)for(const item of Object.values(this.data.artifacts))if(!item.deletedAt&&(!item.eventDateGeneration||(this.titles.dateResearchVersion&&item.eventDateGeneration.researchVersion!==this.titles.dateResearchVersion&&(!item.eventDate||['year','month'].includes(item.eventDate.precision))))&&!item.eventDateManual&&!pending.some(p=>p.id===item.id))this.scheduleTitle(item);
+        if(status.configured)for(const item of Object.values(this.data.artifacts))if(!item.deletedAt&&!item.source.calibre&&(!item.eventDateGeneration||(this.titles.dateResearchVersion&&item.eventDateGeneration.researchVersion!==this.titles.dateResearchVersion&&(!item.eventDate||['year','month'].includes(item.eventDate.precision))))&&!item.eventDateManual&&!pending.some(p=>p.id===item.id))this.scheduleTitle(item);
       }).catch(()=>{}).finally(()=>this.jobs.delete(recovery));
       this.jobs.add(recovery);
     }
@@ -204,7 +204,7 @@ export class ArtifactStore {
     let captured=[],item;try{captured=await saveCapturedAttachments(this.directory,result.attachments);item=await this.commit(items=>{const current=items[id];if(!current||current.deletedAt||(current.contentKey||id)!==(original.contentKey||id)||current.sha256!==original.sha256||this.activeJobs.has(id)||this.dateJobs.has(id)||this.pdfJobs.has(id))throw new HttpError('Artifact changed; retry.',409);
       current.contentHistory=[...(current.contentHistory||[]),{key:current.contentKey||id,size:current.size,sha256:current.sha256,source:current.source,mimeType:current.mimeType,filename:current.filename,pdf:current.pdf}];
       Object.assign(current,{contentKey,size,sha256:createHash('sha256').update(body).digest('hex'),mimeType:result.mimeType,filename:result.filename,source:{...current.source,type:'url',finalUrl:result.finalUrl||original.source.originalUrl,captureMethod:result.captureMethod,documentMetadata:result.sourceMetadata,coverage:result.coverage,refetchedAt:new Date().toISOString()},summaryGeneration:{status:'pending'},updatedAt:new Date().toISOString()});
-      current.source.attachments=[...(current.source.attachments||[]).filter(a=>a.supplemental),...captured];delete current.pdf;delete current.summary;
+      current.source.attachments=[...(current.source.attachments||[]).filter(a=>a.supplemental||a.calibreEdition),...captured];delete current.pdf;delete current.summary;
       if(this.makePdf&&current.mimeType==='text/html')current.pdf={status:'pending'};
       if(!current.eventDateManual&&current.eventDate?.method!=='manual'){delete current.eventDate;current.eventDateGeneration={status:'pending'};}
       return current;

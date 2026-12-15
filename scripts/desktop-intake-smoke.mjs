@@ -12,6 +12,7 @@ app.whenReady().then(async()=>{app.dock?.hide();try{
  const saved=await w.webContents.executeJavaScript("fetch('/api/artifacts').then(r=>r.json())");assert.equal(saved.artifacts.length,0);
  await w.webContents.executeJavaScript('window.atlasDesktop.openSettings()').catch(error=>{if(!/disposed|destroyed/.test(error.message))throw error;});for(let i=0;i<100;i++){if(!w.webContents.isLoading()&&w.webContents.getURL().includes('index.html'))break;await delay(50);}
  await delay(300);await w.webContents.executeJavaScript("document.getElementById('integrations-tab').click()");await delay(100);assert.equal(await w.webContents.executeJavaScript("document.getElementById('local-intake-enabled').checked"),true);assert.match(await w.webContents.executeJavaScript("document.getElementById('local-intake-apps').textContent"),/Codeviz/);
+ assert.equal(await w.webContents.executeJavaScript("document.querySelector('#integrations-panel #calibre-enabled').checked"),true);
  await w.webContents.executeJavaScript('window.atlasDesktop.configureIntake(false)');assert.equal((await fetch(discovery.url+'/v1/health',{headers})).status,403);
  console.log('Desktop intake passed: authenticated gateway → real backend → Inbox draft; settings controls; saved store untouched.');app.quit();
  }catch(error){console.error(error);app.exit(1);}});

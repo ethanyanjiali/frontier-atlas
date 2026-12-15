@@ -13,3 +13,22 @@ test('Codeviz defaults on, persists off, and blocks discovery, tools, launches a
  await writeFile(join(dir,'settings.json'),JSON.stringify({...off,codevizEnabled:true}));assert.equal(await config.codevizEnabled(),true);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('Calibre defaults on and persists independently of Codeviz, with all catalogue endpoints guarded',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-calibre-settings-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const config=integrationSettings(dir);
+ assert.equal(await config.calibreEnabled(),true);
+ const off=prepareProviderSettings({provider:'codex',calibreEnabled:false},{},{},[]);
+ assert.equal(off.calibreEnabled,false);assert.equal(off.codevizEnabled,true);
+ assert.equal(prepareProviderSettings({provider:'codex'},off,{},[]).calibreEnabled,false);
+ assert.throws(()=>prepareProviderSettings({provider:'codex',calibreEnabled:'no'},{},{},[]),/Calibre/);
+ await writeFile(join(dir,'settings.json'),JSON.stringify(off));
+ for(const action of ['connect','list','link','open'])await assert.rejects(config.route({method:action==='list'?'GET':'POST'},{},'/api/calibre/'+action),e=>e.status===403);
+ let flags;
+ await config.route({method:'GET'},{writeHead(){},end(body){flags=JSON.parse(body);}},'/api/integrations');
+ assert.deepEqual(flags,{calibre:false,codeviz:true});
+ assert.equal(await config.route({method:'GET'},{},'/api/studies/excerpts'),false);
+ await writeFile(join(dir,'settings.json'),JSON.stringify({...off,calibreEnabled:true,codevizEnabled:false}));
+ assert.equal(await config.route({method:'GET'},{},'/api/calibre/list'),false);
+ assert.equal(await config.codevizEnabled(),false);
+});

@@ -27,3 +27,12 @@
 .actions .icon,.session-tools .icon{border-color:transparent;border-radius:10px;color:var(--ui-secondary)}
 .actions .icon:hover,.session-tools .icon:hover{background:var(--ui-soft);color:var(--ui-accent)}
 @media(max-width:850px){article{padding:24px 20px}}
+
+#change-session{min-height:24px;margin:-5px 0 -5px 8px;padding:3px 6px;background:transparent;color:var(--accent);border:0;border-radius:6px;font-weight:550}
+#change-session:hover{background:var(--ui-selected)}
+#session-editor{width:min(510px,92vw)}
+#session-editor .meta,#session-error{font-size:14px;line-height:1.5}
+#previous-reference{margin:4px 0 22px;overflow-wrap:anywhere}
+#session-reference,#previous-reference{font-size:15px;font-variant-numeric:tabular-nums}
+#session-form label{font-size:14px;font-weight:550;grid-template-columns:minmax(0,1fr)}
+#session-reference{font-weight:400}

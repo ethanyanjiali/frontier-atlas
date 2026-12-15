@@ -12,6 +12,17 @@ import {artifactRoutes} from './routes.mjs';
 import {request,response} from '../../test/http-fixture.mjs';
 const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',a='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',b='cccccccc-cccc-cccc-cccc-cccccccccccc';
 async function pdf(text){const doc=new PDFDocument({margin:30}),parts=[];const done=new Promise(resolve=>{doc.on('data',p=>parts.push(p));doc.on('end',resolve);});doc.fontSize(10).text(text);doc.end();await done;return Buffer.concat(parts);}
+test('Study receives Markdown format metadata without changing source bytes or ordinary text',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-study-markdown-'));try{
+  const text='Plain prose with no formatting.',path=join(dir,id);await writeFile(path,text);
+  const item={id,title:'Source',filename:'notes.md',mimeType:'text/plain',size:Buffer.byteLength(text),source:{}};
+  const adapter=artifactStudySources({ready:Promise.resolve({directory:dir,get:async()=>item,objectPath:()=>path})});
+  assert.equal((await adapter.readSource(id)).textFormat,'markdown');
+  item.filename='notes.txt';assert.equal((await adapter.readSource(id)).textFormat,undefined);
+  item.mimeType='text/markdown';const before=JSON.stringify(item),result=await adapter.readSource(id);
+  assert.equal(result.textFormat,'markdown');assert.equal(result.text,text);assert.equal(JSON.stringify(item),before);assert.equal(await readFile(path,'utf8'),text);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
 test('PDF choices read only the selected full file, with exact page anchors and no source-store writes',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'atlas-pdf-choices-'));try{
   await mkdir(join(dir,'objects'));const text='Primary source text.',files={[id]:Buffer.from(text),[a]:await pdf('First supplement evidence. '.repeat(2200)),[b]:await pdf('Second supplement only.')};

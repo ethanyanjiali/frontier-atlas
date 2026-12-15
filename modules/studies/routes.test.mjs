@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {assets} from '../../lib/assets.mjs';import {createApplication} from '../../lib/application.mjs';import {request,response} from '../../test/http-fixture.mjs';import {studyRoutes} from './routes.mjs';import {readOnlyGuard} from '../library/read-only.mjs';
-test('Study entry page and module dependencies are served',async()=>{const app=createApplication({port:4173,handlers:[],assets,readAsset:f=>readFile(new URL('../../dist/'+f,import.meta.url))});for(const path of ['/study.html','/studies/index.js','/studies/outline.js','/studies/transcript.js','/studies/style.css','/html-visual.js','/discussions/vendor/markdown.js']){const res=response();await app(request('GET',path),res);assert.equal(res.status,200,path);}});
+test('Study entry page and module dependencies are served',async()=>{const app=createApplication({port:4173,handlers:[],assets,readAsset:f=>readFile(new URL('../../dist/'+f,import.meta.url))});for(const path of ['/study.html','/studies/index.js','/artifacts/calibre-icon.png','/artifacts/calibre.js','/studies/outline.js','/studies/transcript.js','/studies/source-tables.js','/studies/source-markdown.js','/studies/style.css','/html-visual.js','/discussions/vendor/markdown.js','/discussions/model-controls.js','/discussions/model-controls.css']){const res=response();await app(request('GET',path),res);assert.equal(res.status,200,path);}});
 test('Study read failure is isolated and graph read-only guard denies study mutations',async()=>{const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';let called=false;const route=studyRoutes({ready:Promise.resolve({open:()=>{called=true;}})}),guard=readOnlyGuard({workspace:Promise.resolve({read:async()=>({value:{'atlas:graph-read-only':'true'}})})});const app=createApplication({port:4173,handlers:[guard,route],assets:new Map(),readAsset:()=>{},logError:()=>{}});const res=response();await app(request('POST','/api/studies/'+id+'/open','{}'),res);assert.equal(res.status,423);assert.equal(called,false);});
 test('graph-scoped excerpt listing is a read endpoint and does not open or mutate a Study',async()=>{
  const expected=[{artifactId:'a',annotationId:'b',quote:'Selected text'}];let reads=0;
@@ -22,4 +22,12 @@ test('unhighlight is a source-scoped mutation and the readonly boundary rejects 
  const app=createApplication({port:4173,handlers:[guard,route],assets:new Map(),readAsset:()=>{},logError:()=>{}}),path='/api/studies/'+id+'/unhighlight?source='+source;
  let res=response();await app(request('POST',path,JSON.stringify({annotationId:'highlight'})),res);assert.equal(res.status,200);assert.deepEqual(calls,[[id+':'+source,'highlight']]);
  locked=true;res=response();await app(request('POST',path,JSON.stringify({annotationId:'highlight'})),res);assert.equal(res.status,423);assert.equal(calls.length,1);
+});
+
+test('retired edition actions do not reach Study storage',async()=>{
+ const route=studyRoutes({ready:null});
+ for(const action of ['preview','export','review','import']){
+  const path='/api/studies/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/oasis-'+action;
+  assert.equal(await route(request('POST',path,'{}'),response(),path),false);
+ }
 });

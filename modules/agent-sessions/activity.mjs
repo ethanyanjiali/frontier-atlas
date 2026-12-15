@@ -5,9 +5,9 @@ import {createHash} from 'node:crypto';
 // Only file metadata for the explicitly connected UUID is read. No transcript parsing.
 export function sessionActivity({home,env={},now=Date.now}){
  const cache=new Map();
- return async function activity(client,id){
+ return async function activity(client,id,{refresh=false}={}){
   if(!['codex','claude-code'].includes(client)||!/^[-a-f0-9]{36}$/i.test(id))return null;
-  const key=client+':'+id.toLowerCase(),cached=cache.get(key);
+  const key=client+':'+id.toLowerCase(),cached=refresh?null:cache.get(key);
   if(cached&&!cached.path&&now()-cached.at<600000)return null;
   const root=resolve(client==='codex'?join(env.CODEX_HOME||join(home,'.codex'),'sessions'):join(env.CLAUDE_CONFIG_DIR||join(home,'.claude'),'projects'));
   try{

@@ -20,3 +20,6 @@ const parser=new Marked({gfm:true,breaks:false,async:false,renderer:{
   }
 }});
 export const renderMarkdown=value=>parser.parse(String(value));
+// Study shares Markdown syntax, but supplies its own source-anchored presentation.
+export const lexMarkdown=(value,links={})=>{const lexer=new parser.Lexer({gfm:true});lexer.tokens.links={...links};return lexer.lex(String(value));};
+export const lexInlineMarkdown=(value,links={})=>{const lexer=new parser.Lexer({gfm:true});lexer.tokens.links={...links};return lexer.inlineTokens(String(value));};

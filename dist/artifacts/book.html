@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' blob: data:">
+<title>Book preview</title>
+<script src="/presentation/theme-init.js"></script>
+<link rel="stylesheet" href="/artifacts/vendor/viewer.css">
+<link rel="stylesheet" href="/presentation/tokens.css">
+<link rel="stylesheet" href="/artifacts/book.css">
+</head>
+<body>
+<header>
+ <button id="prev" aria-label="Previous page" title="Previous page">‹</button>
+ <input id="page" type="number" min="1" value="1" aria-label="Page number">
+ <span id="total"></span>
+ <button id="next" aria-label="Next page" title="Next page">›</button>
+ <button id="out" aria-label="Zoom out" title="Zoom out">−</button>
+ <button id="fit" title="Fit width" aria-label="Fit width">Fit</button>
+ <button id="in" aria-label="Zoom in" title="Zoom in">+</button>
+ <button id="find" aria-label="Find in book" title="Find in book (⌘F)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
+ <button id="original" title="Switch to the built-in PDF viewer">Original</button>
+</header>
+<form hidden role="search"><input id="query" type="search" placeholder="Find in book" aria-label="Find in book"><output></output><button type="button" id="earlier" aria-label="Previous match">↑</button><button aria-label="Next match">↓</button><button type="button" id="close" aria-label="Close search">×</button></form>
+<main><div id="scroll" tabindex="0" aria-label="Book pages"><div class="pdfViewer"></div></div><span id="status" role="status">Loading PDF…</span></main>
+<script type="module" src="/artifacts/book.js"></script>
+</body></html>

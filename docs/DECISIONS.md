@@ -515,3 +515,41 @@ Planning, Study and Discussion accept saved follow-ups while working. Delivery i
 
 ## 2026-12-10 — Codeviz exports enter the existing Inbox
 Use a separate authenticated loopback intake, discovered via a private local file, to route Codeviz conversations/diagrams into graph-owned Inbox drafts. This supports unopened graph backends without exposing renderer credentials or introducing another artifact entity. Keep/Discard retain existing semantics and stable IDs; dedup receipts survive restart and do not resurrect discarded exports. Untrusted provenance is data, never attachment paths or app authority. SVG originals are preserved with a conservative static preview. Settings owns enable/rotate controls. No automatic publication or graph mutation is added.
+
+### 2026-12-12 — Ground artifact summaries in image-page evidence
+
+Saved image posts can contain the entire article, so a short post caption is not a sufficient fallback. Artifacts now reads images in bounded vision batches through the existing restricted generation interface, validates per-page coverage, and passes ordered text/visual evidence to summary synthesis. Summary generation enumerates every saved image without a total count cutoff, decodes only the current batches, and never sends an unbounded image payload to one request. Other extraction consumers retain their four-image default. Failed reading is retryable; existing source bytes and previous summaries remain intact. Custom providers share the registered `artifact.read-images` contract.
+
+### 2026-12-12 — Render Markdown sources without rewriting annotation anchors
+
+Study uses the shared Marked lexer for full Markdown source presentation, rather than treating tables as a special case while leaving other syntax raw. Artifacts supplies format metadata; Study owns rendering and maps visible characters back to original UTF-16 offsets. Original text, saved sections, highlights and discussions remain unchanged. Unsafe HTML/links stay inert and images come from saved attachments. The shared lexer is a presentation contract, not access to Discussion state. Tests verify source selection and search across formatting, decoded entities, tables, persistence and Original-view recovery.
+
+### 2026-12-14 — Separate long PDF preview from text extraction
+
+Long original PDFs in Artifact Store use the locally bundled PDF.js viewer to prioritize visible and neighboring pages and reuse rendered pages across scrolling. The existing authenticated byte-range endpoint serves the source, so a partial summary or Study snapshot cannot truncate the preview. The native viewer remains accessible on the current page. The browser dependency is a build-time alias to keep the existing server extractor independent. The synthetic book check exercises navigation past page 200 and return to the native viewer.
+
+### 2026-12-14 — Explicit Claude Code session selection
+
+Projects keeps the selected scope, working folder and timeline when a user changes the attached Claude Code ID. A new connection record preserves attribution and isolates live credentials. Agent Sessions checks for one nonempty local log by exact UUID and honors the explicit pin across Terminal and progress operations. Existing automatic continuation discovery could otherwise redirect a user's branch selection. The switch itself sends no agent input. Live context can be shared through a fresh export.
+
+### 2026-12-14 — Read-only Calibre linking and Study
+
+Calibre owns the master files. Atlas browses metadata and snapshots only selected books, matching by library and book UUID and reusing identical local files. EPUB is the preferred reading source. PDF remains independently selectable with its original Study history. Passage anchors refer to a specific text revision and format.
+
+Atlas keeps book management in Calibre and passage study in Atlas. Kindle transfer and excerpt collection belong to the separate Leafmark project. Removing the dedicated Oasis workflow leaves previously saved annotations intact.
+
+### 2026-12-14 — Link Calibre books from the open artifact
+
+The artifact toolbar fixes the destination and suggests books from the current title and filename. Library-wide search supports large catalogues and title or filename search for a specific existing artifact. Readers confirm every link. The optional topic picker appears only when matching by file or creating an artifact. Existing artifacts already have topic controls on their detail page. The installation-wide Calibre toggle is independent of Codeviz. It controls catalogue access, linking and opening while preserving the reading files and Study history in Atlas.
+
+### 2026-12-14 — Reading and discussing captured articles
+
+Preserve visible linked card groups, captions and full-size figures in reading copies. Leave linked pages and additional interactive states unopened. PDF discussions get a distinct visual marker, with Excerpts reserved for explicit highlights. Hosted generation remains available with optional Codex analytics and feedback disabled on restricted calls.
+
+### 2026-12-14 — Study discussion preferences
+
+Keep model and effort on the existing artifact conversation so both readers of the thread agree. Study commits choices on send because a passage may remain only a highlight or personal note. Resolve supported options once per run so queued follow-ups keep the original settings.
+
+### 2026-12-14 — Print reports at their rendered source
+
+A local report can be printed by Chrome without granting the desktop a path to read. Allow URL-free print provenance for these PDFs and retain the existing web URL checks. A published Claude artifact can be taller than its embedded viewer. Request optional access on capture and print the single matching loaded frame in the isolated print tab. Preserve the published URL and fail clearly if the frame cannot be identified. Both routes use the existing bounded PDF upload and enrichment pipeline.

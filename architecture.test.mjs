@@ -9,6 +9,7 @@ const root=dirname(fileURLToPath(import.meta.url));
 async function sources(directory){const out=[];for(const entry of await readdir(resolve(root,directory),{withFileTypes:true})){const path=directory+'/'+entry.name;if(entry.isDirectory())out.push(...await sources(path));else if(/\.(?:mjs|js)$/.test(path)&&!path.endsWith('.test.mjs'))out.push(path);}return out;}
 function owner(path){
  if(path.startsWith('modules/presentation/')||path.startsWith('dist/presentation/'))return 'presentation';
+ if(path==='test/calibre-fixture.mjs')return 'testFixture'; // Disposable catalogue and Study for the isolated Calibre probe.
  if(path==='test/pdf-type3-fixture.mjs')return 'testFixture'; // Synthetic PDF bytes for isolated native probes; never a production dependency.
  if(path.startsWith('modules/agent-sessions/'))return 'agentSessions';
  if(path.startsWith('modules/projects/')||path.startsWith('dist/projects/'))return 'projects';
@@ -39,7 +40,7 @@ function owner(path){
   if(path.startsWith('modules/llm/'))return 'llm';
   if(path.startsWith('modules/release/')||path.startsWith('scripts/')||path.startsWith('dist/server/'))return 'release';
   if(path.startsWith('modules/graph/')||['store.mjs','seed.mjs','dist/app.js','dist/graph-camera.js','dist/graph-codebase.js','dist/graph-codebase-link.js','dist/graph-search.js','dist/graph-icons.js','dist/graph-view.js','dist/graph-drag.js','dist/graph-map.js','dist/graph-map-worker.js','dist/graph-layout-session.js','dist/graph-map-render.js','dist/graph-tiles.js','dist/graph-tiles-render.js','dist/graph-mind.js','dist/graph-compact.js','dist/graph-radial.js','dist/graph-city.js','dist/graph-theme.js'].includes(path))return 'graph';
-  if(path==='dist/mention-view.js'||path==='dist/codeviz-integration.js'||path==='dist/html-visual.js'||path==='dist/page-routes.js'||path==='dist/portable-state.js')return 'http';
+  if(path==='dist/mention-view.js'||path==='dist/integration-settings.js'||path==='dist/codeviz-integration.js'||path==='dist/html-visual.js'||path==='dist/page-routes.js'||path==='dist/portable-state.js')return 'http';
   if(path.startsWith('modules/library/')||path.startsWith('dist/library/'))return 'library';
   if(path.startsWith('modules/workspace/')||path==='dist/navigation.js'||path==='dist/panel-layout.js'||path==='dist/shell-controls.js')return 'workspace';
   if(path.startsWith('lib/'))return 'http';
@@ -95,7 +96,7 @@ test('feature dependencies remain behind declared module boundaries',async()=>{
       if(file==='scripts/install-local-app.mjs'&&dependency==='modules/desktop/app-bundle.mjs')continue; // Explicit staged bundle installation contract.
       if(file==='scripts/build-desktop.mjs'&&dependency==='modules/desktop/development.mjs')continue; // Build embeds the public shell fingerprint for restart diagnostics.
       if(from==='artifacts'&&dependency==='dist/discussions/vendor/markdown.js')continue; // Shared safe Markdown renderer; no discussion state.
-      if(from==='studies'&&['dist/discussions/vendor/markdown.js','dist/discussions/message-view.js'].includes(dependency))continue; // Shared safe Markdown renderer.
+      if(from==='studies'&&['dist/discussions/vendor/markdown.js','dist/discussions/message-view.js','dist/discussions/model-controls.js'].includes(dependency))continue; // Shared rendering and provider option labels only.
       if(['understanding','recent','notes'].includes(from)&&['dist/discussions/message-view.js','dist/discussions/diagrams.js'].includes(dependency))continue; // Explicit shared safe rendering contract, no discussion state access.
       assert.ok(allowed[from]?.has(to),`${file} imports ${dependency}; ${from} cannot depend on ${to}`);
     }

@@ -1,3 +1,4 @@
+import {dirname,join} from 'node:path';
 import {open} from 'node:fs/promises';
 import sharp from 'sharp';
 
@@ -12,4 +13,10 @@ export async function summaryImage(path){
  const image=await sharp(bytes,{limitInputPixels:64000000}).rotate()
   .resize({width:2048,height:2048,fit:'inside',withoutEnlargement:true}).webp({quality:88}).toBuffer();
  return 'data:image/webp;base64,'+image.toString('base64');
+}
+
+// Metadata only: each file is decoded just before its bounded vision request.
+export function summaryImageSources(item,path){
+ const isImage=entry=>/^image\/(png|jpeg|webp)$/.test(entry.mimeType);
+ return [...(isImage(item)?[{filename:item.filename,path}]:[]),...(item.source?.attachments||[]).filter(isImage).map(a=>({filename:a.filename,path:join(dirname(path),a.key)}))];
 }

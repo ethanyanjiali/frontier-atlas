@@ -15,9 +15,10 @@ async function pdfText(path,pageStart=1){return new Promise((resolve,reject)=>{
   worker.once('message',value=>value.error?finish(Error(value.error)):finish(null,value));worker.once('error',()=>finish(Error('pdf-unreadable')));worker.once('exit',code=>{if(!done)finish(Error('pdf-unreadable'));});
 });}
 
-export async function extractArtifact(item,path){
- const result=await extractSingle(item,path);
- const attachments=(item.source?.attachments||[]).filter(a=>!a.reviewEvidence);
+export async function extractArtifact(item,path,{maxImages=4,includeImages=true}={}){
+ if(!Number.isInteger(maxImages)||maxImages<1||maxImages>32)throw Error('Use an image limit from 1 to 32.');
+ const result=await extractSingle(item,path,{includeImages});
+ const attachments=(item.source?.attachments||[]).filter(a=>!a.reviewEvidence&&!a.calibreEdition);
  if(!attachments.length)return result;
  const isImage=a=>/^image\/(png|jpeg|webp)$/.test(a.mimeType);
  const documents=attachments.filter(a=>!a.mediaKey&&!isImage(a));
@@ -25,26 +26,35 @@ export async function extractArtifact(item,path){
  const pieces=['Original: '+item.filename+'\n'+(result.text||'').slice(0,budget)],images=[...(result.images||[])];
  const imageEvidence=[...(result.imageEvidence||[])];
  for(const attachment of attachments){
-  if(isImage(attachment)&&images.length>=4){imageEvidence.push({filename:attachment.filename,status:'omitted',reason:'image-count-limit'});continue;}
+  if(!includeImages&&isImage(attachment))continue;
+  if(isImage(attachment)&&images.length>=maxImages){imageEvidence.push({filename:attachment.filename,status:'omitted',reason:'image-count-limit'});continue;}
   const extra=await extractSingle({...attachment,source:{type:'upload'}},attachment.mimeType==='application/pdf'?objectFile(dirname(dirname(path)),attachment.key,attachment.mimeType):join(dirname(path),attachment.key));
   if(!attachment.mediaKey&&!isImage(attachment))pieces.push('Attachment: '+attachment.filename+'\n'+(extra.text||'[No text extracted: '+(extra.reason||'unsupported file')+']').slice(0,budget));
   images.push(...(extra.images||[]));imageEvidence.push(...(extra.imageEvidence||[]));
  }
- const combined={...result,text:documents.length?pieces.join('\n\n').slice(0,MAX_CONTEXT_CHARS):result.text,images:images.slice(0,4),imageEvidence,partial:!!documents.length||!!result.partial||imageEvidence.some(i=>i.status!=='provided')};
+ const combined={...result,text:documents.length?pieces.join('\n\n').slice(0,MAX_CONTEXT_CHARS):result.text,images:images.slice(0,maxImages),imageEvidence,partial:!!documents.length||!!result.partial||imageEvidence.some(i=>i.status!=='provided')};
  // Chapter offsets belong to the original text, not the prefixed/combined document.
  if(documents.length){delete combined.chapters;delete combined.chapterSource;delete combined.pageRanges;}
  return combined;
 }
-export async function extractSingle(item,path,{pageStart=1}={}){
+export async function extractSingle(item,path,{pageStart=1,includeImages=true}={}){
   if(!Number.isSafeInteger(pageStart)||pageStart<1)throw Error('Use a positive PDF pageStart.');
   if(/^(audio|video)\//.test(item.mimeType))return {text:'',basis:'none',reason:'raw-media-deferred'};
   if(item.mimeType==='image/svg+xml'){if(item.size>25*1024*1024)return {text:'',basis:'none',reason:'image-too-large'};try{const {text}=svgPreview(await readFile(path,'utf8'));return {text,basis:'document',partial:true,reason:text?'':'no-readable-text'};}catch{return {text:'',basis:'none',reason:'image-unreadable'};}}
   if(wordFormat(item))return extractWord(item,path);
+  if(item.mimeType==='application/epub+zip'){
+    try{
+      const {openBook}=await import('./epub.mjs');
+      const {source}=await openBook(path,item.sha256);
+      return {text:source.text,basis:'document',partial:source.partial||source.images.length>0};
+    }catch{return {text:'',basis:'none',reason:'epub-unreadable'};}
+  }
   if(item.mimeType==='application/pdf'){
     if(item.size>256*1024*1024)return {text:'',basis:'none',reason:'pdf-too-large'};
     try{const data=await pdfText(path,pageStart);return {...data,basis:'document',reason:data.text.trim()?'':'no-readable-text'};}catch(e){return {text:'',basis:'none',reason:e.message};}
   }
   if(/^image\/(png|jpeg|webp)$/.test(item.mimeType)){
+    if(!includeImages)return {text:'',basis:'image'};
     try{return {text:'',basis:'image',images:[await summaryImage(path)],imageEvidence:[{filename:item.filename,status:'provided'}]};}
     catch(e){const reason=e.code==='image-too-large'?'image-too-large':'image-unreadable';return {text:'',basis:'image',reason,partial:true,imageEvidence:[{filename:item.filename,status:'unavailable',reason}]};}
   }

@@ -1,7 +1,7 @@
 // Isolated DOM/print fixture: never opens a real site or library.
 import {app,BrowserWindow} from 'electron';import assert from 'node:assert/strict';import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {preparePrint,printableSnapshot} from '../modules/browser-capture/extension/capture.js';
 import sharp from 'sharp';
-import {getDocumentProxy,getResolvedPDFJS} from 'unpdf';
+import {getDocumentProxy,getResolvedPDFJS,renderPageAsImage} from 'unpdf';
 const profile=await mkdtemp(join(tmpdir(),'atlas-capture-layout-'));app.setPath('userData',profile);
 app.on('window-all-closed',()=>{}); // Let the fixture report failures after cleanup.
 app.whenReady().then(async()=>{app.dock?.hide();const w=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{contextIsolation:true,sandbox:true}});
@@ -39,15 +39,21 @@ try{
   pictures.push(`<figure><picture><source srcset="${src} ${c.width}w" sizes="${c.lazy?'auto, ':''}100vw"><img alt="${c.name}" src="${src}" srcset="${src} ${c.width}w" sizes="${c.lazy?'auto, ':''}100vw" loading="${c.lazy?'lazy':'eager'}" width="${c.width}" height="${c.height}"></picture><figcaption>${c.name}</figcaption></figure>`);
  }
  await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<style>article{width:728px}img{width:100%;height:auto}</style><article><h1>Responsive article images</h1>'+('<p>A synthetic article paragraph with enough source text to select the semantic reader.</p>'.repeat(12))+pictures.join('')+'</article>'));
+ await w.webContents.executeJavaScript(`document.querySelector('article').insertAdjacentHTML('beforeend','<div><a href="https://example.org/a"><p>Layer</p><h3>Alpha</h3><p>First</p></a><a href="https://example.org/b"><p>Layer</p><h3>Beta</h3><p>Second</p></a></div>')`);
  const imageSourceBefore=await w.webContents.executeJavaScript('document.documentElement.outerHTML');
  const responsive=await w.webContents.executeJavaScript('('+printableSnapshot.toString()+')()');
  assert.equal(await w.webContents.executeJavaScript('document.documentElement.outerHTML'),imageSourceBefore,'capture must not alter source responsive hints');
- await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<style>'+await readFile(new URL('../modules/browser-capture/extension/print.css',import.meta.url),'utf8')+'</style><body></body>'));
- await w.webContents.executeJavaScript(await readFile(new URL('../modules/browser-capture/extension/purify.min.js',import.meta.url),'utf8'));
- await w.webContents.executeJavaScript('window.chrome={runtime:{id:"fixture",onMessage:{addListener:fn=>{window.prepare=fn;}}}};void 0');
- await w.webContents.executeJavaScript(await readFile(new URL('../modules/browser-capture/extension/print.js',import.meta.url),'utf8'));
- const prepared=await w.webContents.executeJavaScript('new Promise(resolve=>window.prepare('+JSON.stringify({type:'atlas:prepare-print',nonce:'',html:responsive})+',{id:"fixture"},resolve))');
- assert.equal(prepared.ready,true);
+ async function loadPrintableCopy(html){
+  await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<style>'+await readFile(new URL('../modules/browser-capture/extension/print.css',import.meta.url),'utf8')+'</style><body></body>'));
+  await w.webContents.executeJavaScript(await readFile(new URL('../modules/browser-capture/extension/purify.min.js',import.meta.url),'utf8'));
+  await w.webContents.executeJavaScript('window.chrome={runtime:{id:"fixture",onMessage:{addListener:fn=>{window.prepare=fn;}}}};void 0');
+  await w.webContents.executeJavaScript(await readFile(new URL('../modules/browser-capture/extension/print.js',import.meta.url),'utf8'));
+  const prepared=await w.webContents.executeJavaScript('new Promise(resolve=>window.prepare('+JSON.stringify({type:'atlas:prepare-print',nonce:'',html})+',{id:"fixture"},resolve))');
+  assert.equal(prepared.ready,true,prepared.error);
+ }
+ await loadPrintableCopy(responsive);
+ assert.equal(await w.webContents.executeJavaScript('document.querySelectorAll("[data-atlas-cards]>a").length'),2);
+ assert.equal(await w.webContents.executeJavaScript('getComputedStyle(document.querySelector("[data-atlas-cards]")).display'),'grid');
  await w.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{media:'print'});
  const ratios=await w.webContents.executeJavaScript('[...document.images].map(i=>{const b=i.getBoundingClientRect();return {name:i.alt,ratio:b.width/b.height,natural:i.naturalWidth/i.naturalHeight,contain:getComputedStyle(i).contain};})');
  for(const c of imageCases){const r=ratios.find(r=>r.name===c.name);assert.ok(Math.abs(r.ratio-c.width/c.height)<.01,c.name+' must preserve its aspect ratio: '+JSON.stringify(r));}
@@ -95,6 +101,30 @@ try{
  await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(frozen));
  assert.equal(await w.webContents.executeJavaScript('document.querySelector("[data-atlas-static-figure]").textContent.includes("593.7")'),true);
  console.log('PASS: interactive figure controls become styled static values.');
+ const embedded=`<iframe id="frame-content" height="80" srcdoc='<style>.bar{height:32px;background:#158048;opacity:.5}.dot{position:absolute;top:4px;width:24px;height:24px;border:2px solid white;border-radius:50%;background:#c13428}@media print{.dot,.bar{background:transparent!important}}</style><main><div role="group" style="position:relative"><div class="bar"></div><button class="dot" style="left:75%">Point</button></div><p hidden>Hidden row</p><p style="margin-top:1800px">Final section</p><script>void 0</script></main>'></iframe>`;
+ await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('Viewer toolbar'+embedded));
+ const extract='('+printableSnapshot.toString()+')(location.href)';
+ assert.equal(await w.webContents.executeJavaScript(extract),null);
+ const frameHtml=await w.webContents.mainFrame.frames[0].executeJavaScript(extract);
+ assert.match(frameHtml,/Final section/);assert.match(frameHtml,/Point/);assert.match(frameHtml,/left:\s*75%/);
+ assert.doesNotMatch(frameHtml,/Viewer toolbar|Hidden row|<button|<script|<iframe/);
+ // Verify actual painted PDF pixels even if the browser drops background graphics.
+ await w.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{media:''});
+ await loadPrintableCopy(frameHtml);
+ await w.webContents.executeJavaScript('('+preparePrint.toString()+')("chart")');
+ const chartPdf=await w.webContents.printToPDF({printBackground:false});
+ const report=await getDocumentProxy(new Uint8Array(chartPdf));
+ try{
+  const png=await renderPageAsImage(report,1,{width:1000,format:'png',canvasImport:()=>import('@napi-rs/canvas')});
+  const pixels=await sharp(png).removeAlpha().raw().toBuffer();
+  let green=0,red=0;
+  for(let i=0;i<pixels.length;i+=3){
+   if(pixels[i+1]-pixels[i]>35&&pixels[i+1]-pixels[i+2]>15)green++;
+   if(pixels[i]-pixels[i+1]>90&&pixels[i]-pixels[i+2]>90)red++;
+  }
+  assert.ok(green>3000&&red>50,'Printed chart lost bar or dot fill: '+JSON.stringify({green,red}));
+ }finally{await report.loadingTask.destroy();}
+ console.log('PASS: report frame retains offscreen text, colored bars and markers in the rendered PDF without viewer controls.');
  console.log('PASS: reader cleanup and sanitizer preserve SVG paint and label typography.');
  console.log('PASS: loaded nested panes expand in print, wide content fits, PDF produced, source restored, fallback retains loaded content.');
 }catch(e){console.error(e);process.exitCode=1;}finally{w.destroy();await rm(profile,{recursive:true,force:true});app.exit(process.exitCode||0);}

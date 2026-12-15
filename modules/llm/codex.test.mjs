@@ -6,7 +6,7 @@ import {codexProvider} from './providers/codex.mjs';
 test('Codex provider uses native ChatGPT auth, disables action tools and does not pass API credentials',async()=>{
   const provider=codexProvider({models:async()=>[],runner:async(binary,args,options)=>{
     if(args[0]==='login')return {code:0,stdout:'Logged in using ChatGPT',stderr:''};
-    assert.ok(args.includes('--ephemeral'));assert.ok(args.includes('--ignore-user-config'));assert.ok(args.includes('read-only'));assert.ok(args.includes('shell_tool'));assert.equal(options.env.OPENAI_API_KEY,undefined);assert.equal(options.env.CODEX_API_KEY,undefined);
+    assert.ok(args.includes('--ephemeral'));assert.ok(args.includes('analytics.enabled=false'));assert.ok(args.includes('feedback.enabled=false'));assert.ok(args.includes('--ignore-user-config'));assert.ok(args.includes('read-only'));assert.ok(args.includes('shell_tool'));assert.equal(options.env.OPENAI_API_KEY,undefined);assert.equal(options.env.CODEX_API_KEY,undefined);
     await writeFile(args[args.indexOf('--output-last-message')+1],'{"title":"Saved evidence","summary":"A summary"}');return {code:0,stdout:'',stderr:''};
   }});
   assert.equal(await provider.available({}),true);const value=await provider.generateText({model:'codex-default'},{instructions:'Summarize',input:'Evidence',jsonSchema:{type:'object'}});assert.equal(value.provider,'codex');assert.match(value.text,/Saved evidence/);

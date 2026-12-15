@@ -82,3 +82,58 @@ test('disconnect revokes access, preserves history/context and lets a different 
  assert.notEqual(p.currentSessionId,prior);assert.equal(p.sessions.at(-1).client,'claude-code');assert.equal(calls.open.at(-1)[2].fresh,true);assert.equal(p.progress[0].text,'Finished the outline');
  readonly();await assert.rejects(service.disconnect(p.id,{version:p.version}),e=>e.status===423);
 });
+
+test('switching Claude IDs preserves history and scope, retires the old handoff and resumes the pinned UUID',async t=>{
+ const {service,terminal,calls,readonly}=await fixture(t);
+ const target='abcdef01-2222-4333-8444-555555555555';
+ let p=await service.create({name:'Switch Claude sessions'});
+ p=await service.update(p.id,{version:p.version,scope:[{type:'node',id:'topic',descendants:true}]});
+ await service.launch(p.id,{version:p.version,client:'claude-code'});
+ p=await service.store.get(p.id);
+ await service.progress(p.id,{text:'First checkpoint'},p.currentSessionId);
+ p=await service.store.change(p.id,undefined,d=>{
+  d.sessions[0].contextFile='/fixture/old/CONTEXT.md';
+  d.progressCheck={status:'error',sessionId:d.currentSessionId};
+  d.activityBaseline={identity:'old-log',bytes:100,modifiedAt:1000,sessionId:d.currentSessionId};
+  return d;
+ });
+ let notice;
+ terminal.refreshContext=async(s,text)=>{notice={s,text};};
+ service.sessions.activity=async(s,opts)=>{
+  assert.equal(s.pinned,true);assert.equal(opts.refresh,true);
+  return s.reference===target?{bytes:100}:null;
+ };
+ const change=(reference,version=p.version)=>service.changeSession(p.id,{reference,version});
+ await assert.rejects(change('not-a-uuid'),e=>e.status===400);
+ await assert.rejects(change('aaaaaaaa-0000-0000-0000-000000000000'),e=>e.status===422);
+ await assert.rejects(change(target,p.version-1),e=>e.status===409);
+ for(const busy of [service.launches,service.checks.jobs]){
+  busy.set(p.id,Promise.resolve());await assert.rejects(change(target),e=>e.status===409);busy.clear();
+ }
+ assert.deepEqual(await service.store.get(p.id),p);assert.equal(service.bridge.tokens.size,1);assert.equal(notice,undefined);
+ const updated=await change(' '+target.toUpperCase()+' ');
+ assert.equal(service.bridge.tokens.size,0);assert.equal(notice.s.contextFile,p.sessions[0].contextFile);assert.doesNotMatch(notice.text,/Bearer token/);
+ assert.deepEqual(updated.sessions[0],p.sessions[0]);assert.deepEqual(updated.progress,p.progress);assert.deepEqual(updated.scope,p.scope);
+ assert.equal(updated.sessions[1].id,updated.currentSessionId);assert.equal(updated.sessions[1].reference,target);
+ assert.equal(updated.sessions[1].directory,p.sessions[0].directory);assert.equal(updated.sessions[1].contextFile,undefined);
+ assert.equal(updated.lastSharedAt,undefined);assert.equal(updated.sharedContext,null);
+ assert.equal(updated.progressCheck,undefined);assert.equal(updated.activityBaseline,undefined);
+ await assert.rejects(service.progress(p.id,{text:'late reply'},p.currentSessionId),e=>e.status===403);
+ assert.equal(calls.open.length,1);
+ await service.store.init();
+ assert.deepEqual(await service.store.get(p.id),updated);
+ await service.launch(p.id,{version:updated.version});
+ assert.equal(calls.create.length,1);assert.equal(calls.open.at(-1)[1].reference,target);
+ assert.equal(calls.open.at(-1)[1].pinned,true);assert.equal(calls.open.at(-1)[2].fresh,false);
+ readonly();await assert.rejects(change(target),e=>e.status===423);
+});
+
+test('a concurrent project edit during local session verification keeps the original connection',async t=>{
+ const {service}=await fixture(t);
+ let p=await service.create({name:'Concurrency'});
+ await service.launch(p.id,{version:p.version,client:'claude-code'});p=await service.store.get(p.id);
+ service.sessions.activity=async()=>{await service.update(p.id,{version:p.version,name:'Renamed'});return {bytes:128};};
+ await assert.rejects(service.changeSession(p.id,{version:p.version,reference:'abcdef01-2222-4333-8444-555555555555'}),e=>e.status===409);
+ assert.equal((await service.store.get(p.id)).currentSessionId,p.currentSessionId);
+ assert.equal(service.bridge.tokens.size,1);
+});
