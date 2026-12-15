@@ -1,5 +1,34 @@
 [
   {
+    "tag_name": "v1.1.3",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.1.3",
+    "body": "# Atlas 1.1.3 — Clearer journals, book reading and project updates\n\n- Journal paragraphs and lists now use the same text size and color. Headings, quotes, tables and code blocks have consistent spacing in both themes.\n- Search a Calibre library by title or author and link a book to an existing or new artifact. Study can open the EPUB while keeping the PDF and its annotations available. Manage Calibre under Settings → Integrations.\n- Navigate long PDFs more smoothly, read formatted Markdown and switch between broad topics and detailed sections in Study.\n- Find highlights in the Study sidebar, return to questions anchored on PDF passages and choose a model and reasoning effort for passage discussions.\n- Read saved images in batches when summarizing artifacts and let node discussions consult multiple saved images.\n- See whether a project progress check added a timeline entry. Change the linked Claude Code session from the Agent tab while keeping earlier checkpoints.\n\n## Installation\n\nFor Apple Silicon Macs running macOS 13 or later. Signed with Developer ID and notarized by Apple. Choose **Settings → App → Download, install and restart**, or download the ZIP and replace Atlas.app after quitting. Your library and settings stay in place. Chrome and mobile versions are unchanged.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-1.1.3-mac-arm64.zip",
+        "size": 202756455,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.3/Atlas-1.1.3-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.3/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 1303,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.3/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.3/SHA256SUMS"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.1.2",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.1.2",
     "body": "# Atlas 1.1.2 — Clearer conversations and reliable settings\n\n- Fix Settings save failing during backend restart because of an undefined interruption flag. Restore graph windows and routes after a graceful restart.\n- Repair the Integrations settings layout and give each settings section a distinct icon.\n- Move conversation model and effort controls into a spacious responsive composer footer. Remove empty status spacing and Planning’s unused layout row.\n- Share compact mention rows and @ button styling between Planning and discussions. Discussions can mention Atlas sources or select an exact repository through a separate Codeviz picker; queued messages retain their references.\n- Add an enabled-by-default Codeviz integration toggle in Settings. Disabling hides connection controls and graph badges and blocks queries, launches and incoming exports without deleting saved connections or artifacts.\n- Expand generated HTML diagrams to their content height instead of trapping them in a fixed-height scrolling frame, while preserving sandbox restrictions.\n- Pan the graph automatically near viewport edges while dragging a node, so branches can be moved to off-screen parents.\n\n## Installation\n\nmacOS Apple Silicon, macOS 13 or newer. Developer ID signed and Apple notarized. Update through Settings → App → Download, install and restart, or download the ZIP. Libraries and credentials are preserved. Chrome and mobile releases are unchanged.\n\n## Verification\n\nOffline regression and provider-contract suites, isolated composer/settings/diagram fixtures, packaged runtime checks, source/archive privacy audits, signing and notarization checks gate publication. No personal library or private Git history is included.\n",
