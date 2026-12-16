@@ -16,6 +16,32 @@ export function captureMetadata(tab){
  const title=(tab.title||url.hostname).slice(0,180),filename=(title.replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').trim()||'Web page')+'.pdf';
  return {filename,mimeType:'application/pdf',autoTitle:true,autoSummary:true,nodeIds:[],capture:{protocolVersion:1,method:'chrome-print',url:url.href,title}};
 }
+// Runs in the active page's isolated world. Read structured article metadata only.
+export function pagePublicationDate(){
+ const valid=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)&&Number.isFinite(Date.parse(value));
+ const meta=document.querySelector('meta[property="article:published_time"]')?.content;
+ if(valid(meta))return meta;
+ const canonical=document.querySelector('link[rel=canonical]')?.href;
+ const key=value=>{if(!value)return '';try{const u=new URL(value,location.href);return u.origin+u.pathname.replace(/\/$/,'');}catch{return '';}};
+ const dates=new Set();
+ for(const script of document.querySelectorAll('script[type="application/ld+json"]')){
+  if(script.textContent.length>200000)continue;
+  let data;try{data=JSON.parse(script.textContent);}catch{continue;}
+  for(const node of [...(Array.isArray(data)?data:[data]),...(Array.isArray(data?.['@graph'])?data['@graph']:[])]){
+   if(!node||![node['@type']].flat().some(t=>['Article','BlogPosting','NewsArticle'].includes(t)))continue;
+   const url=node.url||node.mainEntityOfPage?.['@id']||node.mainEntityOfPage||node['@id'];
+   if(typeof url==='string'&&![key(location.href),key(canonical)].includes(key(url)))continue;
+   if(valid(node.datePublished))dates.add(node.datePublished);
+  }
+ }
+ return dates.size===1?[...dates][0]:null;
+}
+export async function recordPublicationDate(chrome,tab,capture){
+ try{
+  const [{result}={}]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:pagePublicationDate});
+  if(typeof result==='string'&&result.length<=40)capture.publishedAt=result;
+ }catch{/* Metadata is optional. PDF capture can still proceed. */}
+}
 // Runs only inside the extension-created Atlas tab, in Chrome's isolated world.
 // Same-origin upload keeps Atlas's existing Host/Origin protection unchanged.
 export async function uploadInAtlas(base64,metadata){
@@ -312,6 +338,7 @@ export async function savePage(chrome,tab,{fetcher=fetch,pdfFetcher=fetch}={}){
   if(imported?.id){await chrome.tabs.update(destination.id,{url:ATLAS+'/artifact/'+imported.id,active:true});return imported.id;}
   if(!imported?.unsupported)throw Error(imported?.error||'Dedicated source import failed.');
  }
+ if(!pdf&&!browser)await recordPublicationDate(chrome,tab,metadata.capture);
  if(kind==='claude-artifact')result=await printableCopy(chrome,tab,{html:await claudeArtifactSnapshot(chrome,tab)});
  else if(!pdf&&browser)result=await printableCopy(chrome,tab);
  else if(!pdf)try{result=await printTab(chrome,tab.id);}

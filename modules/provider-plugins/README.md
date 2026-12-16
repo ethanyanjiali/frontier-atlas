@@ -83,3 +83,5 @@ The exported transport now combines caller cancellation with its deadline throug
 API v1 is unchanged. Capture wrappers classify known `code`, HTTP `status`/`statusCode`/`response.status` and bounded nested causes through `lib/capture-errors.mjs`. Adapter exceptions, invalid normalized output and the 60-second deadline produce distinct safe diagnostics; no raw messages or CLI output are copied. Plugins should preserve structured errors instead of replacing them with a generic exception. Unrecognized process exit numbers remain generic. Classifier and capture tests cover redaction, deadline and invalid data. This shared infrastructure dependency introduces no access to artifact state.
 
 2026-12-08: Added the `antigravity` launcher protocol. It shares the native ACP/Terminal adapter, including exact conversation identity and silent resume. It advertises no progress-check capability yet; adding a launcher does not grant model-provider capabilities or reuse model API keys. Manifest integrity and reapproval rules are unchanged.
+
+1.1.4 reserves claude-code, antigravity and grok-build for the built-in providers.

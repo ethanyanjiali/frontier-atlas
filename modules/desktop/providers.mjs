@@ -1,6 +1,10 @@
 const apiFields=(label,endpoint)=>[{key:'apiKey',label,type:'secret',required:true},{key:'baseUrl',label:'API endpoint (optional override)',type:'text',placeholder:endpoint}];
 export const builtinProviders=[
  {id:'codex',label:'Codex · ChatGPT sign-in',description:'Uses the Codex executable and its existing sign-in on this computer. No API key is copied.',fields:[{key:'codexBinary',label:'Codex executable',type:'text',placeholder:'codex'}]},
+ ...[['claude-code','Claude Code','claude','sonnet'],['antigravity','Antigravity','agy',''],['grok-build','Grok Build','grok','']].map(([id,name,command,defaultModel])=>({
+  id,label:name+' · Subscription',subscription:true,defaultModel,fields:[],
+  description:'Sign in with '+command+' in Terminal. Uses your CLI account and its usage limits. Text only, without native web search. The CLI may retain conversation history.'
+ })),
  {id:'openrouter',label:'OpenRouter',description:'One API credential for models from different vendors. Enter a model ID from OpenRouter; structured outputs must be supported. Web research can incur search charges.',fields:apiFields('OpenRouter API key','https://openrouter.ai/api/v1'),modelPlaceholder:'provider/model-id'},
  {id:'muse',label:'Muse · Muse API',description:'Direct Muse API access. Standard models; no Contributor variant is selected automatically.',fields:apiFields('Muse API key','https://api.meta.ai/v1'),defaultModel:'muse-spark-1.3',defaultEconomyModel:'muse-ember-1.0'},
  {id:'claude',label:'Claude · Anthropic API',description:'Direct Anthropic API access. Use a model supporting structured outputs and web search. Separate from a Claude app subscription.',fields:apiFields('Anthropic API key','https://api.anthropic.com/v1'),modelPlaceholder:'Claude model ID'},
@@ -18,8 +22,10 @@ export function prepareProviderSettings(input,old,secrets,plugins){
  const model=String(input.model||'').trim(),economyModel=String(input.economyModel||'').trim();if(model.length>180||economyModel.length>180||definition.id!=='codex'&&!model)throw Error('Enter the provider model ID.');
  const profiles={...old.profiles,[definition.id]:{model,economyModel}};
  const sidecarEnabled={...old.sidecarEnabled};for(const p of plugins)if(p.manifest.sidecar){const value=input.sidecarEnabled?.[p.id]??sidecarEnabled[p.id]??true;if(typeof value!=='boolean')throw Error('Invalid bridge launch setting.');sidecarEnabled[p.id]=value;}
+ const autoFetchXThreads=input.autoFetchXThreads??old.autoFetchXThreads??false;
+ if(typeof autoFetchXThreads!=='boolean')throw Error('Invalid automatic X thread setting.');
  const calibreEnabled=input.calibreEnabled??old.calibreEnabled??true;if(typeof calibreEnabled!=='boolean')throw Error('Invalid Calibre enabled setting.');
  const codevizEnabled=input.codevizEnabled??old.codevizEnabled??true;if(typeof codevizEnabled!=='boolean')throw Error('Invalid Codeviz enabled setting.');
  const integrationEnabled={};for(const p of plugins.filter(p=>p.manifest.capture||p.manifest.agent)){const value=input.integrationEnabled?.[p.id]??old.integrationEnabled?.[p.id]??true;if(typeof value!=='boolean')throw Error('Invalid integration enabled setting.');integrationEnabled[p.id]=value;}
- return {schema:1,calibreEnabled,codevizEnabled,integrationEnabled,sidecarEnabled,graphId:input.library?.path===old.library?.path?old.graphId:undefined,developer:old.developer||{enabled:false,sourceRoot:''},library:input.library,provider:definition.id,model,economyModel,profiles,fields,plugins,baseUrl,codexBinary:fields.codex?.codexBinary||input.codexBinary||old.codexBinary||''};
+ return {schema:1,autoFetchXThreads,calibreEnabled,codevizEnabled,integrationEnabled,sidecarEnabled,graphId:input.library?.path===old.library?.path?old.graphId:undefined,developer:old.developer||{enabled:false,sourceRoot:''},library:input.library,provider:definition.id,model,economyModel,profiles,fields,plugins,baseUrl,codexBinary:fields.codex?.codexBinary||input.codexBinary||old.codexBinary||''};
 }

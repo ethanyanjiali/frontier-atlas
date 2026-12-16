@@ -17,9 +17,11 @@ test('Google export injects a concrete URL and bounded numeric limit, even witho
 });
 test('legacy URL import and PDF upload inject JSON-safe metadata with missing optional tab title',async()=>{
  const tab={id:1,url:'https://example.com/source'},calls=[];
- const chrome={tabs:{get:async n=>n===1?tab:{status:'complete'},create:async()=>({id:2}),update:async()=>{},onUpdated:{addListener(){},removeListener(){}}},debugger:{attach:async()=>{},detach:async()=>{},sendCommand:async()=>({data:'JVBERi0='})},scripting:{executeScript:async input=>{calls.push(input);return [{result:input.func.name==='importUrlInAtlas'?{unsupported:true}:{id}}];}}};
+ const chrome={tabs:{get:async n=>n===1?tab:{status:'complete'},create:async()=>({id:2}),update:async()=>{},onUpdated:{addListener(){},removeListener(){}}},debugger:{attach:async()=>{},detach:async()=>{},sendCommand:async()=>({data:'JVBERi0='})},scripting:{executeScript:async input=>{calls.push(input);return [{result:input.func.name==='importUrlInAtlas'?{unsupported:true}:input.func.name==='pagePublicationDate'?'2026-12-16T09:11:17Z':{id}}];}}};
  await savePage(chrome,tab,{fetcher:async()=>({ok:true,json:async()=>({application:'frontier-atlas',protocolVersions:[1],uploadPath:'/api/artifacts/upload',urlImportPath:'/api/artifacts/browser-capture/url',maxBytes:33554432})})});
- assertArguments(calls);assert.equal(calls.length,2);assert.deepEqual(calls[1].args[1],captureMetadata(tab));
+ assertArguments(calls);assert.equal(calls.length,3);assert.equal(calls[1].target.tabId,tab.id);
+ const expected=captureMetadata(tab);expected.capture.publishedAt='2026-12-16T09:11:17Z';
+ assert.deepEqual(calls[2].args[1],expected);
 });
 test('progress start and cleanup have JSON-safe arguments on success and failure',async()=>{
  for(const fail of [false,true]){

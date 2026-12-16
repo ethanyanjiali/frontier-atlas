@@ -171,3 +171,22 @@ test('agent pagination visits every selected source once and revisions ignore gr
  await f.artifacts.update(items[35].id,{summary:'A distinctive finding beyond the first page'});const changed=await f.sources(c);assert.equal(changed.changes.updated,1);assert.notEqual(changed.revision,before.revision);
  const search=await f.request(c,'/sources?q=distinctive');assert.equal(search.body.total,1);assert.equal(search.body.sources[0].id,items[35].id);
 });
+
+test('text artifacts and supplemental writing follow live project scope and revisions',async t=>{
+ const f=await fixture(t),c=await f.connect([branch(f.reviews)]);
+ const note=await f.artifacts.text({text:'## Idea\n\n**First** draft',title:'Draft ideas',format:'markdown',authoredByUser:true,autoSummary:false,nodeIds:[f.teams.id]});
+ const first=await f.sources(c);
+ assert.equal(first.sources.filter(s=>s.id===note.id).length,1);
+ const read=async()=> (await f.request(c,'/source?type=artifact&id='+note.id)).body.text;
+ assert.match(await read(),/\*\*First\*\*/);
+ const updated=await f.artifacts.reviseText(note.id,{baseVersion:note.id,baseTitle:note.title,title:note.title,text:'Second draft'});
+ await f.artifacts.settled();
+ const attached=await f.artifacts.addSupplement(note.id,Readable.from(['Extra **evidence**']),{filename:'Ideas.md',mimeType:'text/markdown',editableText:true});
+ const key=attached.source.attachments[0].key;
+ await f.artifacts.settled();
+ assert.notEqual(first.revision,(await f.sources(c)).revision);
+ assert.match(await read(),/Second draft[\s\S]*Extra \*\*evidence\*\*/);
+ assert.equal((await f.request(c,'/file?type=artifact&id='+note.id+'&key='+key)).body,'Extra **evidence**');
+ assert.equal((await f.sources(c)).sources.filter(s=>s.type==='artifact').length,1);
+ await f.edit(c.id,{excluded:[{type:'artifact',id:note.id}]});await f.denied(c,updated,key);
+});

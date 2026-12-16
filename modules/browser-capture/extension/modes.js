@@ -2,7 +2,7 @@ import {browserSource} from './source-pages.js';
 import {withSpacePage} from './space-page.js';
 import {scrollingScreenshot} from './scroll-capture.js';
 import {saveDesktopPage,nativeRequest} from './desktop.js';
-import {captureMetadata,printTab,printableCopy} from './capture.js';
+import {captureMetadata,recordPublicationDate,printTab,printableCopy} from './capture.js';
 export async function saveCustom(chrome,input,{request=m=>nativeRequest(chrome,m)}={}){
  if(input.url?.startsWith('file:'))throw Error('Use Print to PDF for local HTML reports.');
  const cap=await request({action:'capabilities'});if(!cap.customCapture)throw Error('Update Atlas desktop to use screenshots and custom capture. Automatic and PDF capture still work.');
@@ -35,6 +35,7 @@ export async function saveMode(chrome,tab,mode='auto',options={}){
  }
  if(mode!=='print')throw Error('Unsupported capture mode.');
  const cap=await request({action:'capabilities'});if(cap.version!==2||!cap.graphId)throw Error('Update Atlas desktop.');
+ await recordPublicationDate(chrome,tab,metadata.capture);
  let result;try{result=await printTab(chrome,tab.id);}catch(error){if(!/different extension/i.test(error.message))throw error;result=await printableCopy(chrome,tab);}if((await chrome.tabs.get(tab.id)).url!==tab.url)throw Error('Page changed during capture.');
  if(!result?.data||result.data.length>Math.ceil(Math.min(cap.maxBytes,32*1024*1024)/3)*4)throw Error('PDF exceeds the capture limit.');
  const saved=await request({action:'upload',graphId:cap.graphId,data:result.data,metadata});if(!saved.id)throw Error('Atlas did not confirm the save.');return saved.id;

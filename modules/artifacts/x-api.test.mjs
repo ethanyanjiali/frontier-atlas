@@ -1,3 +1,7 @@
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {ArtifactStore} from './store.mjs';
 import sharp from 'sharp';
 import test from 'node:test';import assert from 'node:assert/strict';import {Readable} from 'node:stream';
 import {captureArtifactUrl} from './capture.mjs';import {sourceContent} from './content.mjs';import {captureXPost} from './x-api.mjs';
@@ -63,4 +67,86 @@ test('ordinary X posts preserve all seven photos in attachment order',async()=>{
 test('X capture rejects excess image count before downloading and reports the actual limit',async()=>{
  const keys=Array.from({length:41},(_,i)=>'3_'+i);let downloads=0;
  await assert.rejects(captureXPost(url,'123456789','token',{fetcher:async()=>new Response(JSON.stringify({data:{id:'123456789',text:'Too many photos',attachments:{media_keys:keys}},includes:{media:keys.map(key=>({media_key:key,type:'photo',url:'https://pbs.twimg.com/media/'+key+'.png'}))}})),captureMedia:async()=>{downloads++;throw Error('Must not download');}}),/contains 41 images; Atlas supports up to 40/);assert.equal(downloads,0);
+});
+
+test('explicit thread capture verifies all six numbered replies, photos, identity and safe refresh',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-thread-'));
+ const first={id:'123456789',author_id:'10',conversation_id:'123456789',text:'First 🧵1/6'};
+ const replies=Array.from({length:5},(_,i)=>({...first,id:String(i+2),text:(i+2)+'/6. Part '+(i+2),referenced_tweets:[{type:'replied_to',id:i?String(i+1):first.id}]}));
+ replies[4].note_tweet={text:'Full final text 6/6'};replies[1].attachments={media_keys:['photo']};
+ const photo=await sharp({create:{width:4,height:4,channels:3,background:'green'}}).png().toBuffer();
+ let search=0,rows=[...replies].reverse(),truncated=false;
+ const options={readXToken:async()=>'fixture',capture:async()=>({stream:Readable.from([photo])}),xFetch:async endpoint=>{
+  if(endpoint.pathname.endsWith(first.id))return Response.json({data:first,includes:{users:[{id:'10',username:'writer',name:'Writer'}]}});
+  assert.equal(endpoint.pathname,'/2/tweets/search/recent');assert.match(endpoint.searchParams.get('query'),/conversation_id:123456789 from:writer/);search++;
+  return Response.json({data:[...rows,{...replies[0],author_id:'90',text:'2/6 unrelated'},{...replies[0],id:'12',text:'Off topic'}],includes:{media:[{type:'photo',media_key:'photo',url:'https://pbs.twimg.com/photo.png'}]},meta:truncated?{next_token:'more'}:{}});
+ }};
+ const store=await new ArtifactStore(dir,{capture:(url,flags)=>captureArtifactUrl(url,{...options,...flags})}).init();
+ t.after(async()=>{await store.settled();await rm(dir,{recursive:true,force:true});});
+ const post=await store.url({url,title:'Post',nodeIds:['branch'],autoSummary:false});
+ assert.equal(search,0);
+ const withNote=await store.addSupplement(post.id,Readable.from([Buffer.from('Source note')]),{editableText:true,mimeType:'text/markdown',filename:'Source.md'});
+ await store.settled();
+ const saved=await store.refetch(post.id,{thread:true});await store.settled();
+ assert.equal(search,1);assert.equal(saved.source.threadSize,6);assert.equal(saved.source.attachments.length,2);
+ assert.deepEqual(saved.source.attachments[0],withNote.source.attachments[0]);
+ assert.equal(saved.source.attachments[1].mediaKey,'photo');
+ assert.deepEqual(saved.nodeIds,['branch']);assert.equal(saved.contentHistory[0].key,post.id);
+ const raw=await readFile(store.objectPath(post.id),'utf8'),body=sourceContent(raw,saved.mimeType);
+ assert.equal(body.basis,'thread');assert.doesNotMatch(raw,/unrelated|Off topic/);
+ assert.match(body.text,/First[\s\S]*Part 2[\s\S]*Part 3[\s\S]*Part 4[\s\S]*Part 5[\s\S]*Full final text/);
+ assert.equal((await store.all()).length,1);
+ rows=[...replies];rows[2]={...rows[2],referenced_tweets:[{type:'replied_to',id:first.id}]};
+ await assert.rejects(store.refetch(post.id),/verify part 4/);
+ rows=replies.slice(1);await assert.rejects(store.refetch(post.id),/verify part 2/);
+ rows=[...replies,{...replies[0],id:'20'}];await assert.rejects(store.refetch(post.id),/Multiple replies/);
+ truncated=true;await assert.rejects(store.refetch(post.id),/Too many replies/);
+ assert.equal((await store.get(post.id)).contentKey,saved.contentKey);
+ await assert.rejects(captureArtifactUrl(url,{thread:true}),/Add text/);
+});
+
+test('auto capture reuses the root, skips ordinary posts, and saves one complete thread before enrichment',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-x-auto-'));
+ const first={id:'123456789',author_id:'42',conversation_id:'123456789',text:'First post 1/6'};
+ const replies=Array.from({length:5},(_,i)=>({...first,id:String(i+2),text:'Part '+(i+2)+'/6',referenced_tweets:[{type:'replied_to',id:i?String(i+1):first.id}]}));
+ let root=first,lookups=0,searches=0,mode='complete',enabled=true;
+ const options={readXToken:async()=>'example',autoFetchXThreads:async()=>enabled,xFetch:async endpoint=>{
+  if(endpoint.pathname.endsWith(first.id)){
+   lookups++;
+   return Response.json({data:root,includes:{users:[{id:'42',username:'example'}]}});
+  }
+  searches++;
+  if(mode==='limited')return new Response('',{status:429});
+  return Response.json({data:mode==='partial'?replies.slice(0,3):replies});
+ }};
+ const capture=(url,flags)=>captureArtifactUrl(url,{...options,...flags});
+ for(root of [{...first,text:'Just a post'},{...first,text:'2/6'},{...first,conversation_id:'99'},{...first,created_at:'2020-01-01T00:00:00Z'}]){
+  const result=await capture(url);result.stream.destroy();assert.equal(result.threadSize,undefined);
+ }
+ assert.equal(searches,0);
+ root=first;lookups=0;
+ const summaries=[];
+ const store=await new ArtifactStore(dir,{capture,titles:{generate:async(item,path)=>{
+  summaries.push(sourceContent(await readFile(path,'utf8'),item.mimeType).text);
+  return {summary:'Summary',summaryGeneration:{status:'ready'}};
+ }}}).init();
+ t.after(async()=>{await store.settled();await rm(dir,{recursive:true,force:true});});
+ const saved=await store.url({url,title:'New thread',autoSummary:true});
+ await store.settled();
+ assert.equal(lookups,1);assert.equal(searches,1);assert.equal(saved.source.threadSize,6);
+ assert.equal(summaries.length,1);assert.match(summaries[0],/Part 6\/6/);
+ assert.equal((await store.all()).length,1);
+ mode='partial';enabled=false;
+ await assert.rejects(store.refetch(saved.id),/verify part 5/);
+ assert.equal((await store.get(saved.id)).source.threadSize,6);
+ enabled=true;
+ const draft=await store.url({url,title:'Draft',autoSummary:false},{stageInbox:true});
+ assert.equal(draft.inboxState,'pending');assert.equal(draft.source.threadExpected,6);
+ assert.equal(draft.source.threadSize,undefined);
+ assert.doesNotMatch(await readFile(store.objectPath(draft.id),'utf8'),/Part 2/);
+ mode='limited';
+ const limited=await capture(url);limited.stream.destroy();assert.equal(limited.threadExpected,6);
+ mode='complete';
+ const updated=await store.refetch(draft.id);
+ assert.equal(updated.source.threadSize,6);assert.equal(updated.source.threadExpected,undefined);
 });

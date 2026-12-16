@@ -1,3 +1,5 @@
+import {editText,writeIcon} from './writing.js';
+import {renderMarkdown} from '../discussions/vendor/markdown.js';
 // Supplemental files share one artifact; uploading never creates another card.
 export function mountSupplements({after,item,api,onSaved}){
  if(item.filesAvailable===false)return;
@@ -5,6 +7,17 @@ export function mountSupplements({after,item,api,onSaved}){
  let busy=false;const mutations=[];
  const readOnly=()=>document.documentElement.dataset.readOnly==='true'||document.body.classList.contains('graph-locked');
  function setBusy(value){busy=value;for(const control of mutations)control.disabled=value;}
+ async function compose(file,load){
+  if(busy||readOnly())return;
+  setBusy(true);
+  try{
+   const saved=await editText({item,file,load,supplement:true,save:({title,text})=>{
+    const name=title.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'-').replace(/\.md$/i,'').slice(0,290).trim()||'Notes';
+    return api.supplement(item.id,new File([text],name+'.md',{type:'text/markdown'}),{replaceKey:file?.key});
+   }});
+   if(saved)await onSaved(saved);
+  }finally{setBusy(false);}
+ }
  const heading=document.createElement('h4');heading.textContent=(item.source.attachments||[]).some(file=>!file.supplemental)?'Saved images & files':'Supplemental files';root.append(heading);if((item.source.attachments||[]).some(f=>f.placement==='unpositioned')){const note=document.createElement('p');note.className='artifact-help';note.textContent='X supplied article images without inline positions. They are preserved here; paragraph placement is not inferred.';root.append(note);}
  for(const file of item.source.attachments||[]){
   const section=document.createElement('section');section.className='artifact-supplement';
@@ -32,9 +45,22 @@ export function mountSupplements({after,item,api,onSaved}){
    const toggle=document.createElement('summary');toggle.textContent=/transcript/i.test(file.filename)?'Read transcript':'Read text';
    const content=document.createElement('div');content.className='artifact-transcript-text';content.tabIndex=0;content.setAttribute('aria-label',file.filename);
    reader.append(toggle,content);section.append(reader);let loaded=false,loading=false;
+   async function readText(){
+    const response=await fetch(url,{cache:'no-store'});
+    if(!response.ok)throw Error('Could not load the saved text. Reopen the artifact to retry.');
+    return response.text();
+   }
+   if(file.editableText){
+    const edit=document.createElement('button');edit.type='button';edit.className='artifact-button';edit.dataset.editControl='';
+    edit.textContent='Edit text';edit.onclick=()=>compose(file,readText);section.append(edit);mutations.push(edit);
+   }
    reader.addEventListener('toggle',async()=>{
     if(!reader.open||loaded||loading)return;loading=true;content.textContent='Loading…';content.setAttribute('aria-busy','true');
-    try{const response=await fetch(url);if(!response.ok)throw Error('Could not load transcript. Close and reopen to retry.');content.textContent=await response.text();loaded=true;content.removeAttribute('role');}
+    try{
+     const text=await readText();
+     if(file.editableText){content.classList.add('atlas-prose','artifact-writing-preview');content.innerHTML=renderMarkdown(text);}
+     else content.textContent=text;
+     loaded=true;content.removeAttribute('role');}
     catch(error){content.textContent=error.message||'Could not load transcript.';content.setAttribute('role','alert');}
     finally{loading=false;content.removeAttribute('aria-busy');}
    });
@@ -47,8 +73,10 @@ export function mountSupplements({after,item,api,onSaved}){
  const control=document.createElement('div');control.dataset.editControl='';control.className='artifact-supplement-drop';
  const input=document.createElement('input');input.type='file';input.multiple=true;input.hidden=true;
  const button=document.createElement('button');button.type='button';button.className='artifact-button';button.textContent='＋ Add supplemental files';button.onclick=()=>input.click();
+ const addText=document.createElement('button');addText.type='button';addText.className='artifact-button artifact-add-text';
+ addText.innerHTML=writeIcon+' Add text';addText.onclick=()=>compose();
  const hint=document.createElement('p');hint.className='artifact-help';hint.textContent='Drop PDFs, images, or other files here. Summary updates with the original and supplemental content.';
- const status=document.createElement('p');status.setAttribute('role','status');control.append(button,input,hint,status);root.append(control);mutations.push(button);
+ const status=document.createElement('p');status.setAttribute('role','status');control.append(button,addText,input,hint,status);root.append(control);mutations.push(button,addText);
  async function upload(files){
   if(busy||readOnly())return;
   setBusy(true);let saved=null,error=null;

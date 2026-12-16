@@ -119,3 +119,9 @@ The warning offers Keep running, Quit/Restart when finished, and Stop work and q
 ### Calibre preference — 2026-12-14
 
 Settings → Integrations includes a separate, installation-wide Calibre checkbox. It defaults on and persists as `calibreEnabled` through the existing validated provider settings save. `GET /api/integrations` projects the two independent booleans to the renderer. Disabling Calibre blocks browsing, linking and opening in Calibre. Saved books, annotations and EPUB reading remain available. Verify with `integrations.test.mjs` and the isolated desktop intake and Calibre smoke tests.
+
+### X thread capture preference — 2026-12-15
+
+Settings → Integrations → X posts saves the installation-wide boolean `autoFetchXThreads`. The provider settings validator preserves it on unrelated changes and defaults to false to avoid unexpected X API usage. The token stays in LLM provider → Source credentials. The backend reads the preference via the local integration settings adapter. The checkbox never launches a lookup or rescans existing artifacts. Verify with `node --test modules/desktop/integrations.test.mjs modules/artifacts/x-api.test.mjs` and the isolated `scripts/desktop-ui-smoke.mjs` fixture.
+
+1.1.4 adds subscription choices with no credential fields. Desktop main queries the CLIs for account readiness and models (stable aliases for Claude Code). Existing model profiles and economy overrides remain per provider.

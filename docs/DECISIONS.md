@@ -553,3 +553,10 @@ Keep model and effort on the existing artifact conversation so both readers of t
 ### 2026-12-14 — Print reports at their rendered source
 
 A local report can be printed by Chrome without granting the desktop a path to read. Allow URL-free print provenance for these PDFs and retain the existing web URL checks. A published Claude artifact can be taller than its embedded viewer. Request optional access on capture and print the single matching loaded frame in the isolated print tab. Preserve the published URL and fail clearly if the frame cannot be identified. Both routes use the existing bounded PDF upload and enrichment pipeline.
+
+### 2026-12-15 — Keep related evidence under one artifact ID
+
+Use portable Markdown for rich writing so existing project readers can use new notes and revisions. The entry point determines whether a note is an independent source or supplemental evidence. Keep journal ownership separate. Reply searches can use credits. Require an explicit request or opt-in preference. Automatically save the root alone if the complete numbered chain cannot be verified. Keep previously expanded threads intact on failed refresh.
+
+### CLI account isolation
+Keep subscription IDs separate from API providers. Use the local signed-in CLI in an empty workspace with restricted tool access. Omit native browsing and reject unsupported image requests explicitly to avoid billing fallback and misleading source coverage.

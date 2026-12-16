@@ -1,3 +1,4 @@
+import {subscriptionProviders} from './providers/subscription.mjs';
 import {assertFeatureRole} from './contracts.mjs';
 import {readFile} from 'node:fs/promises';
 import {parseEnv} from 'node:util';
@@ -15,7 +16,7 @@ export function localLlmConfig(file,{env=process.env}={}){return async()=>{
   return {provider,model:provider==='codex'?(settings.CODEX_MODEL||'codex-default'):(settings.LLM_MODEL||(provider==='openai'?'gpt-6-luna':'')),economyModel:settings.LLM_ECONOMY_MODEL||'',apiKey:settings.LLM_API_KEY||({openai:settings.OPENAI_API_KEY,muse:settings.MODEL_API_KEY,claude:settings.ANTHROPIC_API_KEY,gemini:settings.GEMINI_API_KEY,openrouter:settings.OPENROUTER_API_KEY}[provider])||'',baseUrl:settings.LLM_BASE_URL||'',codexBinary:settings.CODEX_BINARY||'codex'};
 };}
 
-export function createLlmClient({readConfig,providers={openai:openaiProvider(),codex:codexProvider(),muse:museProvider(),claude:claudeProvider(),gemini:geminiProvider(),openrouter:openrouterProvider()},role='generation'}){
+export function createLlmClient({readConfig,providers={...subscriptionProviders(),openai:openaiProvider(),codex:codexProvider(),muse:museProvider(),claude:claudeProvider(),gemini:geminiProvider(),openrouter:openrouterProvider()},role='generation'}){
   return {
     async models(){
       const config=await readConfig(),provider=providers[config.provider];

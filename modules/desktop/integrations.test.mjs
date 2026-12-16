@@ -32,3 +32,18 @@ test('Calibre defaults on and persists independently of Codeviz, with all catalo
  assert.equal(await config.route({method:'GET'},{},'/api/calibre/list'),false);
  assert.equal(await config.codevizEnabled(),false);
 });
+
+test('automatic X thread search is opt-in, validated and retained across unrelated settings saves',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-x-settings-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const config=integrationSettings(dir);
+ assert.equal(await config.autoFetchXThreads(),false);
+ const initial=prepareProviderSettings({provider:'codex'},{},{},[]);
+ assert.equal(initial.autoFetchXThreads,false);
+ assert.throws(()=>prepareProviderSettings({provider:'codex',autoFetchXThreads:'yes'},initial,{},[]),/X thread/);
+ const on=prepareProviderSettings({provider:'codex',autoFetchXThreads:true},initial,{},[]);
+ const next=prepareProviderSettings({provider:'codex',calibreEnabled:false},on,{},[]);
+ await writeFile(join(dir,'settings.json'),JSON.stringify(next));
+ assert.equal(await config.autoFetchXThreads(),true);
+ await writeFile(join(dir,'settings.json'),JSON.stringify(prepareProviderSettings({provider:'codex',autoFetchXThreads:false},next,{},[])));
+ assert.equal(await config.autoFetchXThreads(),false);
+});

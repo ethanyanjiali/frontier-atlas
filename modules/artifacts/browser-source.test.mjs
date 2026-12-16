@@ -18,3 +18,10 @@ test('local Chrome reports require a PDF and URL-free print provenance',()=>{
  }
  assert.throws(()=>browserUploadSource({...input,mimeType:'text/html'}),/Invalid local report/);
 });
+
+test('browser print retains valid publisher metadata and ignores malformed values',()=>{
+ const input={mimeType:'application/pdf',capture:{protocolVersion:1,method:'chrome-print',url:'https://example.com/p/article',title:'Example',publishedAt:'2026-12-16T09:11:17+00:00'}};
+ assert.equal(browserUploadSource(input).documentMetadata.publishedAt,input.capture.publishedAt);
+ input.capture.publishedAt='2026 was an interesting year';
+ assert.equal(browserUploadSource(input).documentMetadata,undefined);
+});

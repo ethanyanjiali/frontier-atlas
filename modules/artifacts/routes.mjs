@@ -47,7 +47,10 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
     if(!input||typeof input!=='object'||Array.isArray(input))throw new HttpError('Invalid upload metadata.');
     await validateLinks(input);
     if(input.capture?.url){const duplicate=await store.findByUrl(input.capture.url);if(duplicate){req.resume?.();sendJson(res,409,{duplicate:true,artifactId:duplicate.id,error:'This source is already saved.'});return true;}}
-    const item=await store.put(req,input,{filename:input.filename||'uploaded-file',mimeType:input.mimeType||'application/octet-stream',source:browserUploadSource(input),...(input.capture?{limit:browserCaptureCapabilities.maxBytes}:{})});
+    const source=browserUploadSource(input);
+    const publishedAt=source.documentMetadata?.publishedAt;
+    const item=await store.put(req,input,{filename:input.filename||'uploaded-file',mimeType:input.mimeType||'application/octet-stream',source,
+      ...(publishedAt?{sourceEventDate:{value:publishedAt,basis:'publication',evidence:'Publisher metadata captured by Chrome'}}:{}),...(input.capture?{limit:browserCaptureCapabilities.maxBytes}:{})});
     sendJson(res,201,{artifact:item});return true;
   }
   const requestedId=path.match(/^\/api\/artifacts\/([0-9a-f-]{36})(?:\/|$)/)?.[1];
@@ -61,9 +64,12 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
     let bytes;try{bytes=await renderPdfPage(key?objectFile(store.directory,key,'application/pdf'):store.objectPath(item.id),hash,page,textLayer?'text':'image',Number(new URL(req.url,'http://local').searchParams.get('width'))||1400);}catch{throw new HttpError('PDF page could not be rendered. Open the saved PDF to read this page.',422);}
     res.writeHead(200,{'Content-Type':textLayer?'application/json; charset=utf-8':'image/png','Cache-Control':'private, max-age=3600','Content-Length':bytes.length});res.end(bytes);return true;
   }
-  const match=path.match(/^\/api\/artifacts\/([0-9a-f-]{36})(?:\/(codeviz|content|download|preview|analyze|suggestions|refetch|estimate-date|pdf|restore|supplements|podcast-supplements|attachment)(?:\/([0-9a-f-]{36}))?)?$/);
+  const match=path.match(/^\/api\/artifacts\/([0-9a-f-]{36})(?:\/(codeviz|content|download|text|preview|analyze|suggestions|refetch|x-thread|estimate-date|pdf|restore|supplements|podcast-supplements|attachment)(?:\/([0-9a-f-]{36}))?)?$/);
   if(!match)return false;
   const [,id,action,attachmentKey]=match;
+  if(action==='text'&&!attachmentKey&&req.method==='PUT'){
+    sendJson(res,200,{artifact:await store.reviseText(id,await readJson(req,2*1024*1024))});return true;
+  }
   if(action==='supplements'&&attachmentKey&&req.method==='DELETE'){sendJson(res,200,{artifact:await store.removeSupplement(id,attachmentKey)});return true;}
   if(action==='podcast-supplements'&&req.method==='POST'){if(!podcast)throw new HttpError('Transcript lookup is unavailable.',503);const input=await readJson(req);if(input.token!==undefined){if(typeof input.token!=='string')throw new HttpError('Invalid transcript selection.');sendJson(res,200,{artifact:await podcast.attach(store,id,input.token)});}else sendJson(res,200,await podcast.find(store,id));return true;}
   if(action==='supplements'&&req.method==='POST'){let input;try{input=JSON.parse(decodeURIComponent(req.headers['x-artifact-metadata']||''));}catch{throw new HttpError('Invalid supplemental file metadata.');}sendJson(res,201,{artifact:await store.addSupplement(id,req,input||{})});return true;}
@@ -71,7 +77,7 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
   if(action==='restore'&&req.method==='POST'){sendJson(res,200,{artifact:await store.restore(id)});return true;}
   if(action==='suggestions'&&req.method==='POST'){if(!suggestLinks)throw new HttpError('Topic suggestions are unavailable.',503);const input=await readJson(req);if(input.excludeNodeIds!==undefined&&(!Array.isArray(input.excludeNodeIds)||input.excludeNodeIds.length>5000||input.excludeNodeIds.some(id=>typeof id!=='string')))throw new HttpError('Invalid excluded topic IDs.');try{if(input.initial===true){const cached=await store.suggestionTasks?.result(id);if(cached?.status==='ready'){sendJson(res,200,{...cached,suggestions:cached.suggestions.filter(s=>!(input.excludeNodeIds||[]).includes(s.id))});return true;}if(cached?.status==='error')throw new HttpError(cached.reason,503);}const item=await store.get(id),result=await store.suggestionTasks.run(item,input,suggestLinks);await store.suggestionTasks?.remember(item,result);sendJson(res,200,result);}catch(error){if(error instanceof HttpError)throw error;throw new HttpError('Could not generate topic suggestions. Try again or choose nodes manually.',503);}return true;}
   if(action==='estimate-date'&&req.method==='POST'){sendJson(res,200,{artifact:await store.estimateDate(id)});return true;}
-  if(action==='refetch'&&req.method==='POST'){sendJson(res,202,{artifact:await store.refetch(id)});return true;}
+  if(['refetch','x-thread'].includes(action)&&!attachmentKey&&req.method==='POST'){sendJson(res,202,{artifact:await store.refetch(id,{thread:action==='x-thread'})});return true;}
   if(action==='pdf'&&req.method==='POST'){sendJson(res,202,{artifact:await store.createPdf(id)});return true;}
   if(action==='analyze'&&req.method==='POST'){sendJson(res,202,{artifact:await store.analyze(id)});return true;}
   if(!action&&req.method==='PATCH'){const input=await readJson(req);await validateLinks(input);sendJson(res,200,{artifact:await store.update(id,input)});return true;}

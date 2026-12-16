@@ -242,3 +242,12 @@ Features share presentation tokens and the public theme/icon entry points; they 
 Local application intake (2026-12-10): desktop main composes `modules/inbox/local-intake.mjs` (loopback auth/discovery), `modules/library/intake-catalog.mjs` (read-only destination discovery), and the existing graph session pool. The fixed authenticated backend route delegates to Inbox's injected draft writer; Inbox does not import ArtifactStore. Artifact routes accept an injected Codeviz launcher from composition. Artifact Markdown previews share the prebuilt safe Markdown vendor renderer with discussions/study, an explicit rendering-only dependency; no discussion state or DOM is accessed.
 
 Codeviz capability: machine-local `codevizEnabled` defaults on. The shared HTTP adapter `lib/integration-settings.mjs` reads this nonsecret setting for capability discovery and launch/intake guards; composition injects the same reader into Graph’s agent interface. `dist/codeviz-integration.js` is the shared browser capability projection for Graph and Discussion. Disabling does not mutate library records.
+
+### 2026-12-15 — Artifact writing and X threads
+
+Artifact Store, timeline and supplements share one on-demand rich text editor. The artifact module owns Markdown persistence and revision checks. Projects continue to resolve current source text and attachments by artifact ID. The desktop writing fixture exercises the public artifact routes in an isolated temporary library.
+
+The artifact capture adapter accepts an optional thread flag. The desktop autoFetchXThreads setting defaults off. Both stores receive the same lazy setting reader for authenticated X intake. When enabled, the initial capture can expand a verified numbered thread before enrichment. The X toolbar button uses the standard refetch transaction. Preview and model extraction share the same ordered thread reader.
+
+### CLI subscription providers
+Desktop composition registers the same restricted text adapters for generation and conversation. Settings queries account status without exposing raw identity data. No credentials move between providers.

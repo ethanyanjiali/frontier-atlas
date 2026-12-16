@@ -1,0 +1,47 @@
+import {HttpError} from '../../lib/http.mjs';
+
+const text=post=>post.note_tweet?.text||post.text||'';
+function numbered(post){
+ // Accept punctuation and emoji around a counter, but not dates or URL paths.
+ const matches=[...text(post).matchAll(/(?:^|[^\p{L}\p{N}/])(\d{1,2})[ \t]*\/[ \t]*(\d{1,2})(?![\p{L}\p{N}/])/gu)];
+ return matches.length===1?matches[0].slice(1).map(Number):[];
+}
+export function threadLength(post){
+ const [start,total]=numbered(post);
+ return start===1&&total>=2&&total<=25&&post.conversation_id===post.id?total:0;
+}
+function stop(message){
+ throw new HttpError(message+' The saved post is unchanged. You can attach the remaining posts with Add text.',422);
+}
+
+// Follow only consecutive numbered self-replies to the selected root. A
+// conversation also contains other replies, which must never enter the saved JSON.
+export async function collectThread(root,request){
+ const first=root.data,author=root.includes?.users?.find(u=>u.id===first.author_id);
+ const total=threadLength(first);
+ if(!total)stop('Open the first post of a numbered thread (1/2 through 1/25).');
+ if(!first.author_id||!/^\w{1,15}$/.test(author?.username||''))stop('X did not identify the author.');
+ const url=new URL('https://api.x.com/2/tweets/search/recent');
+ url.searchParams.set('query','conversation_id:'+first.id+' from:'+author.username+' is:reply');
+ url.searchParams.set('max_results','50');
+ url.searchParams.set('tweet.fields','author_id,created_at,conversation_id,referenced_tweets,note_tweet,attachments,entities');
+ url.searchParams.set('expansions','attachments.media_keys');
+ url.searchParams.set('media.fields','type,url,preview_image_url,alt_text');
+ const result=await request(url);
+ if(result.meta?.next_token)stop('Too many replies to verify a unique sequence.');
+ if(result.errors?.length)stop('X returned incomplete search results.');
+ const candidates=Array.isArray(result.data)?result.data:[];
+ const sequence=[first];
+ for(let i=2;i<=total;i++){
+  const matches=candidates.filter(post=>{
+   if(post?.author_id!==first.author_id||sequence.some(p=>p.id===post.id)||post.conversation_id!==first.id||!/^\d+$/.test(post.id)||typeof post.text!=='string')return false;
+   const [part,count]=numbered(post);
+   return part===i&&count===total&&post.referenced_tweets?.some(r=>r.type==='replied_to'&&r.id===sequence.at(-1).id);
+  });
+  if(matches.length!==1)stop(matches.length?'Multiple replies match part '+i+'.':'Could not verify part '+i+' of '+total+' in recent X results.');
+  sequence.push(matches[0]);
+ }
+ const keys=new Set(sequence.flatMap(p=>p.attachments?.media_keys||[]));
+ const media=[...(root.includes.media||[]),...(result.includes?.media||[])].filter(m=>keys.has(m.media_key));
+ return {data:first,thread:sequence.slice(1),includes:{users:[author],media}};
+}

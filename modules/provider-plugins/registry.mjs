@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 
 export function validateManifest(m){
- if(m?.apiVersion!==1||!/^[-a-z0-9]{2,64}$/.test(m.id)||['codex','openai','muse','claude','gemini','openrouter'].includes(m.id)||typeof m.label!=='string'||!m.label.trim()||m.label.length>100)throw Error('Unsupported provider manifest. Expected Atlas provider API v1.');
+ if(m?.apiVersion!==1||!/^[-a-z0-9]{2,64}$/.test(m.id)||['claude-code','antigravity','grok-build','codex','openai','muse','claude','gemini','openrouter'].includes(m.id)||typeof m.label!=='string'||!m.label.trim()||m.label.length>100)throw Error('Unsupported provider manifest. Expected Atlas provider API v1.');
  if(m.kind!==undefined&&!['provider','integration','plugin'].includes(m.kind))throw Error('Unknown plugin kind.');
  if(m.capabilities?.models!==undefined&&typeof m.capabilities.models!=='boolean')throw Error('Declare model capability as a boolean.');
  if((m.kind==='integration'||m.capabilities?.models===false)&&!m.capture?.hosts?.length&&!m.agent)throw Error('An integration must declare capture hosts or an agent launcher.');

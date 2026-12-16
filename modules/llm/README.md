@@ -106,3 +106,8 @@ Protocol references checked for this revision: [Muse overview](https://dev.meta.
 ### Codex privacy preferences
 
 Restricted Codex generation and project checks explicitly disable built-in analytics and feedback even when the command ignores user configuration. Interactive clients also have their own settings. These options do not prevent a hosted provider from receiving requests, processing their contents or retaining permitted logs. Training preferences belong to the provider account. Verify with `node --test modules/llm/codex.test.mjs modules/agent-sessions/sessions.test.mjs`.
+
+The Claude Messages adapter retries one empty completed turn on the same model with an explicit request for a final answer. Claude research continues paused server-tool responses with the returned content and a bounded request count. Refusals and output limits have distinct error codes.
+
+### CLI subscriptions (1.1.4)
+providers/subscription.mjs owns claude-code, antigravity and grok-build. Install claude, agy or grok in ~/.local/bin or a standard macOS binary folder, then sign in using that CLI. Each operation uses a temporary working directory, restricted environment, stdin, bounded output, no API fallback and text-only generation. Claude Code uses safe mode, Antigravity uses a custom agent excluding default tools, and Grok restricts tools and rejects custom credential routing. CLI accounts, administrator policies, usage limits and history remain under vendor control. Atlas does not verify billing entitlement. Structured output is requested in the prompt and JSON parsed before feature validation. Test with node --test modules/llm/subscription.test.mjs.

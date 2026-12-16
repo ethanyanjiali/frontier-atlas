@@ -188,3 +188,42 @@ test('standalone PDF preview retains exit controls when the underlying file is m
  const dir=await mkdtemp(join(tmpdir(),'atlas-pdf-exit-'));try{const store=await new ArtifactStore(dir).init(),item=await store.put(Readable.from(['%PDF-fixture']),{title:'Example <PDF>',autoSummary:false},{filename:'example.pdf',mimeType:'application/pdf'});await store.settled();await rm(store.objectPath(item.id));const route=artifactRoutes({ready:Promise.resolve(store),getNodes:async()=>[]}),path='/api/artifacts/'+item.id+'/content',req=request('GET');req.url=path+'?viewer=1';const res=response();await route(req,res,path);assert.equal(res.status,200);const html=res.body().toString();assert.match(html,/Close preview/);assert.match(html,/Back to artifact/);assert.match(html,/Example &lt;PDF&gt;/);assert.ok(html.includes('src="'+path+'#navpanes=0"'));assert.doesNotMatch(html,/src="[^\"]*viewer=1/);const raw=response(),rawReq=request('GET');rawReq.url=path;await route(rawReq,raw,path);assert.equal(raw.status,404);assert.match(raw.body().toString(),/PDF preview unavailable/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('editor routes preserve artifact identity and separate writing from journals and uploaded files',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-writing-'));
+ const store=await new ArtifactStore(dir).init();
+ t.after(async()=>{await store.settled();await rm(dir,{recursive:true,force:true});});
+ const route=artifactRoutes({ready:Promise.resolve(store),getNodes:async()=>[{id:'topic'}]});
+ const api=createArtifactApi({fetcher:async(path,options)=>{
+  const body=options.body instanceof File?await options.body.text():options.body;
+  const req=request(options.method||'GET',body,Object.fromEntries(new Headers(options.headers)));req.url=path;
+  const res=response();assert.equal(await route(req,res,path),true);
+  return {ok:res.status<300,json:async()=>JSON.parse(res.body())};
+ }});
+ const draft={mode:'text',format:'markdown',title:'Thoughts',text:'## A new idea',nodeIds:['topic'],authoredByUser:true,autoSummary:false};
+ const a=await api.create(draft);
+ assert.equal(a.source.editableText,true);assert.ok(!a.source.note);assert.equal(a.mimeType,'text/markdown');
+ assert.equal((await api.list()).length,1);
+ await api.update(a.id,{tags:['essay']});
+ const next=await api.reviseText(a,{title:'Revised',text:'An *idea*'});
+ assert.equal(a.id,next.id);assert.deepEqual(next.tags,['essay']);assert.deepEqual(next.nodeIds,['topic']);
+ assert.equal(next.contentHistory[0].key,a.id);assert.equal((await api.preview(a.id)).text,'An *idea*');
+ await assert.rejects(api.reviseText(a,draft),{status:409});
+ await assert.rejects(api.create({...draft,text:'  '}),{status:400});
+ await assert.rejects(api.create({...draft,text:'é'.repeat(524289)}),{status:413});
+ const journal=await store.createNote({title:'Entry',markdown:'Personal',nodeIds:['topic']});
+ await assert.rejects(api.reviseText(journal.item,draft),{status:404});
+ const pasted=await api.create({...draft,format:undefined});
+ assert.equal(pasted.mimeType,'text/plain');await assert.rejects(api.reviseText(pasted,draft),{status:404});
+ const md=new File(['## Extra idea'],'Detail.md',{type:'text/markdown'});
+ await assert.rejects(api.supplement(a.id,new File(['   '],'Empty.md',{type:'text/markdown'}),{}),{status:400});
+ const regular=await api.supplement(a.id,md),uploaded=regular.source.attachments[0];
+ await assert.rejects(api.supplement(a.id,md,{replaceKey:uploaded.key}),{status:409});
+ const saved=await api.supplement(a.id,md,{}),file=saved.source.attachments[1];
+ const revised=await api.supplement(a.id,new File(['Changed'],'Second.md',{type:'text/markdown'}),{replaceKey:file.key});
+ assert.equal(revised.source.attachments.length,2);assert.equal(revised.source.attachments[1].filename,'Second.md');
+ await assert.rejects(api.supplement(a.id,md,{replaceKey:file.key}),{status:409});
+ await store.settled();
+ const reopened=await new ArtifactStore(dir).init({resume:false});
+ assert.equal((await reopened.get(a.id)).source.attachments.length,2);
+});

@@ -3,7 +3,7 @@ import {sourceProgress} from './progress.js';
 import {gmailSnapshot,gmailHtml} from './gmail.js';
 import {browserSource} from './source-pages.js';
 import {googlePdfUrl,googlePdf} from './google-export.js';
-import {captureMetadata,claudeArtifactSnapshot,printTab,printableCopy,originalPdf,MAX_PDF} from './capture.js';
+import {captureMetadata,recordPublicationDate,claudeArtifactSnapshot,printTab,printableCopy,originalPdf,MAX_PDF} from './capture.js';
 export async function nativeRequest(chrome,message){
  let result;try{result=await chrome.runtime.sendNativeMessage('local.atlas.capture',{version:2,...message});}catch{throw Error('Cannot connect to Atlas desktop. Open the updated Atlas app once to install its Chrome connection, then retry.');}
  if(result?.duplicate)throw Object.assign(Error('Already saved in Atlas.'),{code:'ALREADY_SAVED'});
@@ -29,6 +29,7 @@ export async function saveDesktopPage(chrome,tab,{request=message=>nativeRequest
  }
  const pdf=/\.pdf$/i.test(new URL(tab.url).pathname),google=googlePdfUrl(tab.url),browser=browserSource(tab.url);let result;
  if(!local&&!pdf&&!browser){const imported=await sourceProgress(chrome,tab,()=>request({action:'import-url',graphId,url:tab.url}));if(imported.id)return imported.id;if(!imported.unsupported)throw Error('Dedicated source import failed.');}
+ if(!local&&!pdf&&!browser&&!google)await recordPublicationDate(chrome,tab,metadata.capture);
  if(local){
   if(!current.active||current.status==='loading')throw Error('Keep the local HTML report open and selected until it finishes loading.');
   result=await printTab(chrome,tab.id);

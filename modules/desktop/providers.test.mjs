@@ -13,3 +13,11 @@ test('agent-only plugins stay independent of the LLM provider and retain enabled
  assert.equal(prepareProviderSettings(input,disabled,{},[plugin]).integrationEnabled[plugin.id],false);
  assert.throws(()=>prepareProviderSettings({...input,integrationEnabled:{[plugin.id]:'yes'}},disabled,{},[plugin]),/enabled setting/);
 });
+test('CLI providers save independent models without API credentials',()=>{
+ let old={};
+ for(const provider of ['claude-code','antigravity','grok-build']){
+  old=prepareProviderSettings({provider,model:provider+'-model'},old,{},[]);
+  assert.equal(providerConfig(old,{'claude:apiKey':'unrelated'}).apiKey,'');
+  assert.equal(old.profiles['claude-code'].model,'claude-code-model');
+ }
+});

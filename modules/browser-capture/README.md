@@ -2,10 +2,10 @@
 
 A separately installable Manifest V3 extension for explicitly saving the open desktop Chrome page to local Atlas using a dedicated source importer where supported, or Chrome PDF capture otherwise. No automatic browsing, remote service, API key, cookie export, or public endpoint.
 
-## Packaged extension version: 0.7.3 (macOS)
+## Packaged extension version: 0.7.4 (macOS)
 
 1. Open the updated Atlas desktop app once. It registers its native Chrome connection for this user. Finish setup and select the destination graph.
-2. In `chrome://extensions`, use **Load unpacked** on the released `atlas-chrome-capture-0.7.3` folder for a new installation. For an existing unpacked installation, replace its files with the new version and press **Reload**. The extension identity is unchanged. Pin Save to Atlas.
+2. In `chrome://extensions`, use **Load unpacked** on the released `atlas-chrome-capture-0.7.4` folder for a new installation. For an existing unpacked installation, replace its files with the new version and press **Reload**. The extension identity is unchanged. Pin Save to Atlas.
 3. Open the source article/PDF and click Save to Atlas. The extension wakes the app when closed. The artifact opens in Atlas, with topic suggestions awaiting review.
 
 No development server or localhost browser tab is required. The destination is the active Atlas window's graph (last selected graph when the app is closed), pinned for the duration of capture. Read-only destinations reject capture; unlock the intended graph first. API-first import, original PDF preservation and printable-copy fallback are retained. There is no automatic fallback to the browser server or offline queue. Windows native-host registration is not included in this macOS release.
@@ -183,3 +183,5 @@ The toolbar and extension manager use the shared Atlas mark at native icon sizes
 ### Linked cards and diagrams
 
 Print keeps linked cards and figures together where they fit. When Chrome requires the isolated printable copy, Atlas reconstructs sibling cards containing headings and descriptions, groups definition-list statistics and fits article figures with their captions. A linked full-size image can replace a Next.js resize URL when both refer to the same local image path. The reader never follows linked articles or activates controls. Verify with the isolated `scripts/desktop-capture-layout-smoke.mjs` fixture.
+
+Chrome PDF capture reads explicit publication metadata from the active source page. An article publication meta tag takes precedence over an unambiguous Article or BlogPosting datePublished field. The optional publishedAt field travels with the existing PDF upload and Atlas validates it before recording the date.

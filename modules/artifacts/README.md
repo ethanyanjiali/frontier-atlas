@@ -592,3 +592,20 @@ The HTML reading PDF keeps adjacent project cards in rows with clickable links. 
 ### 2026-12-14 — Local HTML print provenance
 
 `browser-source.mjs` accepts a URL-free local print from Save to Atlas only with PDF MIME type, capture protocol 1, method `chrome-print`, `local: true` and a short path-free title. The artifact keeps the PDF, page title and coverage. It has no original URL to fetch or deduplicate. Standard enrichment applies. Browser URL captures still require HTTP(S). See `browser-source.test.mjs` and the native capture smoke test.
+
+### 2026-12-15 — Write or paste into an artifact
+
+Use **Paste text instead** in Add an artifact, the writing button in a topic timeline, or **Add text** beside supplemental files. All three use `dist/artifacts/writing.js` and the lazy local ProseMirror bundle built from `text-editor.js` by `npm run build:vendor`. ProseMirror supplies structured paste, selection, history, list editing and Markdown serialization. Save stores portable Markdown up to 1 MiB. The editor keeps text formatting and HTTP(S) links and reduces images to alt text. Attach images separately. A blank title uses the first line. Clear **My writing** when pasting someone else's work.
+
+- Create via POST `/api/artifacts` with mode text and format markdown. Topic creation passes one node ID. PUT `/api/artifacts/:id/text` takes title, text, baseTitle and baseVersion (the active object key). Only composed text can be edited. `text-content.mjs` rejects stale saves and preserves prior primary bytes, links and manual summaries. Existing journals and uploads retain their own contracts.
+- POST `/api/artifacts/:id/supplements` accepts UTF-8 text/markdown with editableText set to true and optional replaceKey. Replacements require the current composed attachment key. This adds evidence under the parent, without an additional artifact or project selection. Keep the dialog open on save errors.
+
+### 2026-12-15 — Numbered X threads
+
+URL intake saves the selected post by default. Turn on **Settings → Integrations → Automatically fetch numbered X threads** to collect a complete thread before initial enrichment. The server injects the installation preference into both saved and Inbox stores. The standard X URL path, including Chrome dedicated captures, reuses the authenticated root response. It skips reply searches for ordinary posts, replies, and roots known to be older than seven days. An unavailable search, invalid chain or missing reply photo during automatic capture leaves the root available with a retry indicator. Without a token, existing embed capture still applies.
+
+The **X** toolbar button for Fetch, Retry or Refresh calls POST `/api/artifacts/:id/x-thread` on saved X API or embed captures. This explicit step can use X API credits. `captureArtifactUrl` receives the thread option from composition. `x-api.mjs` fetches the root using the existing server credential. `x-thread.mjs` checks for a numbered root and queries [X Recent Search](https://docs.x.com/x-api/posts/search/introduction) for its author's replies in the past seven days. One response of up to 50 candidates must yield a unique ordered chain of 2–25 posts, each numbered i/N and replying to its predecessor. For manual requests, a missing credential, incomplete search, ambiguous sequence or failed photo capture leaves the record intact. Use Add text to attach missing parts manually. Ordinary refetch of a saved thread also requires the complete sequence.
+
+Verify with `node --test modules/artifacts/{routes,x-api}.test.mjs modules/library/project-sync.test.mjs` and `./node_modules/.bin/electron scripts/desktop-writing-smoke.mjs`. The fixtures cover rich paste, editing and conflicts, live project reads, timeline links, six-part X capture with photos and preservation after a failed refresh. No live provider is required.
+
+Chrome print uploads can supply a validated publisher publication timestamp. Atlas records it as a source date during the upload, independent of model enrichment.

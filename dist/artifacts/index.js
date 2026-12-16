@@ -1,3 +1,4 @@
+import {newTextArtifact,editText,writeIcon} from './writing.js';
 import {integrations} from '../integration-settings.js';
 import {renderMarkdown} from '../discussions/vendor/markdown.js';
 import {openExcerpts,mountArtifactExcerpts} from './excerpts.js';
@@ -44,7 +45,14 @@ export function mountArtifactStore({button,api=artifactApi}){
   function emptyDetail(){detachChat();dialog.classList.remove('artifact-selected');disposeUpload?.();disposeUpload=null;dialog.classList.remove('artifact-adding');previewToken++;$('.artifact-detail').innerHTML='<div class="artifact-empty"><h3>Keep the source, connect the idea.</h3><p>Select an artifact to preview its local copy and edit its tags or node links.</p></div>';}
   function addForm(){
     if(saving)return;detachChat();selected=null;previewToken++;renderList();disposeUpload?.();dialog.classList.add('artifact-adding');
-    disposeUpload=mountArtifactUpload({root:$('.artifact-detail'),onError:message=>status(message,true),onCapture:async({mode,file,url,text})=>{
+    disposeUpload=mountArtifactUpload({root:$('.artifact-detail'),onError:message=>status(message,true),onText:async()=>{
+      const saved=await newTextArtifact(api);
+      if(!saved)return;
+      $('[data-trash-filter]').value='active';
+      artifacts=[saved,...artifacts.filter(a=>a.id!==saved.id)];
+      document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id:saved.id}}));
+      status('Text saved.');await showArtifact(saved.id);
+    },onCapture:async({mode,file,url,text})=>{
       if(saving)return;
       if(file?.size>256*1024*1024)return status('Choose a file of 256 MB or less.',true);
       setSaving(true);status(mode==='url'?'Saving the source…':'Saving your file…');
@@ -98,6 +106,19 @@ export function mountArtifactStore({button,api=artifactApi}){
     }
     const source=item.source.originalUrl;
     $('.artifact-detail').innerHTML=`<button class="artifact-button artifact-back" data-list>← All artifacts</button><div class="artifact-chat-host" hidden></div><div class="artifact-record"><nav class="artifact-linked-nodes" aria-label="Linked topics">${item.nodeIds.map(id=>`<button class="artifact-button" data-topic="${escape(id)}">${escape(nodeLabel(id))}</button>`).join('')}</nav><span class="artifact-kind">${escape(item.kind)} · ${item.filesAvailable===false?'published text copy':'local copy'}${item.authoredByUser?' · My writing':''}</span><h3>${escape(item.title)}</h3><div class="artifact-info">${escape(item.filename)} · ${escape(item.mimeType)} · ${bytes(item.size)}<br>Captured ${escape(new Date(item.createdAt).toLocaleString())}</div>${source?`<p class="artifact-source">Original URL: <a href="${escape(source)}" target="_blank" rel="noopener noreferrer">${escape(source)}</a></p>`:''}<span class="artifact-file-actions"><a class="artifact-button" href="/study.html?artifact=${encodeURIComponent(item.id)}" target="_blank" rel="noopener" title="Open Study in a separate window" aria-label="Study artifact"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 5C8 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 1v16M15 8h4M15 12h4"/></svg></a>${artifactFlags(item)}${!item.eventDate?`<button class="artifact-button" data-estimate-date data-edit-control title="Estimate date from saved evidence" aria-label="Estimate date from saved evidence"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16m-8 3v4m-2-2h4"/></svg></button>`:''}${/^https?:\/\//i.test(source||'')&&!item.source.note?`<button class="artifact-button" data-refetch data-edit-control title="Refetch source and regenerate summary and date" aria-label="Refetch source and regenerate summary and date"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 7v5h-5M4 17v-5h5M5.5 7a7.5 7.5 0 0 1 12-2L20 8M4 16l2.5 3a7.5 7.5 0 0 0 12-2"/></svg></button>`:''}<button class="artifact-button artifact-remove" data-remove data-edit-control aria-label="Move artifact to Trash" title="Move to Trash"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button><button class="artifact-button artifact-suggest" data-suggest data-edit-control title="Suggest topics" aria-label="Suggest topics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h7l9 9-7 7-9-9Z"/><circle cx="8" cy="8" r="1"/><path d="M18 2v6m-3-3h6"/></svg></button><button class="artifact-button artifact-discuss" data-discuss data-edit-control aria-label="Discuss artifact" title="Discuss artifact"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 9.5 9.5 0 0 1-4-.9L3 21l1.7-5a8.5 8.5 0 1 1 15.8-4.5Z"/><path d="M8 10h8M8 14h5"/></svg></button>${item.filesAvailable===false?'':`<a class="artifact-button artifact-icon" href="${api.download(item.id)}" download title="Download saved original" aria-label="Download saved original"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></a>`}${item.filesAvailable!==false&&(item.mimeType==='application/pdf'||item.pdf?.status==='ready')?`<a class="artifact-button" href="${item.pdf?.status==='ready'?api.pdf(item.id):api.content(item.id)}?viewer=1" target="_blank" rel="noopener noreferrer" title="Open PDF in new tab" aria-label="Open PDF in new tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3h7v7m0-7L10 14M10 4H4v16h16v-6"/></svg></a>`: ''}${item.mimeType==='text/html'&&item.pdf?.status!=='ready'?`<button class="artifact-button" data-pdf data-edit-control title="${item.pdf?.status==='pending'?'Creating reading PDF…':'Create reading PDF'}" aria-label="Create reading PDF" ${item.pdf?.status==='pending'?'disabled':''}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h10l4 4v14H5Z M14 3v5h5M8 13h8M8 17h6"/></svg></button>`:''}</span><section class="artifact-suggestions" aria-label="Suggested node links" hidden></section><p class="artifact-event-date"></p><section class="artifact-summary" aria-label="Artifact summary"></section><div class="artifact-preview" aria-label="Local artifact preview"></div><details class="artifact-integrity"><summary>Preservation details</summary><p>Stable key: <code>${escape(item.id)}</code></p><p>SHA-256: <code>${escape(item.sha256)}</code></p>${item.source.finalUrl?`<p>Captured response URL: ${escape(item.source.finalUrl)}</p>`:''}<p>Original bytes are retained separately from editable metadata. This preview never fetches the source URL.</p></details></div>`;
+    if(item.source.editableText&&item.filesAvailable!==false){
+      const edit=document.createElement('button');
+      edit.className='artifact-button artifact-edit-text';edit.dataset.editControl='';
+      edit.innerHTML=writeIcon;edit.title=edit.ariaLabel='Edit text';
+      edit.onclick=async()=>{
+        const saved=await editText({item,load:async()=>(await api.preview(id)).text,save:value=>api.reviseText(item,value)});
+        if(!saved)return;
+        artifacts=artifacts.map(a=>a.id===id?saved:a);
+        document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id}}));
+        if(selected===id){await showArtifact(id);status('Text updated.');}
+      };
+      $('.artifact-file-actions').prepend(edit);
+    }
     if(!item.source.note&&item.inboxState!=='pending'&&(item.source.calibre||item.kind==='book'||['application/pdf','application/epub+zip'].includes(item.mimeType)||/\.(pdf|epub)$/i.test(item.filename))){
       const study=$('.artifact-file-actions a[href^="/study.html"]');
       void integrations.then(flags=>{
@@ -131,11 +152,30 @@ export function mountArtifactStore({button,api=artifactApi}){
       try{const updated=await api.estimateDate(id);artifacts=artifacts.map(a=>a.id===id?updated:a);renderList();document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id}}));if(selected===id){await showArtifact(id);status(updated.eventDate?'Estimated date saved. Hover over the date to see its supporting evidence.':'No reliable date found. The date remains unknown; refetch may retrieve missing source metadata.');}}
       catch(error){if(selected===id)paintSummary(item);status(error.message,true);}finally{control.disabled=false;control.removeAttribute('aria-busy');}
     });
-    $('[data-refetch]')?.addEventListener('click',async event=>{
-      const control=event.currentTarget;control.disabled=true;control.setAttribute('aria-busy','true');status('Fetching latest source… Your saved copy is retained until capture succeeds.');
-      try{const updated=await api.refetch(id);artifacts=artifacts.map(a=>a.id===id?updated:a);renderList();document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id}}));if(selected===id){await showArtifact(id);status('Source updated. Regenerating summary and estimated date…');}}
-      catch(error){status(error.message,true);}finally{control.disabled=false;control.removeAttribute('aria-busy');}
-    });
+    const refresh=$('[data-refetch]');
+    if(refresh&&['x-oembed','x-api'].includes(item.source.captureMethod)&&item.filesAvailable!==false){
+      const {threadSize,threadExpected}=item.source;
+      const action=document.createElement('button');
+      action.type='button';action.className='artifact-button artifact-x-thread';action.dataset.editControl='';
+      action.ariaLabel=threadSize?'Refresh X thread':threadExpected?'Retry X thread':'Fetch X thread';
+      action.title=action.ariaLabel+' · Last 7 days · Uses X API credits';
+      action.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M18.7 2h3.4l-7.5 8.6L23.4 22h-6.9l-5.4-7.1L4.9 22H1.5l8-9.2L1 2h7.1l4.9 6.5L18.7 2ZM17.3 20h1.9L7.1 3.9H5.05Z"/></svg>';
+      action.onclick=()=>refreshSource(action,true);
+      if(threadSize)refresh.replaceWith(action);
+      else refresh.after(action);
+      const label=document.createElement('span');
+      label.textContent=threadSize?threadSize+' posts saved together':
+        threadExpected?'Saved 1 of '+threadExpected+' posts · Couldn’t verify the full thread':'One post saved';
+      $('.artifact-source').append(' · ',label);
+    }
+    $('[data-refetch]')?.addEventListener('click',e=>refreshSource(e.currentTarget,!!item.source.threadSize));
+    async function refreshSource(control,thread){
+      const controls=[control,$('[data-refetch]'),$('.artifact-x-thread')].filter(Boolean);
+      for(const button of controls)button.disabled=true;
+      control.setAttribute('aria-busy','true');status(thread?'Checking numbered replies by the same author…':'Fetching latest source… Your saved copy is retained until capture succeeds.');
+      try{const updated=await api.refetch(id,thread);artifacts=artifacts.map(a=>a.id===id?updated:a);renderList();document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id}}));if(selected===id){await showArtifact(id);status('Source updated. Regenerating summary and estimated date…');}}
+      catch(error){if(selected===id)status(error.message,true);}finally{for(const button of controls)button.disabled=false;control.removeAttribute('aria-busy');}
+    }
     $('[data-suggest]').onclick=()=>suggest(item);
     if(item.topicSuggestions&&!item.nodeIds.length)suggest(item,true);
     if(item.inboxState==='pending')for(const selector of ['[data-remove]','[data-discuss]']){const control=$(selector);if(control)control.hidden=true;}
@@ -143,6 +183,7 @@ export function mountArtifactStore({button,api=artifactApi}){
     paintSummary(item);
     if(summaryPending(item))watchSummary(id,token);
     const preview=$('.artifact-preview');
+    if(item.source.editableText)preview.classList.add('atlas-prose','artifact-writing-preview');
     if(item.source?.codeviz_url){const open=document.createElement('button');open.className='artifact-button';open.textContent='Open in Codeviz';open.onclick=async()=>{open.disabled=true;try{await api.openCodeviz(item.id); }catch(error){status(error.message);}finally{open.disabled=false;}};preview.before(open);}
     if(item.filesAvailable===false){preview.textContent='Loading saved text…';api.preview(id).then(data=>{if(token!==previewToken)return;preview.innerHTML='<p class="artifact-help"></p><pre></pre>';preview.querySelector('p').textContent=(data.notice||'Text-only published copy.')+(data.limited?' This is a partial text excerpt.':'');if(item.mimeType==='text/markdown')preview.innerHTML=renderMarkdown(data.text);else preview.querySelector('pre').textContent=data.text;}).catch(error=>{if(token===previewToken)preview.textContent=error.message;});}
     else if(item.pdf?.status==='ready'){const incomplete=item.pdf.missingImages||item.pdf.unsupportedEmbeds||item.pdf.missingStylesheets;preview.innerHTML=`<p class="artifact-help">${item.pdf.method==='publisher-original'?'Original publisher PDF saved locally.':item.pdf.method==='arxiv-original'?'Original arXiv PDF saved locally.':'Saved reading PDF · article layout reformatted · '+item.pdf.images+' images embedded.'}${incomplete?' Some images, diagram styles or interactive content could not be captured.':''}</p><iframe src="${api.pdf(id)}#navpanes=0" title="Saved reading PDF"></iframe>`;}

@@ -49,3 +49,5 @@ Offline tests simulate accepted steering, images, exact thread/turn targeting, c
 Live verification: an isolated harmless Codex probe used a temporary working directory, accepted a queued follow-up via `turn/steer`, and returned the requested follow-up marker in the final structured answer. It used no library data, user-session resume or provider fallback.
 
 Polling is single-flight and reads the in-memory queue only; an empty check does not call a model. Idle sends start immediately after persistence and do not wait for this active-turn poll. This reduces queue detection latency, not model/tool execution latency.
+
+1.1.4 registers the three text-only subscription adapters without native web search. Discussion application tools remain available through the existing loop.

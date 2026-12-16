@@ -156,3 +156,59 @@
 .calibre-library button[data-save]:enabled:hover{background:var(--ui-accent-hover)}
 .calibre-library [inert]{opacity:.65}
 @media(max-width:600px){.artifact-header{flex-wrap:wrap}.calibre-library{padding:16px}}
+
+/* Shared text artifact and supplement editor */
+.node-artifact-url .node-artifact-write,.artifact-detail .artifact-add-text,.artifact-dialog .artifact-upload-note{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+}
+.artifact-dialog .artifact-upload-note{border:0;background:transparent;color:var(--ui-accent);font:inherit;font-size:14px;cursor:pointer;padding:9px 0;margin-top:14px}
+.artifact-dialog .artifact-upload-note:hover{text-decoration:underline}
+.artifact-supplement-drop .artifact-button{margin:4px;vertical-align:middle}
+.artifact-writing-preview{white-space:normal;overflow-wrap:anywhere;line-height:1.65;color:var(--ui-text);font-size:16px}
+.artifact-writing{padding:0;width:min(760px,94vw);max-height:92dvh;box-sizing:border-box;color:var(--ui-text);background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:var(--ui-radius-dialog);box-shadow:var(--ui-shadow-dialog);font:15px/1.5 var(--ui-font)}
+.artifact-writing[open]{display:flex;flex-direction:column}
+.artifact-writing::backdrop{background:var(--ui-scrim)}
+.artifact-writing :is(header,footer,[data-tools],[data-link-form]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.artifact-writing [hidden]{display:none!important}
+.artifact-writing header{justify-content:space-between;padding:20px 24px 12px}
+.artifact-writing header div{flex:1;min-width:0}
+.artifact-writing h2{font:600 17px/1.45 var(--ui-font);color:var(--ui-text);margin:0}
+.artifact-writing small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ui-muted);font-size:13px}
+.artifact-writing :is(button,select,input){font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:8px;margin:0}
+.artifact-writing :is(button,select){display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;cursor:pointer}
+.artifact-writing [data-close]{font-size:24px;line-height:1;color:var(--ui-secondary)}
+.artifact-writing [data-title]{margin:0 24px 12px;padding:6px 0;width:auto;font-size:24px;font-weight:600;min-width:0}
+.artifact-writing .writing-frame{display:flex;flex-direction:column;margin:0 24px;border:1px solid var(--ui-line);border-radius:12px;min-height:175px;overflow:hidden}
+.artifact-writing .writing-frame:focus-within{border-color:var(--ui-selected-line)}
+.artifact-writing [data-tools]{gap:3px;background:var(--ui-soft);border-bottom:1px solid var(--ui-line);padding:7px;color:var(--ui-secondary)}
+.artifact-writing [data-tools] button{width:32px;height:32px;min-height:0;padding:0;font-size:17px}
+.artifact-writing [data-tools] em{font:italic 600 18px Georgia,serif}
+.artifact-writing [data-tools] select{font-size:13px;min-height:0;padding:5px}
+.artifact-writing [data-tools] i{height:18px;width:1px;background:var(--ui-line-strong);margin:0 4px}
+.artifact-writing svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.artifact-writing :is(button,select):hover:enabled{background:var(--ui-hover)}
+.artifact-writing [data-tools] button[aria-pressed=true]{background:var(--ui-selected);color:var(--ui-accent);border-color:var(--ui-selected-line)}
+.artifact-writing [data-link-form]{padding:8px;border-bottom:1px solid var(--ui-line)}
+.artifact-writing [data-link-form] input{flex:1;min-width:100px;border-color:var(--ui-line);padding:7px}
+.artifact-writing [data-page]{overflow:auto;overscroll-behavior:contain;height:min(43dvh,430px)}
+.artifact-writing .ProseMirror{position:relative;min-height:100%;box-sizing:border-box;padding:20px;outline:0;white-space:break-spaces;overflow-wrap:anywhere;font:16px/1.7 var(--ui-font);color:var(--ui-text)}
+.artifact-writing .ProseMirror.is-empty::before{position:absolute;content:"Write or paste your text…";color:var(--ui-muted);pointer-events:none}
+.artifact-writing .ProseMirror :is(p,h1,h2,h3,ol,ul,blockquote,pre){margin:0 0 .7em;color:inherit}
+.artifact-writing .ProseMirror :is(h1,h2,h3){line-height:1.3;font-weight:650}
+.artifact-writing .ProseMirror h1{font-size:1.55em}
+.artifact-writing .ProseMirror h2{font-size:1.3em}
+.artifact-writing .ProseMirror h3{font-size:1.1em}
+.artifact-writing .ProseMirror li p{margin:0}
+.artifact-writing .ProseMirror blockquote{border-left:3px solid var(--ui-selected-line);padding-left:14px;color:var(--ui-secondary)}
+.artifact-writing .ProseMirror code{background:var(--ui-soft);padding:2px 4px;border-radius:4px;font-size:.9em}
+.artifact-writing .ProseMirror pre{white-space:pre-wrap}
+.artifact-writing .ProseMirror a{color:var(--ui-accent);text-decoration:underline}
+.artifact-writing [data-status]{font-size:13px;color:var(--ui-muted);margin:10px 24px 0}
+.artifact-writing footer{justify-content:flex-end;padding:16px 24px 22px}
+.artifact-writing footer label{margin-right:auto;display:flex;align-items:center;gap:8px;color:var(--ui-secondary);font-size:14px}
+.artifact-writing footer button{padding:8px 14px;border-color:var(--ui-line)}
+.artifact-writing footer [data-save]{background:var(--ui-accent-fill);color:var(--ui-on-accent);border:0;font-weight:600}
+.artifact-writing footer [data-save]:enabled:hover{background:var(--ui-accent-fill);filter:brightness(1.1)}
+.artifact-writing button:disabled{opacity:.45;cursor:default}
+@media(max-width:570px){.artifact-writing .writing-frame,.artifact-writing [data-title],.artifact-writing [data-status]{margin-inline:12px}.artifact-writing header,.artifact-writing footer{padding:12px}.artifact-writing [data-tools] i{display:none}.artifact-writing footer button{font-size:13px;padding:7px 10px}}
+.artifact-file-actions .artifact-x-thread svg{width:17px;height:17px}

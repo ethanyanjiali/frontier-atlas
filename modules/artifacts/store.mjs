@@ -1,3 +1,4 @@
+import {reviseText,validateText} from './text-content.mjs';
 import {objectFile} from './object-file.mjs';
 import {rednotePostIdentity} from './source-date.mjs';
 import {copyRecord,purgeRecord} from './record-transfer.mjs';
@@ -21,6 +22,12 @@ export {metadata} from './records.mjs';
 
 const evidenceKey=item=>JSON.stringify([item.sha256,item.contentKey,(item.source.attachments||[]).map(a=>a.key)]);
 export const FILE_LIMIT=256*1024*1024;
+
+function threadInfo(result){
+ if(result.threadSize)return {threadSize:result.threadSize};
+ if(result.threadExpected)return {threadExpected:result.threadExpected};
+ return {};
+}
 
 export class ArtifactStore {
   constructor(directory,{capture=captureArtifactUrl,titles=null,makePdf=null,suggestLinks=null}={}){this.directory=directory;this.capture=capture;this.titles=titles;this.makePdf=makePdf;this.pdfJobs=new Set();this.dateJobs=new Set();this.queue=Promise.resolve();this.jobs=new Set();this.activeJobs=new Set();this.data=null;this.suggestionTasks=suggestionJobs({suggest:suggestLinks,get:id=>this.get(id),commit:change=>this.commit(change),objectPath:id=>this.objectPath(id),jobs:this.jobs});this.suggestLinks=suggestLinks;}
@@ -134,9 +141,16 @@ export class ArtifactStore {
   readNote(id,version){return readNote(this,id,version);}
   writeNote(id,input){return writeNote(this,id,input);}
   titleNote(id,input){return titleNote(this,id,input);}
+  reviseText(id,input){return reviseText(this,id,input);}
   async text(input){
-    if(typeof input.text!=='string'||!input.text.trim())throw new HttpError('Enter the artifact content.');
-    if(Buffer.byteLength(input.text)>1024*1024)throw new HttpError('Text notes are limited to 1 MB. Upload larger files instead.',413);
+    validateText(input.text);
+    if(input.format==='markdown'){
+      const own=input.authoredByUser===true;
+      return this.put(Readable.from([Buffer.from(input.text)]),{...input,kind:'note'},{
+        mimeType:'text/markdown',filename:'note.md',source:{type:'text',format:'markdown',editableText:true},
+        ...(own?{sourceEventDate:new Date().toISOString()}:{})
+      });
+    }
     metadata(input,'Untitled note');
     return this.put(Readable.from([Buffer.from(input.text)]),{...input,kind:input.kind||'note'},{mimeType:'text/plain',filename:'note.txt',source:{type:'text'}});
   }
@@ -167,7 +181,7 @@ export class ArtifactStore {
       }
     }
     let result;try{result=await this.capture(input.url);}catch(e){throw captureFailure(e);}
-    return this.put(result.stream,{...input,...(!input.kind&&result.captureMethod?{kind:['x-oembed','x-api'].includes(result.captureMethod)?'online post':result.captureMethod==='youtube'?'video reference':'document'}:{})},{mimeType:result.mimeType,filename:result.filename,source:{type:'url',originalUrl:result.originalUrl,finalUrl:result.finalUrl,...(intakeId?{intakeIds:[intakeId],intakeUrls:{[intakeId]:input.url}}:{}),...(result.captureMethod?{captureMethod:result.captureMethod}:{}),...(result.sourceMetadata?{documentMetadata:result.sourceMetadata}:{}),...(result.coverage?{coverage:result.coverage}:{})},limit:100*1024*1024,stageInbox,attachments:result.attachments});
+    return this.put(result.stream,{...input,...(!input.kind&&result.captureMethod?{kind:['x-oembed','x-api'].includes(result.captureMethod)?'online post':result.captureMethod==='youtube'?'video reference':'document'}:{})},{mimeType:result.mimeType,filename:result.filename,source:{type:'url',originalUrl:result.originalUrl,finalUrl:result.finalUrl,...threadInfo(result),...(intakeId?{intakeIds:[intakeId],intakeUrls:{[intakeId]:input.url}}:{}),...(result.captureMethod?{captureMethod:result.captureMethod}:{}),...(result.sourceMetadata?{documentMetadata:result.sourceMetadata}:{}),...(result.coverage?{coverage:result.coverage}:{})},limit:100*1024*1024,stageInbox,attachments:result.attachments});
   }
   async createPdf(id){
     const item=await this.get(id);if(item.mimeType==='application/pdf'||item.pdf?.status==='ready')return item;
@@ -190,12 +204,14 @@ export class ArtifactStore {
   refetch(id,options={}){
     const job=this.refetchSource(id,options);this.jobs.add(job);job.finally(()=>this.jobs.delete(job)).catch(()=>{});return job;
   }
-  async refetchSource(id,{requireX=false}={}){
+  async refetchSource(id,{requireX=false,thread=false}={}){
     const original=await this.get(id);
     if(original.source?.note||!/^https?:\/\//i.test(original.source?.originalUrl||''))throw new HttpError('This artifact has no source URL to refetch.');
-    if(requireX&&!['x-oembed','x-api'].includes(original.source.captureMethod))throw new HttpError('This action supports saved X posts only.');
+    thread=thread||!!original.source.threadSize;
+    if((thread||requireX)&&!['x-oembed','x-api'].includes(original.source.captureMethod))throw new HttpError('This action supports saved X posts only.');
     if(this.activeJobs.has(id)||this.dateJobs.has(id)||this.pdfJobs.has(id))throw new HttpError('Wait for current analysis or PDF capture to finish.',409);
-    let result;try{result=await this.capture(original.source.originalUrl);}catch(error){throw captureFailure(error);}
+    let result;try{result=await this.capture(original.source.originalUrl,{thread});}catch(error){throw captureFailure(error);}
+    if(thread&&(!result.threadSize||result.threadSize<(original.source.threadSize||2))){result.stream.destroy();throw new HttpError('Could not verify the full thread. Saved copy unchanged.',409);}
     if((requireX||original.source.captureMethod==='x-api')&&result.captureMethod!=='x-api'){result.stream.destroy();throw new HttpError('Configure X_BEARER_TOKEN before fetching full content.');}
     const chunks=[];let size=0;for await(const chunk of result.stream){const bytes=Buffer.from(chunk);size+=bytes.length;if(size>100*1024*1024)throw new HttpError('Source response too large.');chunks.push(bytes);}
     if(!size)throw new HttpError('Source returned empty content. Previous capture retained.');
@@ -203,7 +219,9 @@ export class ArtifactStore {
     await writeFile(path,body,{flag:'wx',mode:0o600});
     let captured=[],item;try{captured=await saveCapturedAttachments(this.directory,result.attachments);item=await this.commit(items=>{const current=items[id];if(!current||current.deletedAt||(current.contentKey||id)!==(original.contentKey||id)||current.sha256!==original.sha256||this.activeJobs.has(id)||this.dateJobs.has(id)||this.pdfJobs.has(id))throw new HttpError('Artifact changed; retry.',409);
       current.contentHistory=[...(current.contentHistory||[]),{key:current.contentKey||id,size:current.size,sha256:current.sha256,source:current.source,mimeType:current.mimeType,filename:current.filename,pdf:current.pdf}];
-      Object.assign(current,{contentKey,size,sha256:createHash('sha256').update(body).digest('hex'),mimeType:result.mimeType,filename:result.filename,source:{...current.source,type:'url',finalUrl:result.finalUrl||original.source.originalUrl,captureMethod:result.captureMethod,documentMetadata:result.sourceMetadata,coverage:result.coverage,refetchedAt:new Date().toISOString()},summaryGeneration:{status:'pending'},updatedAt:new Date().toISOString()});
+      const source={...current.source};
+      delete source.threadExpected;
+      Object.assign(current,{contentKey,size,sha256:createHash('sha256').update(body).digest('hex'),mimeType:result.mimeType,filename:result.filename,source:{...source,type:'url',finalUrl:result.finalUrl||original.source.originalUrl,captureMethod:result.captureMethod,documentMetadata:result.sourceMetadata,coverage:result.coverage,...threadInfo(result),refetchedAt:new Date().toISOString()},summaryGeneration:{status:'pending'},updatedAt:new Date().toISOString()});
       current.source.attachments=[...(current.source.attachments||[]).filter(a=>a.supplemental||a.calibreEdition),...captured];delete current.pdf;delete current.summary;
       if(this.makePdf&&current.mimeType==='text/html')current.pdf={status:'pending'};
       if(!current.eventDateManual&&current.eventDate?.method!=='manual'){delete current.eventDate;current.eventDateGeneration={status:'pending'};}

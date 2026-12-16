@@ -4,3 +4,18 @@ const research={muse:{output:[{type:'web_search_call',id:'search',action:{query:
 const formatted={muse:{output:[{content:[{type:'output_text',text:'{"answer":"Done"}'}]}]},claude:{content:[{type:'text',text:'{"answer":"Done"}'}]},gemini:{candidates:[{content:{parts:[{text:'{"answer":"Done"}'}]}}]},openrouter:{choices:[{message:{content:'{"answer":"Done"}'}}]}};
 for(const id of Object.keys(research))test(id+' research publishes observed sources then formats JSON without tools',async()=>{const calls=[],events=[];const p=apiConversationProvider(id,{fetcher:async(url,options)=>{calls.push(JSON.parse(options.body));return {ok:true,json:async()=>calls.length===1?research[id]:formatted[id]};}});const result=await p.generateText({model:'fixture',apiKey:'secret'},{input:'Question',instructions:'Answer',jsonSchema:{type:'object'},onActivity:a=>events.push(a)});assert.equal(JSON.parse(result.text).answer,'Done');assert.equal(result.provider,id);assert.equal(calls.length,2);assert.ok(calls[0].tools||calls[0].plugins);assert.equal(calls[1].tools,undefined);assert.equal(calls[1].plugins,undefined);assert.equal(events[0].sources[0].url,link.url);assert.ok(JSON.stringify(calls[1]).includes(link.url));});
 test('tool availability never invents a completed search',async()=>{const p=apiConversationProvider('muse',{fetcher:async()=>({ok:true,json:async()=>({output:[{content:[{type:'output_text',text:'Stable knowledge'}]}]})})});const events=[];await p.generateText({model:'muse',apiKey:'x'},{input:'2+2',onActivity:a=>events.push(a)});assert.deepEqual(events,[]);});
+
+test('Claude resumes a paused server search with its exact returned blocks',async()=>{
+ const calls=[];
+ const paused={type:'server_tool_use',id:'srvtool_fixture',name:'web_search',input:{query:'fixture query'}};
+ const provider=apiConversationProvider('claude',{fetcher:async(url,options)=>{
+  calls.push(JSON.parse(options.body));
+  return Response.json(calls.length===1
+   ?{stop_reason:'pause_turn',content:[paused]}
+   :{stop_reason:'end_turn',content:[{type:'text',text:'Final answer'}]});
+ }});
+ const response=await provider.generateText({model:'claude-sonnet-5-5',apiKey:'fixture'},{instructions:'Research the question',input:'Question',webSearch:true});
+ assert.equal(response.text,'Final answer');
+ assert.equal(calls.length,2);
+ assert.deepEqual(calls[1].messages.at(-1),{role:'assistant',content:[paused]});
+});

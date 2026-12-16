@@ -19,6 +19,7 @@ function owner(path){
  if(path.startsWith('modules/studies/')||path.startsWith('dist/studies/'))return 'studies';
   if(path.startsWith('modules/notes/')||path.startsWith('dist/notes/'))return 'notes';
   if(path.startsWith('modules/inbox/')||path.startsWith('dist/inbox/'))return 'inbox';
+  if(path==='scripts/desktop-writing-smoke.mjs')return 'artifacts'; // Artifact editor and thread actions against a disposable store.
   if(path==='scripts/desktop-study-pdf-smoke.mjs')return 'artifacts'; // Isolated PDF geometry/rendering fixture; no app stores.
   if(path==='scripts/sidecar-runtime-smoke.mjs')return 'plugins';
   if(path==='scripts/codex-progress-smoke.mjs')return 'agentSessions'; // Isolated native protocol fixture; no project/library state.

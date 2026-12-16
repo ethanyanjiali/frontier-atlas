@@ -78,3 +78,9 @@ Each graph's `Workspace/state.json` may contain `atlas.workspace.node-codebase.<
 The installation-local `calibre.json` stores only the chosen library root and library UUID. Calibre remains read-only. Graph-local artifacts retain `source.calibre` with libraryId, bookId, author and preferred file SHA-256. The primary file keeps its usual identity. Alternate and changed formats are immutable objects referenced through `source.attachments` with `calibreEdition:true`. Linking an existing PDF keeps its original object, graph links and Study key.
 
 EPUBs use the same schema-1 Study keys as PDF variants. The pinned source records text hash, file hash, chapter ranges, internal links and figure offsets. Legacy `oasisEditions` and annotation `oasisKey` fields can remain on disk. No migration or cleanup is required.
+
+### 2026-12-15 — Editable text and numbered X captures
+
+Schema 1 adds optional fields. Editor-created notes store UTF-8 text/markdown, source.type text, source.format markdown and source.editableText true. Each primary edit advances contentKey and retains the prior object in contentHistory. Composed supplements carry supplemental and editableText flags. Editing replaces the attachment key in place and reclaims its old bytes only when unreferenced.
+
+An X thread keeps its root in atlas.x.v1 data and adds an ordered thread array containing only verified replies. The record stores source.threadSize including the root. A single post retained after incomplete automatic discovery carries source.threadExpected until the next successful source refresh. Photos remain captured attachments. Replacing the single post uses normal refetch history and preserves supplemental files and topic links.

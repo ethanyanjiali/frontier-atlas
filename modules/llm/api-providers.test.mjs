@@ -8,3 +8,21 @@ for(const [id,factory] of Object.entries({muse:museProvider,claude:claudeProvide
  test(id+' provider errors are sanitized and do not retry another vendor',async()=>{let calls=0;const p=factory({fetcher:async()=>{calls++;return {ok:false,status:401,json:async()=>({error:'test-secret'})};}});await assert.rejects(p.generateText({model:'fixture',apiKey:'test-secret'},{instructions:'x',input:'x'}),e=>e.code==='provider-authentication'&&!e.message.includes('test-secret'));assert.equal(calls,1);});
 }
 test('economy model selection uses metadata or explicit configuration, not vendor names',async()=>{const calls=[];const provider={requiresKey:false,defaultEffort:'default',models:()=>[{id:'research-z',efforts:['default']},{id:'internal-17',costTier:'economy',efforts:['low','high']}],generateText:async(c,r)=>{calls.push({c,r});return {text:'{}'};}};let config={provider:'private',model:'research-z'};const client=createLlmClient({readConfig:async()=>config,providers:{private:provider}});await client.generateText({purpose:'artifact.enrich',modelClass:'economy',input:'x'});assert.equal(calls[0].c.model,'internal-17');assert.equal(calls[0].r.reasoningEffort,'low');config={...config,economyModel:'explicit-small'};await client.generateText({modelClass:'economy',input:'x'});assert.equal(calls[1].c.model,'explicit-small');await assert.rejects(client.generateText({purpose:'discussion.turn',input:'x'}),/wrong service role/);assert.equal(calls.length,2);});
+
+test('Claude retries an empty completed turn with an explicit request for the final answer', async () => {
+ const calls=[];
+ const provider=claudeProvider({fetcher:async (url,options)=>{
+  calls.push(JSON.parse(options.body));
+  return Response.json(calls.length===1
+   ?{stop_reason:'end_turn',content:[]}
+   :{stop_reason:'end_turn',content:[{type:'text',text:'Answer'}]});
+ }});
+ const config={model:'claude-sonnet-5-5',apiKey:'fixture'};
+ const response=await provider.generateText(config,{instructions:'Complete the task',input:'Evidence'});
+ assert.equal(response.text,'Answer');
+ assert.equal(calls.length,2);
+ assert.equal(calls[1].model,calls[0].model);
+ assert.equal(calls[1].messages[0].content[0].text,'Evidence');
+ assert.match(calls[1].messages[0].content[1].text,/final answer/);
+ assert.equal(calls[1].tools,undefined);
+});

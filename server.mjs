@@ -83,7 +83,7 @@ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(p
 port=server.address().port;
 try{
 const readRuntimeAsset=await (runtimeAssets??=snapshotAssets(assets,file=>readFile(root+'dist/'+file)));
-const {codevizEnabled,route:integrationHandler}=integrationSettings(configDirectory);
+const {codevizEnabled,autoFetchXThreads,route:integrationHandler}=integrationSettings(configDirectory);
 const paths=await atlasPaths(configDirectory,{graphId});
 releaseWriter=await acquireWriterLock(paths);
 const store=await new GraphStore(paths.graph).init();
@@ -102,9 +102,10 @@ const titles=artifactEnrichment(llm,{researchDate:artifactDateResearch(conversat
 const suggestLinks=artifactSuggestions({llm,getNodes:async()=>(await store.read()).nodes});
 const pluginSource=async url=>{const config=await readConfig(),capture=generationProviders?.[config.provider]?.capture;const matches=sourceIntegrations.filter(p=>p.capture?.supports(url));if(matches.length>1)throw new HttpError('Multiple source integrations match this URL. Enable only one for this source in Settings.',409);return matches[0]||(capture?.supports(url)?{capture,config}:null);};
 const pluginFetch=async url=>{const selected=await pluginSource(url);if(!selected)return null;const result=await selected.capture.fetch(selected.config,url);return {stream:Readable.from([Buffer.from(result.text)]),mimeType:result.mimeType,filename:result.title||'Saved source',originalUrl:url,finalUrl:url,captureMethod:'provider-plugin',sourceMetadata:result.metadata,coverage:result.coverage};};
-const artifactReady=Promise.resolve(paths.artifacts).then(directory=>new ArtifactStore(directory,{titles,suggestLinks,makePdf:readingPdf(),capture:url=>captureArtifactUrl(url,{readXToken,readSourceTokens,pluginFetch})}).init());
+const captureSource=(url,{thread}={})=>captureArtifactUrl(url,{readXToken,readSourceTokens,pluginFetch,thread,autoFetchXThreads});
+const artifactReady=Promise.resolve(paths.artifacts).then(directory=>new ArtifactStore(directory,{titles,suggestLinks,makePdf:readingPdf(),capture:captureSource}).init());
 artifactReady.catch(error=>console.error('Artifact storage unavailable:',error.message));
-const draftReady=artifactReady.then(saved=>new ArtifactStore(join(paths.graphRoot,'Inbox','Drafts'),{titles,suggestLinks,makePdf:readingPdf(),capture:url=>captureArtifactUrl(url,{readXToken,readSourceTokens,pluginFetch})}).init().then(drafts=>({drafts,manager:inboxDrafts({drafts,saved})})));
+const draftReady=artifactReady.then(saved=>new ArtifactStore(join(paths.graphRoot,'Inbox','Drafts'),{titles,suggestLinks,makePdf:readingPdf(),capture:captureSource}).init().then(drafts=>({drafts,manager:inboxDrafts({drafts,saved})})));
 draftReady.catch(error=>console.error('Inbox drafts unavailable:',error.message));
 const resolveArtifactStore=async(id,saved)=>{const {drafts,manager}=await draftReady;if(manager.isLocked(id))throw new HttpError('Inbox item is being saved.',409);return drafts.has(id)?drafts:saved;};
 const artifactHandler=artifactRoutes({openCodeviz:openCodebase,ready:artifactReady,podcast,resolveStore:resolveArtifactStore,pluginSupports:async url=>!!await pluginSource(url),getNodes:async()=>(await store.read()).nodes,titleStatus:()=>titles.status(),suggestLinks});

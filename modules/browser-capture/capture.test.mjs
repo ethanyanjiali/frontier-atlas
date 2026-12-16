@@ -56,7 +56,7 @@ test('unsupported source falls back to PDF; provider failure never silently fall
  for(const unsupported of [true,false]){
   const {chrome,calls}=fixture();let count=0;
   chrome.scripting.executeScript=async input=>{calls.push({transfer:input.args});return [{result:++count===1?(unsupported?{unsupported:true}:{error:'X API quota exceeded'}):{id:'11111111-1111-4111-8111-111111111111'}}];};
-  if(unsupported){await savePage(chrome,tab,{fetcher:nativeFetch});assert.ok(calls.includes('attach'));assert.equal(count,2);assert.equal(calls.filter(c=>c.create).length,1);}
+  if(unsupported){await savePage(chrome,tab,{fetcher:nativeFetch});assert.ok(calls.includes('attach'));assert.equal(count,3);assert.equal(calls.filter(c=>c.create).length,1);}
   else{await assert.rejects(savePage(chrome,tab,{fetcher:nativeFetch}),/quota/);assert.ok(!calls.includes('attach'));assert.equal(count,1);}
  }
 });

@@ -12,6 +12,10 @@ export function sourceContent(raw,mimeType){
       const value=JSON.parse(raw);
       if(value.schema==='atlas.x.v1'){
         const post=value.data,author=value.includes?.users?.find(u=>u.id===post.author_id);
+        if(Array.isArray(value.thread)&&value.thread.length){
+          const rows=[post,...value.thread].map(p=>[p.created_at,'https://x.com/i/web/status/'+p.id,p.article?.plain_text||p.note_tweet?.text||p.text].filter(Boolean).join('\n'));
+          return {title:(post.note_tweet?.text||post.text).split('\n')[0].slice(0,120),text:[author?'@'+author.username:'',...rows].filter(Boolean).join('\n\n'),basis:'thread',partial:false};
+        }
         const teaser=post.note_tweet?.text||post.text||'',article=post.article;
         const body=typeof article?.plain_text==='string'?article.plain_text.trim():'';
         const articleLink=post.entities?.urls?.some(link=>{try{const u=new URL(link.expanded_url);return ['x.com','twitter.com'].includes(u.hostname)&&/^\/i\/article\/\d+/.test(u.pathname);}catch{return false;}});

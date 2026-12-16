@@ -80,9 +80,17 @@ export async function dedicatedCapture(input){
  const {youtubeVideoId}=await import('./youtube.mjs');return !!youtubeVideoId(input);
 }
 
-export async function captureArtifactUrl(input,{capture=captureUrl,readXToken=async()=>'',readSourceTokens=async()=>({}),sourceFetch,xFetch,pluginFetch}={}){
+export async function captureArtifactUrl(input,{capture=captureUrl,readXToken=async()=>'',readSourceTokens=async()=>({}),sourceFetch,xFetch,pluginFetch,thread=false,autoFetchXThreads=async()=>false}={}){
   let url;try{url=new URL(input);}catch{return capture(input);}
   if(!['http:','https:'].includes(url.protocol)||url.username||url.password)return capture(input);
+  const post=['x.com','www.x.com','twitter.com','www.twitter.com','mobile.twitter.com'].includes(url.hostname)&&url.pathname.match(/\/(?:[^/]+\/status|i\/web\/status)\/(\d+)/);
+  if(thread){
+    if(!post)throw new HttpError('Open a saved X post to fetch its thread.');
+    const token=(await readXToken()).trim();
+    if(!token)throw new HttpError('Thread lookup requires X_BEARER_TOKEN. Use Add text to attach the remaining posts manually.');
+    const {captureXPost}=await import('./x-api.mjs');
+    return captureXPost(input,post[1],token,{fetcher:xFetch,captureMedia:capture,thread:true});
+  }
   if(isHuggingFaceSpace(input))return captureSpace(input,capture);
   if(pluginFetch){const result=await pluginFetch(input);if(result)return result;}
   const work=workSource(input);if(work){const tokens=await readSourceTokens();return work.service==='github'?captureGitHub(input,work,tokens.github,{fetcher:sourceFetch}):captureSlack(input,work,tokens.slack,{fetcher:sourceFetch});}
@@ -103,9 +111,12 @@ export async function captureArtifactUrl(input,{capture=captureUrl,readXToken=as
     const stream=Readable.from((async function*(){try{yield* prefix;while(true){const chunk=await iterator.next();if(chunk.done)break;yield chunk.value;}}finally{await iterator.return?.();result.stream.destroy?.();}})());
     return {...result,stream,mimeType:'application/pdf',captureMethod:'original-pdf'};
   }
-  const post=['x.com','www.x.com','twitter.com','www.twitter.com','mobile.twitter.com'].includes(url.hostname)&&url.pathname.match(/\/(?:[^/]+\/status|i\/web\/status)\/(\d+)/);
   if(!post)return capture(input);
-  const token=await readXToken();if(token.trim()){const {captureXPost}=await import('./x-api.mjs');return captureXPost(input,post[1],token.trim(),{fetcher:xFetch,captureMedia:capture});}
+  const token=(await readXToken()).trim();
+  if(token){
+    const {captureXPost}=await import('./x-api.mjs');
+    return captureXPost(input,post[1],token,{fetcher:xFetch,captureMedia:capture,autoThread:await autoFetchXThreads()});
+  }
   const endpoint=new URL('https://publish.x.com/oembed');endpoint.searchParams.set('url',input);endpoint.searchParams.set('omit_script','true');endpoint.searchParams.set('dnt','true');
   let result;
   try{

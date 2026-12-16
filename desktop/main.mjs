@@ -1,3 +1,4 @@
+import {subscriptionProviders} from '../modules/llm/providers/subscription.mjs';
 import {startLocalIntake} from '../modules/inbox/local-intake.mjs';
 import {intakeCatalog} from '../modules/library/intake-catalog.mjs';
 import {focusStudyWindow} from '../modules/desktop/study-windows.mjs';
@@ -100,9 +101,15 @@ async function boot(){
  handle('atlas:choose-source',async(window)=>{const d=await dialog.showOpenDialog(window,{title:'Choose trusted Atlas source code',properties:['openDirectory']});if(d.canceled)return null;const root=await inspectSourceFolder(d.filePaths[0]);const answer=await dialog.showMessageBox(window,{type:'question',message:'Run local Atlas code on refresh?',detail:'This folder’s backend runs with access to this app’s library and provider credentials. Choose only your trusted Atlas checkout.\n\n'+root,buttons:['Cancel','Use this source folder'],defaultId:0,cancelId:0});if(answer.response!==1)return null;approvedSources.add(root);return root;});
  handle('atlas:save-developer',async(_window,input)=>{const value=developerSettings(input);if(value.sourceRoot&&!approvedSources.has(value.sourceRoot))throw Error('Choose and approve the source folder first.');if(value.sourceRoot)await inspectSourceFolder(value.sourceRoot);const saved=await settingsStore.updateDeveloper(value);if(saved.enabled)updater.cancel();return saved;});
  handle('atlas:reveal-app',()=>shell.showItemInFolder(app.isPackaged?process.execPath.split('/Contents/MacOS/')[0]:codeRoot));
+ const subscriptions=subscriptionProviders();
  handle('atlas:models',async(_window,input)=>{
   if(!input||typeof input.provider!=='string'||input.apiKey!==undefined&&typeof input.apiKey!=='string'||input.baseUrl!==undefined&&typeof input.baseUrl!=='string')throw Error('Invalid model catalog request.');
   const saved=await settingsStore.read(),secrets=await settingsStore.secrets();
+  if(Object.hasOwn(subscriptions,input.provider)){
+   const adapter=subscriptions[input.provider];
+   const [models,ready]=await Promise.all([adapter.models(),adapter.available()]);
+   return {models,source:'local',defaultModel:models[0]?.id||'',message:ready?'CLI account connected. Model access depends on your plan.':'Check the CLI installation and subscription sign-in in Terminal.'};
+  }
   const apiKey=input.apiKey??secrets[input.provider+':apiKey']??'';
   const plugin=(saved.plugins||[]).find(p=>p.id===input.provider);
   if(plugin){try{const adapter=await loadPlugin(plugin);const config={provider:plugin.id,model:saved.profiles?.[plugin.id]?.model||'',apiKey,baseUrl:input.baseUrl||saved.fields?.[plugin.id]?.baseUrl||'',settings:saved.fields?.[plugin.id]||{},credentials:Object.fromEntries(Object.entries(secrets).filter(([k])=>k.startsWith(plugin.id+':')).map(([k,v])=>[k.slice(plugin.id.length+1),v]))};return {...modelChoices(plugin.id,await adapter.generation.models(config)),source:'plugin'};}catch{return {models:[],message:'Plugin catalog unavailable. Enter a custom model.'};}}
