@@ -1,5 +1,53 @@
 [
   {
+    "tag_name": "v1.1.4",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.1.4",
+    "body": "# Atlas 1.1.4 — Subscription sign-ins and more reliable capture\n\n- Choose Claude Code, Antigravity or Grok Build under Settings → LLM provider after signing in through the corresponding CLI. These adapters handle text, including Atlas discussions and summaries. They do not provide image input or native web search. Your CLI account limits and history settings apply.\n- Claude API requests handle empty turns and interrupted research more reliably.\n- Write formatted notes as artifacts or supplements. Collect supported X threads automatically or from the artifact toolbar.\n- Preserve publication dates supplied by Chrome Capture 0.7.4 when saving printed pages.\n\nUse Settings → App to update, or quit Atlas and replace the app with the unzipped Apple Silicon build. The Chrome extension is a separate download.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-1.1.4-mac-arm64.zip",
+        "size": 201249016,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.4/Atlas-1.1.4-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.4/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 818,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.4/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.1.4/SHA256SUMS"
+      }
+    ]
+  },
+  {
+    "tag_name": "chrome-v0.7.4",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.7.4",
+    "body": "# Save to Atlas 0.7.4\n\nPrinted captures now carry publisher dates from article metadata to Atlas 1.1.4. Replace the unpacked extension folder and select Reload in chrome://extensions. No new permissions are needed.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "atlas-chrome-capture-0.7.4.zip",
+        "size": 92181,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.4/atlas-chrome-capture-0.7.4.zip"
+      },
+      {
+        "name": "atlas-chrome-capture-0.7.4.zip.sha256",
+        "size": 97,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.4/atlas-chrome-capture-0.7.4.zip.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.1.3",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.1.3",
     "body": "# Atlas 1.1.3 — Clearer journals, book reading and project updates\n\n- Journal paragraphs and lists now use the same text size and color. Headings, quotes, tables and code blocks have consistent spacing in both themes.\n- Search a Calibre library by title or author and link a book to an existing or new artifact. Study can open the EPUB while keeping the PDF and its annotations available. Manage Calibre under Settings → Integrations.\n- Navigate long PDFs more smoothly, read formatted Markdown and switch between broad topics and detailed sections in Study.\n- Find highlights in the Study sidebar, return to questions anchored on PDF passages and choose a model and reasoning effort for passage discussions.\n- Read saved images in batches when summarizing artifacts and let node discussions consult multiple saved images.\n- See whether a project progress check added a timeline entry. Change the linked Claude Code session from the Agent tab while keeping earlier checkpoints.\n\n## Installation\n\nFor Apple Silicon Macs running macOS 13 or later. Signed with Developer ID and notarized by Apple. Choose **Settings → App → Download, install and restart**, or download the ZIP and replace Atlas.app after quitting. Your library and settings stay in place. Chrome and mobile versions are unchanged.\n",
