@@ -1,5 +1,7 @@
 # Frontier Atlas
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 A local-first AI knowledge workspace with two independent graph presentations, saved sources and entity-owned discussions.
 
 ## Documentation
