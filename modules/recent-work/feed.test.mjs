@@ -62,3 +62,14 @@ test('navigation history cannot add topics or outrank real discussion edits',()=
  const feed=recentWork({nodes,artifacts:[],threads,visits:{'node:opened':'2099-01-01'}});
  assert.deepEqual(feed.map(e=>e.id),['node:edited']);assert.equal(feed[0].at,'2026-01-02');
 });
+
+test('a text revision bumps the existing artifact ahead of newer captures until the next discussion',()=>{
+ const artifacts=[{id:'old',createdAt:'2026-01-01',textEditedAt:'2026-01-03',nodeIds:[]},{id:'new',createdAt:'2026-01-02',updatedAt:'2026-01-05',nodeIds:[]}];
+ const input={nodes:[],artifacts,threads:{}};
+ const [first]=recentWork(input);
+ assert.equal(first.id,'artifact:old');
+ assert.equal(first.activity,'text-edit');
+ assert.equal(first.at,'2026-01-03');
+ input.threads.one={id:'one',owner:{type:'artifact',id:'old'},messages:[{role:'user',createdAt:'2026-01-04',text:'Hi'}]};
+ assert.equal(recentWork(input)[0].activity,'thread');
+});

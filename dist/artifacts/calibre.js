@@ -1,3 +1,5 @@
+import {activeTopics} from './active-topics.js';
+
 // Compare local metadata only. A suggestion never links files automatically.
 const normalize=value=>String(value||'').normalize('NFKD').replace(/\p{M}+/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 export function rankedChoices(entries,hint){
@@ -15,13 +17,15 @@ async function request(action,input){
  if(!response.ok)throw Error(result.error||'Could not read the library.');
  return result;
 }
-export function openCalibre({artifact,artifacts,topics,onLinked}){
+export function openCalibre({artifact,artifacts,nodes,onLinked}){
+ const active=activeTopics(nodes),names=new Map(active.map(n=>[n.id,n.title]));
+ const topics=active.map(n=>({id:n.id,label:n.parent?names.get(n.parent)+' › '+n.title:n.title}));
  const dialog=document.createElement('dialog');
  dialog.className='calibre-library';
  dialog.setAttribute('aria-label','Calibre library');
  dialog.innerHTML='<div class="calibre-row"><h2>Calibre library</h2><button data-close>Close</button></div>'+
-  '<div data-body><div class="calibre-row"><span data-name></span><button data-choose>Choose library…</button></div>'+
-  '<p data-help>Choose the folder containing metadata.db. Atlas reads the catalogue without changing it. Download cloud files in Finder first.</p>'+
+  '<div data-body><div class="calibre-row"><span data-name></span><button data-retry hidden>Retry</button><button data-choose hidden>Choose library…</button></div>'+
+  '<p data-help hidden>Choose the folder containing metadata.db. Atlas reads the catalogue without changing it and downloads iCloud files when needed.</p>'+
   '<p data-target hidden></p><section data-search hidden><div class="calibre-row"><button data-back>Back</button><input type="search"></div>'+
   '<p data-count></p><div class="calibre-results"></div></section>'+
   '<section data-link hidden><div class="calibre-row"><h3></h3><button data-change>Change book</button></div><p data-info></p>'+
@@ -97,8 +101,31 @@ export function openCalibre({artifact,artifacts,topics,onLinked}){
   finally{$('[data-body]').inert=false;if(!$('[data-search]').hidden)search.focus();}
  }
  function load(action){return run(async()=>{
-  const result=await request(action,action==='connect'?{}:null);status.textContent='';
-  if(!dialog.open||result.cancelled||!result.libraryId)return;
+  status.textContent='Opening the Calibre catalogue… Atlas downloads it from iCloud if needed.';
+  const choose=$('[data-choose]'),retry=$('[data-retry]');
+  let result;
+  try{
+   result=await request(action,action==='connect'?{}:null);
+  }catch(error){
+   choose.hidden=false;
+   if(action==='list'){
+    retry.hidden=false;
+    choose.textContent='Change library…';
+    $('[data-name]').textContent='Saved catalogue unavailable';
+   }
+   throw error;
+  }
+  status.textContent='';
+  if(!dialog.open||result.cancelled)return;
+  retry.hidden=true;
+  choose.hidden=false;
+  if(!result.libraryId){
+   $('[data-name]').textContent='';
+   $('[data-help]').hidden=false;
+   choose.textContent='Choose library…';
+   return;
+  }
+  choose.textContent='Change library…';
   library=result;current=chosen=topic=null;
   $('[data-help]').hidden=true;$('[data-name]').textContent=result.name+' · '+result.books.length+' books';
   $('[data-search]').hidden=$('[data-link]').hidden=true;
@@ -120,11 +147,13 @@ export function openCalibre({artifact,artifacts,topics,onLinked}){
  $('[data-change]').onclick=()=>browse('book');
  $('[data-artifact-choice]').onclick=()=>browse('artifact');
  $('[data-topic-choice]').onclick=()=>browse('topic');
+ $('[data-retry]').onclick=()=>load('list');
  $('[data-choose]').onclick=()=>load('connect');
  $('[data-show]').onclick=()=>run(async()=>{
   await request('open',{artifactId:current.artifactId});status.textContent='Opened in Calibre.';
  });
  save.onclick=()=>run(async()=>{
+  status.textContent='Reading selected book… Atlas downloads any cloud-only EPUB and PDF automatically.';
   const result=await request('link',{libraryId:library.libraryId,bookId:current.id,artifactId:artifact?.id||chosen?.id||current.artifactId,nodeId:topic?.id});
   current.artifactId=result.artifactId;topic=null;details();
   status.textContent=['Linked to Atlas.',...result.warnings].join(' ');

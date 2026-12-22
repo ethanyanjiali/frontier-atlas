@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('atlasDesktop',{
  intakeStatus:()=>ipcRenderer.invoke('atlas:intake-status'),
  configureIntake:enabled=>ipcRenderer.invoke('atlas:intake-configure',enabled),
  rotateIntakeToken:()=>ipcRenderer.invoke('atlas:intake-rotate'),
+ onBattery:()=>ipcRenderer.invoke('atlas:on-battery'),
+ onPowerChanged:callback=>{const listener=(_event,value)=>callback(value);ipcRenderer.on('atlas:power-changed',listener);return ()=>ipcRenderer.removeListener('atlas:power-changed',listener);},
  getAppearance:()=>ipcRenderer.invoke('atlas:appearance'),
  setAppearance:value=>ipcRenderer.invoke('atlas:set-appearance',value),
  onAppearance:callback=>{const listener=(_event,value)=>callback(value);ipcRenderer.on('atlas:appearance-changed',listener);return ()=>ipcRenderer.removeListener('atlas:appearance-changed',listener);},

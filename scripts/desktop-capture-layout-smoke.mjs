@@ -1,6 +1,7 @@
 // Isolated DOM/print fixture: never opens a real site or library.
 import {app,BrowserWindow} from 'electron';import assert from 'node:assert/strict';import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {preparePrint,printableSnapshot} from '../modules/browser-capture/extension/capture.js';
 import sharp from 'sharp';
+import {voyagerSnapshot} from '../modules/browser-capture/extension/voyager.js';
 import {getDocumentProxy,getResolvedPDFJS,renderPageAsImage} from 'unpdf';
 const profile=await mkdtemp(join(tmpdir(),'atlas-capture-layout-'));app.setPath('userData',profile);
 app.on('window-all-closed',()=>{}); // Let the fixture report failures after cleanup.
@@ -124,6 +125,23 @@ try{
   }
   assert.ok(green>3000&&red>50,'Printed chart lost bar or dot fill: '+JSON.stringify({green,red}));
  }finally{await report.loadingTask.destroy();}
+ // A lazy chart must be captured while on screen, without replacing searchable prose.
+ const story='<main><article><h1>Research</h1>'+('<p>Introductory text for a long article.</p>'.repeat(40))+
+  '<figure><div data-figure-content style="height:220px;background:#008800"></div><figcaption>Benchmark caption</figcaption></figure><p>Last paragraph.</p></article></main>';
+ await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(story));
+ const js=code=>w.webContents.executeJavaScript(code);
+ await js("scrollTo(0,42);new IntersectionObserver(([entry],obs)=>{if(entry.isIntersecting){entry.target.innerHTML='<canvas></canvas>';obs.disconnect()}}).observe(document.querySelector('[data-figure-content]'))");
+ const tab={id:1,windowId:2,active:true,url:'https://openai.com/index/voyager/'};
+ const chrome={tabs:{get:async()=>tab,captureVisibleTab:async()=>(await w.webContents.capturePage()).toDataURL()},
+  scripting:{executeScript:async({func,args})=>[{result:await js('('+func.toString()+')(...'+JSON.stringify(args)+')')}]}};
+ const copy=await voyagerSnapshot(chrome,tab,printableSnapshot,{cropImage:async(data,b)=>{
+  const pixels=await sharp(Buffer.from(data.split(',')[1],'base64')).resize(b.vw,b.vh).extract({left:Math.round(b.x),top:Math.round(b.y),width:b.w,height:b.h}).png().toBuffer();
+  assert.ok((await sharp(pixels).stats()).channels[1].mean>100);
+  return 'data:image/png;base64,'+pixels.toString('base64');
+ }});
+ assert.match(copy,/data:image\/png;base64/);assert.match(copy,/Benchmark caption/);assert.match(copy,/Last paragraph/);
+ assert.equal(await js('scrollY'),42);
+ console.log('PASS: lazy chart, searchable caption and scroll restoration.');
  console.log('PASS: report frame retains offscreen text, colored bars and markers in the rendered PDF without viewer controls.');
  console.log('PASS: reader cleanup and sanitizer preserve SVG paint and label typography.');
  console.log('PASS: loaded nested panes expand in print, wide content fits, PDF produced, source restored, fallback retains loaded content.');

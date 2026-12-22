@@ -1,3 +1,4 @@
+import {suggestionFailure} from './suggestion-jobs.mjs';
 import {pdfView} from './pdf-view.mjs';
 import {objectFile} from './object-file.mjs';
 import {svgPreview} from './svg-preview.mjs';
@@ -14,7 +15,7 @@ import {wordFormat,extractWord} from './word.mjs';
 import {sourceContent} from './content.mjs';
 
 const previewable=new Set(['application/pdf','image/png','image/jpeg','image/gif','image/webp','image/avif','audio/mpeg','audio/mp4','audio/wav','audio/ogg','video/mp4','video/webm','audio/webm']);
-export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=async()=>({configured:false}),pluginSupports=async()=>false,suggestLinks,podcast=null,openCodeviz=null,renderPdfPage=pdfPageRenderer()}){return async(req,res,path)=>{
+export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=async()=>({configured:false}),pluginSupports=async()=>false,suggestLinks,podcast=null,transcription=null,openCodeviz=null,renderPdfPage=pdfPageRenderer()}){return async(req,res,path)=>{
   if(!path.startsWith('/api/artifacts'))return false;
   let store;try{store=await ready;}catch{throw new HttpError('The artifact store is unavailable. Check its saved index; the graph is still available.',503);}
   async function validateLinks(input){
@@ -64,9 +65,14 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
     let bytes;try{bytes=await renderPdfPage(key?objectFile(store.directory,key,'application/pdf'):store.objectPath(item.id),hash,page,textLayer?'text':'image',Number(new URL(req.url,'http://local').searchParams.get('width'))||1400);}catch{throw new HttpError('PDF page could not be rendered. Open the saved PDF to read this page.',422);}
     res.writeHead(200,{'Content-Type':textLayer?'application/json; charset=utf-8':'image/png','Cache-Control':'private, max-age=3600','Content-Length':bytes.length});res.end(bytes);return true;
   }
-  const match=path.match(/^\/api\/artifacts\/([0-9a-f-]{36})(?:\/(codeviz|content|download|text|preview|analyze|suggestions|refetch|x-thread|estimate-date|pdf|restore|supplements|podcast-supplements|attachment)(?:\/([0-9a-f-]{36}))?)?$/);
+  const match=path.match(/^\/api\/artifacts\/([0-9a-f-]{36})(?:\/(codeviz|content|download|text|preview|analyze|suggestions|refetch|x-thread|estimate-date|pdf|restore|supplements|podcast-supplements|media-transcript|attachment)(?:\/([0-9a-f-]{36}))?)?$/);
   if(!match)return false;
   const [,id,action,attachmentKey]=match;
+  if(action==='media-transcript'){
+   if(!transcription||!attachmentKey)throw new HttpError('Media transcription is unavailable.',503);
+   if(!['GET','POST'].includes(req.method))throw new HttpError('Unsupported method.',405);
+   sendJson(res,200,await transcription(store,id,attachmentKey,req.method==='POST'?await readJson(req):null));return true;
+  }
   if(action==='text'&&!attachmentKey&&req.method==='PUT'){
     sendJson(res,200,{artifact:await store.reviseText(id,await readJson(req,2*1024*1024))});return true;
   }
@@ -75,7 +81,7 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
   if(action==='supplements'&&req.method==='POST'){let input;try{input=JSON.parse(decodeURIComponent(req.headers['x-artifact-metadata']||''));}catch{throw new HttpError('Invalid supplemental file metadata.');}sendJson(res,201,{artifact:await store.addSupplement(id,req,input||{})});return true;}
   if(!action&&req.method==='DELETE'){sendJson(res,200,{artifact:await store.remove(id)});return true;}
   if(action==='restore'&&req.method==='POST'){sendJson(res,200,{artifact:await store.restore(id)});return true;}
-  if(action==='suggestions'&&req.method==='POST'){if(!suggestLinks)throw new HttpError('Topic suggestions are unavailable.',503);const input=await readJson(req);if(input.excludeNodeIds!==undefined&&(!Array.isArray(input.excludeNodeIds)||input.excludeNodeIds.length>5000||input.excludeNodeIds.some(id=>typeof id!=='string')))throw new HttpError('Invalid excluded topic IDs.');try{if(input.initial===true){const cached=await store.suggestionTasks?.result(id);if(cached?.status==='ready'){sendJson(res,200,{...cached,suggestions:cached.suggestions.filter(s=>!(input.excludeNodeIds||[]).includes(s.id))});return true;}if(cached?.status==='error')throw new HttpError(cached.reason,503);}const item=await store.get(id),result=await store.suggestionTasks.run(item,input,suggestLinks);await store.suggestionTasks?.remember(item,result);sendJson(res,200,result);}catch(error){if(error instanceof HttpError)throw error;throw new HttpError('Could not generate topic suggestions. Try again or choose nodes manually.',503);}return true;}
+  if(action==='suggestions'&&req.method==='POST'){if(!suggestLinks)throw new HttpError('Topic suggestions are unavailable.',503);const input=await readJson(req);if(input.excludeNodeIds!==undefined&&(!Array.isArray(input.excludeNodeIds)||input.excludeNodeIds.length>5000||input.excludeNodeIds.some(id=>typeof id!=='string')))throw new HttpError('Invalid excluded topic IDs.');try{if(input.initial===true){const cached=await store.suggestionTasks?.result(id);if(cached?.status==='ready'){sendJson(res,200,{...cached,suggestions:cached.suggestions.filter(s=>!(input.excludeNodeIds||[]).includes(s.id))});return true;}if(cached?.status==='error')throw new HttpError(cached.reason,503);}const item=await store.get(id),result=await store.suggestionTasks.run(item,input,suggestLinks);await store.suggestionTasks?.remember(item,result);sendJson(res,200,result);}catch(error){if(error instanceof HttpError)throw error;throw new HttpError(suggestionFailure(error),503);}return true;}
   if(action==='estimate-date'&&req.method==='POST'){sendJson(res,200,{artifact:await store.estimateDate(id)});return true;}
   if(['refetch','x-thread'].includes(action)&&!attachmentKey&&req.method==='POST'){sendJson(res,202,{artifact:await store.refetch(id,{thread:action==='x-thread'})});return true;}
   if(action==='pdf'&&req.method==='POST'){sendJson(res,202,{artifact:await store.createPdf(id)});return true;}

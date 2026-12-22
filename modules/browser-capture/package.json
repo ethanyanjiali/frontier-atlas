@@ -1,7 +1,8 @@
 {
   "name": "atlas-chrome-capture",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "private": true,
+  "license": "LicenseRef-MITNC-1.0",
   "type": "module",
   "scripts": {
     "test": "node --test *.test.mjs",

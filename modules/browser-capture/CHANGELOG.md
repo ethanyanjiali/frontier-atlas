@@ -1,3 +1,9 @@
+# Save to Atlas 0.7.5 — Capture Voyager figures
+
+Preserve diagrams and charts from the Voyager article in the saved reading copy. Capture errors now explain when to update Atlas or when a media stream cannot be saved.
+
+Extract the ZIP, replace the files in your existing unpacked extension folder, then select Reload in chrome://extensions. No new permissions are required.
+
 # Save to Atlas 0.7.4
 
 Printed captures now carry publisher dates from article metadata to Atlas 1.1.4. Replace the unpacked extension folder and select Reload in chrome://extensions. No new permissions are needed.
@@ -122,3 +128,7 @@ Printed captures now carry publisher dates from article metadata to Atlas 1.1.4.
 - Bound source-page progress injection waits to 500ms so a hung page cannot indefinitely block capture/cleanup.
 - GitHub update checks fall back to the fixed public release feed on API 403/429.
 - Pair with Atlas 0.6.0: save confirmation follows durable capture, without awaiting artifact-window loading or summary/topic enrichment.
+
+## Unreleased
+
+- Preserve visible Voyager figures as still images within the searchable article PDF. The extension checks the selected tab during capture and restores the starting scroll position.

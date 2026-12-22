@@ -12,6 +12,7 @@ import {ArtifactStore} from '../modules/artifacts/store.mjs';
 import {artifactRoutes} from '../modules/artifacts/routes.mjs';
 const dir=await mkdtemp(join(tmpdir(),'atlas-writing-'));
 app.setPath('userData',dir);
+app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
  let window,server,store;
  try{
@@ -82,7 +83,13 @@ app.whenReady().then(async()=>{
   await store.settled();
   await js(`document.dispatchEvent(new CustomEvent('atlas:artifact-open',{detail:{id:'${post.id}'}}))`);
   await wait('!!document.querySelector(".artifact-file-actions .artifact-x-thread svg")');
-  assert.equal(await js('document.querySelector(".artifact-x-thread").ariaLabel'),'Fetch X thread');
+  assert.equal(await js('document.querySelector(".artifact-x-thread").ariaLabel'),'Fetch X thread or replies');
+  window.webContents.debugger.attach();
+  await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+  await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',windowsVirtualKeyCode:9});
+  const ring=await js(`(()=>{const first=document.querySelector('.artifact-file-actions .artifact-button');first.focus();const css=getComputedStyle(first);return [first.matches(':focus-visible'),css.outlineOffset,css.outlineStyle];})()`);
+  assert.deepEqual(ring,[true,'-3px','solid']);
+  window.webContents.debugger.detach();
   await new Promise(r=>setTimeout(r,180));
   await writeFile(join(tmpdir(),'atlas-x-toolbar.png'),(await window.webContents.capturePage()).toPNG());
   await click('.artifact-x-thread');
@@ -90,6 +97,13 @@ app.whenReady().then(async()=>{
   assert.equal((await store.get(post.id)).source.threadSize,6);
   assert.equal(await js('document.querySelector(".artifact-x-thread").ariaLabel'),'Refresh X thread');
   assert.equal(await js('document.querySelectorAll(".artifact-file-actions [data-refetch]").length'),0);
+  await click('.artifact-list [data-artifact="'+item.id+'"]');
+  await wait('!!document.querySelector(".artifact-edit-text")');
+  await click('.artifact-edit-text');await wait(ready);
+  await js('document.querySelector(".ProseMirror").focus()');await insert('Another thought');await save();
+  await wait('document.querySelector(".artifact-info")?.textContent.includes("Last edited")');
+  assert.equal(await js('document.querySelector(".artifact-list [data-artifact]").dataset.artifact'),item.id);
+  assert.match(await js('document.querySelector(".artifact-list .artifact-timeline-date").textContent'),/Edited/);
   console.log('PASS Store + node creation, rich paste, edit, add and revise supplement, timeline and X thread.');
  }finally{window?.destroy();server?.close();await store?.settled();await rm(dir,{recursive:true,force:true});}
 }).then(()=>app.quit()).catch(e=>{console.error(e);app.exit(1);});

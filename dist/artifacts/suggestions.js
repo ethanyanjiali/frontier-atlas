@@ -17,6 +17,6 @@ export async function showLinkSuggestions({root,api,item,nodeLabel=id=>id,trigge
     const known=new Set(state.choices.map(s=>s.id),initial);let added=0;
     for(const s of result.suggestions){if(known.has(s.id))continue;known.add(s.id);state.choices.push(s);state.chosen.add(s.id);added++;}
     state.busy=false;paint(added?'Select topics to link.':result.reason||'No additional strong matches found. Your selections are unchanged.');
-  }catch(error){failed=true;state.busy=false;if(root.isConnected){paint('Topic suggestions are unavailable. Your artifact and selected topics are saved.');const retry=document.createElement('button');retry.className='artifact-button';retry.textContent='Retry suggestions';retry.onclick=()=>showLinkSuggestions({root,api,item,nodeLabel,trigger,onApply,initial:false});root.append(retry);}}
+  }catch(error){failed=true;state.busy=false;if(root.isConnected){paint((error.message||'Topic suggestions are unavailable.')+' Your current links are unchanged.');const retry=document.createElement('button');retry.className='artifact-button';retry.textContent='Retry suggestions';retry.onclick=()=>showLinkSuggestions({root,api,item,nodeLabel,trigger,onApply,initial:false});root.append(retry);}}
   finally{state.busy=false;if(trigger?.isConnected){trigger.disabled=false;trigger.innerHTML=icon;trigger.removeAttribute('aria-busy');trigger.title=failed?'Retry topic suggestions':'Suggest more topics';trigger.setAttribute('aria-label',trigger.title);}}
 }

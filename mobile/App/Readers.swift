@@ -25,7 +25,7 @@ struct ArtifactReader: View {
                 if file.mimeType == "application/pdf" { PDFReader(url: localURL) }
                 else if file.mimeType?.hasPrefix("image/") == true { ScrollView([.vertical, .horizontal]) { if let image = UIImage(contentsOfFile: localURL.path) { Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 1000) } } }
                 else if file.mimeType?.hasPrefix("text/") == true { LocalTextReader(url: localURL, isHTML: file.mimeType == "text/html") }
-                else { ContentUnavailableView("Preview unavailable", systemImage: "doc", description: Text("This file type is saved but does not have a mobile reader yet.")) }
+                else { ContentUnavailableView("Preview unavailable", systemImage: "doc", description: Text("The file is saved. Atlas Reader cannot preview this format.")) }
             } else { ScrollView { VStack(alignment: .leading, spacing: 18) { Text(artifact.title).font(.title.bold()); if let summary = artifact.summary { Text(summary).textSelection(.enabled) } else { Text("No summary saved. Choose a source file above.").foregroundStyle(.secondary) }; if let date = artifact.eventDate { Text(ReaderDate.display(date.value) + (date.estimated == true ? " · Estimated" : "")).font(.footnote).foregroundStyle(.secondary) }; if let source = artifact.source.originalUrl, let url = URL(string: source), ["https", "http"].contains(url.scheme) { Link("Open original website", destination: url) } }.padding(20).frame(maxWidth: 760, alignment: .leading) } }
         }.navigationTitle(artifact.isJournal ? "Journal" : "Artifact").navigationBarTitleDisplayMode(.inline)
         .task(id: file) { await load() }

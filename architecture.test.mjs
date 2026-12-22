@@ -82,7 +82,7 @@ test('feature dependencies remain behind declared module boundaries',async()=>{
       const dependency=dependencyPath(file,specifier);
       if(dependency===null){if(file.startsWith('dist/'))assert.ok(!specifier.startsWith('node:'),`${file} cannot import a server runtime`);continue;}
       const to=owner(dependency);
-      if(file.startsWith('dist/')&&['dist/presentation/icons.js','dist/presentation/theme.js'].includes(dependency))continue; // Public presentation-only entry points; no feature state access.
+      if(file.startsWith('dist/')&&['dist/presentation/icons.js','dist/presentation/theme.js','dist/presentation/activity.js'].includes(dependency))continue; // Public presentation-only entry points; no feature state access.
       assert.ok(to,`${file} imports an unregistered module: ${dependency}`);
       if(file==='scripts/desktop-codebase-smoke.mjs'&&['store.mjs','modules/graph/codebase.mjs','modules/library/state.mjs','modules/library/read-only.mjs'].includes(dependency))continue; // Isolated public graph/preferences/navigation integration.
       if(file==='scripts/desktop-projects-smoke.mjs'&&dependency==='modules/library/state.mjs')continue; // Real public preferences persistence in the Projects integration probe.

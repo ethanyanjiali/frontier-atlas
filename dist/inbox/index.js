@@ -1,3 +1,4 @@
+import {pollView} from '../presentation/activity.js';
 let actionVersion=0;
 // Owns only the host passed by Workspace. Capture runs in the backend, not this view.
 let host=null,onOpenArtifact,onOpenIssue,latestItems=[],selectedReceipt=null,timer,pending=false,lastCount=0,statusLoading=false,selectedArtifact=null;
@@ -19,17 +20,18 @@ async function click(event){const button=event.target.closest('button')||event.t
  if(button.dataset.inboxIssue){const item=latestItems.find(i=>i.id===button.dataset.inboxIssue);if(item)onOpenIssue?.(item);return;}
  if(button.dataset.inboxOpen){pending=true;try{const data=await api('/'+button.dataset.id+'/read','POST');render(data);const current=data.items.find(i=>i.id===button.dataset.id);if(current?.unavailable)onOpenIssue?.(current);else onOpenArtifact?.(button.dataset.inboxOpen);}catch(e){const status=host?.querySelector('[data-inbox-status]');if(status){status.hidden=false;status.textContent=e.message;}}finally{pending=false;}return;}
  if(button.dataset.inboxAction==='discard'&&!confirm('Discard this pending item? Artifacts already kept in the store will not be removed.'))return;
+ const accepted=button.dataset.inboxAction==='accept'?latestItems.find(i=>i.id===button.dataset.id):null;
  const discarded=button.dataset.inboxAction==='discard'?latestItems.find(i=>i.id===button.dataset.id):null;
  pending=true;++actionVersion;button.disabled=true;
- try{const data=button.dataset.inboxAction?await api('/'+button.dataset.id+'/'+button.dataset.inboxAction,'POST'):null;if(data){render(data);if(discarded)document.dispatchEvent(new CustomEvent('atlas:inbox-discarded',{detail:{receiptId:discarded.id,artifactId:discarded.artifactId||null}}));document.dispatchEvent(new CustomEvent('atlas:artifact-changed'));}}
+ try{const data=button.dataset.inboxAction?await api('/'+button.dataset.id+'/'+button.dataset.inboxAction,'POST'):null;if(data){render(data);if(accepted?.artifactId)document.dispatchEvent(new CustomEvent('atlas:inbox-kept',{detail:{id:accepted.artifactId}}));if(discarded)document.dispatchEvent(new CustomEvent('atlas:inbox-discarded',{detail:{receiptId:discarded.id,artifactId:discarded.artifactId||null}}));document.dispatchEvent(new CustomEvent('atlas:artifact-changed'));}}
  catch(e){if(host){const status=host.querySelector('[data-inbox-status]');status.textContent=e.message;status.hidden=false;}}finally{pending=false;button.disabled=false;}
 }
-document.addEventListener('atlas:inbox-mount',({detail})=>{selectedArtifact=detail.selectedArtifact||null;selectedReceipt=detail.selectedReceipt||null;for(const card of detail.host?.querySelectorAll('[data-artifact-id]')||[]){const selected=!!selectedArtifact&&card.dataset.artifactId===selectedArtifact||!!selectedReceipt&&card.dataset.receiptId===selectedReceipt;card.toggleAttribute('data-selected',selected);card.querySelector('[data-inbox-open], [data-inbox-issue]')?.setAttribute('aria-current',String(selected));}if(host===detail.host)return;inboxObserver?.disconnect();inboxObserver=null;host?.removeEventListener('click',click);clearInterval(timer);host=detail.host;onOpenArtifact=detail.onOpenArtifact;onOpenIssue=detail.onOpenIssue;if(host){host.addEventListener('click',click);void refresh(true);timer=setInterval(refresh,5000);}});
+document.addEventListener('atlas:inbox-mount',({detail})=>{selectedArtifact=detail.selectedArtifact||null;selectedReceipt=detail.selectedReceipt||null;for(const card of detail.host?.querySelectorAll('[data-artifact-id]')||[]){const selected=!!selectedArtifact&&card.dataset.artifactId===selectedArtifact||!!selectedReceipt&&card.dataset.receiptId===selectedReceipt;card.toggleAttribute('data-selected',selected);card.querySelector('[data-inbox-open], [data-inbox-issue]')?.setAttribute('aria-current',String(selected));}if(host===detail.host)return;inboxObserver?.disconnect();inboxObserver=null;host?.removeEventListener('click',click);timer?.();host=detail.host;onOpenArtifact=detail.onOpenArtifact;onOpenIssue=detail.onOpenIssue;if(host){host.addEventListener('click',click);void refresh(true);timer=pollView(refresh,5000,{busy:()=>latestItems.some(item=>item.status==='processing')});}});
 document.addEventListener('atlas:inbox-refresh',()=>{if(host)void refresh(true);});
 
 // These small read-only polls update navigation while the backend owns collection.
 document.addEventListener('atlas:inbox-status-request',()=>{document.dispatchEvent(new CustomEvent('atlas:inbox-status',{detail:{count:lastCount}}));void backgroundStatus();});
-setInterval(backgroundStatus,30000);
+pollView(backgroundStatus,30000);
 void backgroundStatus();
 
 // Inbox owns failed/pending capture details; no artifact exists to mount yet.

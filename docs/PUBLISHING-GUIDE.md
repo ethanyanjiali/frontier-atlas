@@ -31,6 +31,7 @@ An article can follow the same sequence, with one screenshot per outcome, a shor
 - **Podcast supplements:** background exact-episode search, access/completeness checking, explicit Add and saved transcript reader. Include “no verified result” as a normal outcome; never promise every podcast is available.
 - **Dashboard:** create a visual tile, ask a follow-up, configure a refresh interval and return later. Entry-triggered refresh is not continuous cloud monitoring.
 - **Projects:** select graph branches for a fictional resume/blog, inspect source summaries and live CONTEXT.md, then Start/Show/Open one external agent session. Add/remove a source or move a subtopic and show the context revision changing. Check progress and inspect its summary/timeline; disconnect to switch clients. Atlas owns context and progress, while working files stay outside Atlas. Avoid recording bearer tokens or real session IDs.
+- **Media transcription (working tree)** Open Transcribe on a synthetic video. Compare the language options and the estimate, then cancel without sending audio.
 - **Photos/audio:** source review, glossary correction and explicit save. Explain that audio transcription is separately configured/billed; avoid implying custom model plugins automatically provide it.
 - **Providers and integrations:** built-in versus custom models, restricted generation versus research, source-only integrations and machine-local credentials. Use synthetic setup screens with no secrets.
 - **Library safety:** separate graphs, export/import, archived versus trashed data, and mobile's read-only role. Demonstrate on disposable copies only.
@@ -51,6 +52,6 @@ For a Projects chapter, record the installed client/protocol version as well as 
 
 For each future chapter maintain: user problem; entry point; minimum setup; 3–5 visible actions; expected persisted result; screenshot/clip filename; supported platforms; provider requirements; failure example; automated evidence; manual validation date/build; limitations; owning module. This avoids an unmaintainable script that merely recites an ever-growing feature list.
 
-## Appearance demonstration (local December 9 revision)
+## Appearance demonstration
 
 Show the same graph in Light and Dark, then expand the right-edge navigation rail. Open the graph chooser beneath it and dismiss it with Escape. Use the wider search to find a topic; compare Graph’s spaced cards with the preserved Tile map. Include the Chrome toolbar mark and one Custom capture screen to show the common visual language. Record against a verified installed build; local source changes do not imply a public release.

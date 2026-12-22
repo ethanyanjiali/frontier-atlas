@@ -50,4 +50,4 @@ Live verification: an isolated harmless Codex probe used a temporary working dir
 
 Polling is single-flight and reads the in-memory queue only; an empty check does not call a model. Idle sends start immediately after persistence and do not wait for this active-turn poll. This reduces queue detection latency, not model/tool execution latency.
 
-1.1.4 registers the three text-only subscription adapters without native web search. Discussion application tools remain available through the existing loop.
+1.1.4 introduced text-only subscription adapters. The subsequent local update passes image blocks through the same subscription adapters as artifact generation, without native web search. Discussion application tools remain available through the existing loop.

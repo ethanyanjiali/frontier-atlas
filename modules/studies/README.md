@@ -1,4 +1,4 @@
-# Study — replaceable reading workspace (prototype)
+# Study — replaceable reading workspace
 
 Study adds structure and reader-authored context around saved artifact text. It does not replace Artifact Store, Discussions, or Understanding. Its independent window is `/study.html?artifact=<UUID>`. The artifact toolbar has one link; there are no Study panes or state embedded in Atlas's main visualizer.
 
@@ -36,7 +36,7 @@ Polling is read-only and does not reorder source or move the reader. Concurrent 
 
 Every extracted source character is preserved exactly once. Section validation rejects gaps, overlaps, out-of-order or out-of-range blocks; invalid model output never replaces the original. Long text is organized in bounded sequential batches; on interruption the current original/previous structure remains and retry restarts preparation. No initial explanations are generated.
 
-Extraction coverage is inherited from the artifact reader: large/unsupported PDFs, missing transcripts and limited attachments may be partial. The UI labels partial coverage and refuses empty text. This prototype supports at most two million extracted characters. It preserves extracted text, not the original file's typography/images. Source refetch does not alter an existing Study; automated annotation migration to updated sources is deliberately not implemented.
+Extraction coverage is inherited from the artifact reader: large/unsupported PDFs, missing transcripts and limited attachments may be partial. The UI labels partial coverage and refuses empty text. Study accepts up to 2,000,000 extracted characters per source. It preserves extracted text, not the original file's typography/images. Source refetch does not alter an existing Study; automated annotation migration to updated sources is deliberately not implemented.
 
 Markdown source passages use an offset-preserving presentation over Atlas's shared Marked lexer; plain sources remain escaped text. Original view retains the verbatim source. Added Markdown uses Atlas's safe renderer. HTML/CSS/SVG visuals use the shared sandboxed iframe with no scripts, network, same-origin access or parent navigation; CSS/details-based interaction is supported, arbitrary JavaScript widgets are not. AI context is visibly distinct, removable and never overwrites source. Native web activity sources are retained as links. No new tool availability is assumed for a provider.
 
@@ -112,7 +112,7 @@ For saved primary PDFs, the Structured / PDF toggle retains both presentations f
 
 A failed image stays visible as a page-specific error with **Retry** and a suggestion to use **Structured**. The separate text request cannot dismiss the image error. Run `./node_modules/.bin/electron scripts/desktop-study-pdf-smoke.mjs` to verify text selection, highlights and a failed page followed by a successful retry.
 
-Text-layer page content must exactly match the pinned source page range. Selections then use the existing annotation API and exact source offsets; highlights persist in `Studies/studies.json` and reference contextual threads in `Discussions/discussions.json`, shared between both views. Clicking a highlight opens its thread in Study's right-hand Discussion panel. Original PDF bytes are unchanged: highlights are Atlas overlays, not embedded annotations in an exported PDF. Reader preference is presentation state. Pages without extractable text remain visible but cannot be text-selected; OCR and non-PDF conversion are outside this prototype. PDF supplements can be selected independently as described below. Search in PDF mode currently covers loaded text layers only.
+Text-layer page content must exactly match the pinned source page range. Selections then use the existing annotation API and exact source offsets; highlights persist in `Studies/studies.json` and reference contextual threads in `Discussions/discussions.json`, shared between both views. Clicking a highlight opens its thread in Study's right-hand Discussion panel. Original PDF bytes are unchanged: highlights are Atlas overlays, not embedded annotations in an exported PDF. Reader preference is presentation state. Pages without extractable text remain visible but cannot be text-selected; The PDF viewer does not perform OCR or convert other file formats. PDF supplements can be selected independently as described below. Search in PDF mode currently covers loaded text layers only.
 
 Verification: Study/page tests cover exact text geometry anchors and stale-source rejection. The isolated Study smoke selects a PDF passage, persists the highlight, asks a question in the existing panel and toggles back without losing annotations. `scripts/desktop-study-pdf-smoke.mjs` renders an actual generated PDF and captures its selectable overlay for visual inspection. No native dependency or app-shell rebuild was introduced.
 
@@ -258,3 +258,11 @@ Choose a highlighted row to open its passage, including collapsed sections and l
 ### 2026-12-14 — Reading detail in saved Studies
 
 The sidebar and structured reader use the same `readingSections` and `sectionTree` projection. Broad shows one heading, summary and end-of-topic note control per consecutive parent group. Detailed exposes its individual sections. Ungrouped sections keep their own headings. Changing levels reuses saved ranges, keeps expanded topics open and tries to retain the visible passage by its source offset. It requires no new organization call and leaves saved text, annotations and fine-grained headings intact. The desktop Study smoke test checks both panes through a round trip with short child sections.
+
+The view uses presentation/activity.js pollView to pause refreshes while hidden and reduce polling on battery or in an unfocused window. This only affects display refreshes. Verify with modules/presentation/activity.test.mjs.
+
+### 2026-12-19 — Book navigation and refresh
+
+Study keeps the full source snapshot for exact offsets, whole-book Find and annotation links. The reader mounts only the active EPUB spine section and its figures. Previous, Next, outline entries, footnotes and search results switch sections. Linked PDFs default to the page viewer unless the reader chose Structured, where local block groups of up to 12,000 characters replace automatic organization. Existing saved outlines remain stored. Opening either format skips the AI outline request. The two-million-character extraction limit still applies.
+
+The existing per-source preference stores bookHash, passage (UTF-16 block start) and inset in pixels. Restore only against the same snapshot hash. Explicit annotation links take priority. GET /api/studies/:id accepts optional since equal to the last projected updatedAt. An unchanged poll returns {"study":null} after considering linked discussion updates. Initial and changed responses retain the complete Study contract.

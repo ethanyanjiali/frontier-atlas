@@ -1,3 +1,4 @@
+import {voyagerSnapshot} from './voyager.js';
 import {browserSource} from './source-pages.js';
 export const ATLAS='http://127.0.0.1:4173';
 export const MAX_PDF=32*1024*1024;
@@ -62,7 +63,7 @@ export function waitForTab(chrome,tabId,timeout=20000){return new Promise((resol
  chrome.tabs.get(tabId).then(tab=>{if(tab.status==='complete')finish();},finish);
 });}
 export function checkCompatibility(capabilities){
- if(capabilities?.application!=='frontier-atlas'||!Array.isArray(capabilities.protocolVersions))throw Error('This Atlas server does not support browser capture yet. Update Atlas.');
+ if(capabilities?.application!=='frontier-atlas'||!Array.isArray(capabilities.protocolVersions))throw Error('Update Atlas on your Mac to use browser capture.');
  if(!capabilities.protocolVersions.includes(1))throw Error('Capture protocol mismatch. Update Save to Atlas and Atlas to compatible versions.');
  if(capabilities.uploadPath!=='/api/artifacts/upload'||!Number.isSafeInteger(capabilities.maxBytes)||capabilities.maxBytes<1)throw Error('Invalid Atlas capture capabilities. Update Atlas.');
  return Math.min(MAX_PDF,capabilities.maxBytes);
@@ -75,7 +76,7 @@ export async function captureCapabilities(fetcher=fetch){
 }
 export async function captureLimit(fetcher=fetch){return checkCompatibility(await captureCapabilities(fetcher));}
 // Serialize the user's loaded main document without touching the original DOM.
-export function printableSnapshot(artifactFrame){
+export function printableSnapshot(artifactFrame,figures){
  // With allFrames Chrome can invoke this in other accessible frames too.
  if(artifactFrame&&(window===window.top||location.href!==artifactFrame))return null;
  if(artifactFrame&&(!document.body||document.readyState==='loading'||(!document.body.innerText.trim()&&!document.querySelector('svg,img,canvas'))))return null;
@@ -112,11 +113,31 @@ export function printableSnapshot(artifactFrame){
   root=document.querySelector('[role="main"]');if(!root)throw Error('Open the Google Chat conversation before saving.');
   coverage='Google Chat: loaded conversation only. Unloaded history and attachment files are not included.';
  }
+ const voyager=figures&&globalThis.__atlasVoyagerFigures?.figures;
+ if(voyager){
+  root=document.querySelector('main')||root;
+  coverage='Charts and videos are static views. Open the original article for playback and interactive controls.';
+ }
  const copy=root.cloneNode(true),reader=root!==document.documentElement;
 
  const originalNodes=[root,...root.querySelectorAll('*')],copiedNodes=[copy,...copy.querySelectorAll('*')];
  for(let i=0;i<originalNodes.length;i++){
   const original=originalNodes[i];let cloned=copiedNodes[i];
+  if(voyager&&original.matches('[data-figure-content]')){
+   const index=voyager.indexOf(original);
+   if(index<0){cloned.remove();continue;}
+   const image=figures[index];
+   if(image){
+    const img=document.createElement('img');img.src=image;img.alt='Voyager figure '+(index+1);
+    img.setAttribute('data-atlas-original-image','');cloned.replaceWith(img);
+   }else{
+    const note=document.createElement('p');
+    note.textContent='Figure '+(index+1)+' was unavailable. View it in the original article.';
+    cloned.replaceWith(note);
+   }
+   continue;
+  }
+  if(voyager&&original.closest('[data-figure-content]'))continue;
   if(artifactFrame&&document.body.contains(original)){
    const css=getComputedStyle(original);
    if(original.hidden||css.display==='none'){cloned.remove();continue;}
@@ -146,7 +167,7 @@ export function printableSnapshot(artifactFrame){
    if(original.tagName==='BUTTON'){const label=document.createElement('p');label.append(...cloned.querySelectorAll('img'));const text=document.createElement('span');text.textContent=(original.innerText||original.textContent).trim().replace(/\s+/g,' ');label.append(text);cloned.replaceWith(label);cloned=label;}
   }
   const figure=original.closest?.('figure');
-  const staticFigure=figure&&!!figure.querySelector('input,button,canvas,[role="group"]');
+  const staticFigure=!voyager&&figure&&!!figure.querySelector('input,button,canvas,[role="group"]');
   if(staticFigure){
    if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(original.tagName)){
     const text=document.createElement('span');
@@ -288,6 +309,7 @@ export async function claudeArtifactSnapshot(chrome,tab){
  return copies[0].result;
 }
 export async function printableCopy(chrome,tab,{html:providedHtml}={}){
+ if(providedHtml===undefined&&browserSource(tab.url)==='voyager')providedHtml=await voyagerSnapshot(chrome,tab,printableSnapshot);
  const captured=providedHtml===undefined?await chrome.scripting.executeScript({target:{tabId:tab.id},func:printableSnapshot}):null;
  const html=providedHtml??captured[0]?.result;if(typeof html!=='string')throw Error('Could not read the loaded article.');
  const nonce=crypto.randomUUID();let temporary;
@@ -330,7 +352,7 @@ export async function savePage(chrome,tab,{fetcher=fetch,pdfFetcher=fetch}={}){
   if(!capabilities.originalPdfUpload)throw Error('Update Atlas to support original PDF capture.');
   result=await originalPdf(tab.url,limit,{fetcher:pdfFetcher});metadata.capture.method='chrome-pdf';
  }
- const kind=browserSource(tab.url),browser=kind==='chatgpt-site'||kind==='claude-artifact';
+ const kind=browserSource(tab.url),browser=kind==='voyager'||kind==='chatgpt-site'||kind==='claude-artifact';
  if(!pdf&&!browser&&capabilities.urlImportPath==='/api/artifacts/browser-capture/url'){
   destination=await chrome.tabs.create({url:ATLAS+'/artifacts',active:false});await waitForTab(chrome,destination.id);
   const outcomes=await chrome.scripting.executeScript({target:{tabId:destination.id},func:importUrlInAtlas,args:[tab.url]});
@@ -338,7 +360,7 @@ export async function savePage(chrome,tab,{fetcher=fetch,pdfFetcher=fetch}={}){
   if(imported?.id){await chrome.tabs.update(destination.id,{url:ATLAS+'/artifact/'+imported.id,active:true});return imported.id;}
   if(!imported?.unsupported)throw Error(imported?.error||'Dedicated source import failed.');
  }
- if(!pdf&&!browser)await recordPublicationDate(chrome,tab,metadata.capture);
+ if(!pdf&&(!browser||kind==='voyager'))await recordPublicationDate(chrome,tab,metadata.capture);
  if(kind==='claude-artifact')result=await printableCopy(chrome,tab,{html:await claudeArtifactSnapshot(chrome,tab)});
  else if(!pdf&&browser)result=await printableCopy(chrome,tab);
  else if(!pdf)try{result=await printTab(chrome,tab.id);}

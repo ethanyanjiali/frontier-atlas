@@ -80,16 +80,16 @@ export async function dedicatedCapture(input){
  const {youtubeVideoId}=await import('./youtube.mjs');return !!youtubeVideoId(input);
 }
 
-export async function captureArtifactUrl(input,{capture=captureUrl,readXToken=async()=>'',readSourceTokens=async()=>({}),sourceFetch,xFetch,pluginFetch,thread=false,autoFetchXThreads=async()=>false}={}){
+export async function captureArtifactUrl(input,{capture=captureUrl,readXToken=async()=>'',readSourceTokens=async()=>({}),sourceFetch,xFetch,pluginFetch,thread=false,savedThreadSize,autoFetchXThreads=async()=>false}={}){
   let url;try{url=new URL(input);}catch{return capture(input);}
   if(!['http:','https:'].includes(url.protocol)||url.username||url.password)return capture(input);
   const post=['x.com','www.x.com','twitter.com','www.twitter.com','mobile.twitter.com'].includes(url.hostname)&&url.pathname.match(/\/(?:[^/]+\/status|i\/web\/status)\/(\d+)/);
   if(thread){
     if(!post)throw new HttpError('Open a saved X post to fetch its thread.');
     const token=(await readXToken()).trim();
-    if(!token)throw new HttpError('Thread lookup requires X_BEARER_TOKEN. Use Add text to attach the remaining posts manually.');
+    if(!token)throw new HttpError('Thread and reply lookup requires X_BEARER_TOKEN. Use Add text to attach the remaining posts manually.');
     const {captureXPost}=await import('./x-api.mjs');
-    return captureXPost(input,post[1],token,{fetcher:xFetch,captureMedia:capture,thread:true});
+    return captureXPost(input,post[1],token,{fetcher:xFetch,captureMedia:capture,thread:true,savedThreadSize});
   }
   if(isHuggingFaceSpace(input))return captureSpace(input,capture);
   if(pluginFetch){const result=await pluginFetch(input);if(result)return result;}

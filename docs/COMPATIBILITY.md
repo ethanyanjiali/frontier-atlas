@@ -1,6 +1,6 @@
 # Compatibility and capability boundaries
 
-Source audit: December 9, 2026. “Supported interface” means implemented contracts with offline tests, not certification of every live endpoint, installed private plugin or external website. No installed plugin code, accounts or credentials were inspected during this audit. See [verification and outstanding checks](REVIEW-2026-12-09.md).
+Source audit updated December 19, 2026. “Supported interface” means implemented contracts with offline tests, not certification of every live endpoint, installed private plugin or external website. No installed plugin code, accounts or credentials were inspected during this audit. See [verification and outstanding checks](REVIEW-2026-12-19.md).
 
 ## Platforms
 
@@ -14,7 +14,7 @@ Source audit: December 9, 2026. “Supported interface” means implemented cont
 
 ## Model providers and feature requirements
 
-Built-in registries include Codex, OpenAI, Muse, Claude, Gemini and OpenRouter. A model appearing in settings does not guarantee vision, browsing, schema support or every reasoning level. Custom API-v1 plugins join the same generation/conversation service boundaries. Never silently substitute another provider/account/billing mode.
+Built-in choices include Codex, OpenAI, Muse, Claude, Gemini and OpenRouter. Claude Code, Antigravity and Grok Build use signed-in CLI subscriptions. The local image update supports text and images without native web search. Use a vision-capable model for both default and economy work. Antigravity and Grok Build require ACP image support. Project connections are configured separately. A model appearing in settings does not guarantee vision, browsing, schema support or every reasoning level. Custom API-v1 plugins join the same generation/conversation service boundaries. Never silently substitute another provider/account/billing mode.
 
 | Feature family | Required interface | Capability / failure boundary |
 | --- | --- | --- |
@@ -25,6 +25,7 @@ Built-in registries include Codex, OpenAI, Muse, Claude, Gemini and OpenRouter. 
 | Dashboard conversation and refresh | `dashboard.routine` / `dashboard.research` conversation; `dashboard.research-plan` / `dashboard.render` generation; `dashboard.table-plan` generation / `dashboard.table-data` conversation for fixed tables | Schema includes complete visual and fetch plan; refresh scheduling remains Atlas-owned |
 | Podcast discovery / verification | Web-capable conversation / restricted generation | Public candidate retrieval is separately bounded; complete/public-access verdict required. Internal provider tools do not automatically unlock a gated transcript |
 | Photos | Generation with image input | Provider/model must actually support vision; do not manufacture extracted text |
+| Audio and video (local update) | FFmpeg, ffprobe and a separate OpenAI transcription key | Mandarin and English only. No automatic paid transcription. See [setup](../modules/artifacts/README.md#media-transcription) |
 | Audio import | Separate transcription adapter | Current shipped path requires an explicit OpenAI transcription credential; installing a model plugin does not supply audio transcription |
 | Projects progress | Restricted generation + independent native session adapter | Atlas's model prepares/summarizes evidence; it does not replace the external coding client or grant it library-wide access |
 
@@ -85,6 +86,6 @@ Projects development compatibility (2026-12-05): a renderer receiving 404 for `/
 
 Mac only, through the installed app's `codeviz://open?source=<encoded folder or Git URL>` handler. Optional `backend`, `path` and `sel`/`select` retain the chosen dev box, diagram level and part. Local folders must exist on this Mac; Codeviz resolves dev-box folders and Git sources itself. Atlas reports local missing-folder or OS dispatch failure, but dispatch success does not establish remote access or loading completion. Browser access to the local Mac backend works too. Non-Mac and hosted snapshot views do not expose the control; the snapshot server rejects dispatch. This integration opens a codebase without importing it into Atlas or granting Codeviz access to the Atlas library. No LLM provider or plugin is required.
 
-### Local UI refresh — 2026-12-09
+### Appearance compatibility
 
 Presentation is shared across buildless browser pages, native desktop windows and embedded feature pages. The native appearance bridge requires the new shell/preload build; source refresh alone cannot install it. Extension theme files are bundled independently and mobile copies tokens during its web build. Extension/mobile follow system appearance rather than the desktop's explicit preference. No API/provider/plugin contract or artifact/project schema changed. Safari 17 receives paired variables/media-query fallbacks. This work did not publish a release or validate Windows/physical iOS devices.

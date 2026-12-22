@@ -1,36 +1,60 @@
 // Tile presentation history only. No graph API calls or durable node mutations.
-import {createMap,placementSnapshot} from './graph-map.js';
+import {createMap,placementSnapshot,alternativeMap,stretchedMap} from './graph-map.js';
 export function createTileSession({cache=null,state=null,save=()=>{}}={}){
  let history=structuredClone(state?.history||[]),signature=state?.signature??null,camera=state?.camera??null;cache=state?.cache??cache;
  const persist=()=>save({schema:1,cache,history,signature,camera});
- const remember=layout=>{cache=placementSnapshot(layout);persist();return layout;};
+ let current=null,structure=null;
+ const topology=input=>JSON.stringify(input.map(n=>[n.id,n.parent,!!n.archivedAt]));
+ const remember=(layout,input)=>{cache=placementSnapshot(layout);current=layout;structure=topology(input);persist();return layout;};
  const sync=input=>{const next=JSON.stringify(input);if(signature!==null&&signature!==next)history=[];signature=next;};
  return {
   layout(input){
    // ResizeObserver can run before /api/graph resolves. Never erase a valid cache.
    if(!input.length)return createMap(input);
-   sync(input);return remember(createMap(input,cache));
+   const previous=signature;
+   sync(input);
+   if(current&&structure===topology(input)){
+    if(previous===signature)return current;
+    // Metadata edits need fresh records, but no new hubs, borders or roads.
+    const sources=new Map(input.map(n=>[n.id,n]));
+    const nodes=current.nodes.map(n=>{
+     const updated={...sources.get(n.id)};
+     for(const key of ['depth','kids','ownTiles','tiles','width','height','branchHeight','hubShape','q','r','hubTiles','gate','roadTiles','road','x','y','descendants','border','minScale','revealScale','showScale']){
+      if(Object.hasOwn(n,key))updated[key]=n[key];
+     }
+     return updated;
+    });
+    current={...current,nodes,index:new Map(nodes.map(n=>[n.id,n]))};
+    persist();return current;
+   }
+   let next=createMap(input,cache);
+   if(cache&&stretchedMap(next)){
+    // Recover the last compact placement from old long-spine re-layouts.
+    const prior=history.findLast(entry=>entry.snapshot?.nodes?.length===next.nodes.length);
+    const restored=prior&&createMap(input,prior.snapshot);
+    next=restored&&!stretchedMap(restored)?restored:createMap(input);
+    history=[];camera=null;
+   }
+   return remember(next,input);
   },
   setCamera(next){camera=structuredClone(next);persist();},
   get camera(){return structuredClone(camera);},
   get canUndo(){return history.length>0;},
   relayout(input,previousCamera,seed){
    sync(input);const before=createMap(input,cache);
-   const snapshot=placementSnapshot(before),root=before.nodes[0];
-   const directions=Object.fromEntries(before.nodes.filter(n=>n.depth===1).map(n=>[n.id,{x:n.x-root.x,y:n.y-root.y}]));
-   const next=createMap(input,null,{},0,{seed,directions});
+   const snapshot=placementSnapshot(before),next=alternativeMap(input,before,seed);
    history.push({snapshot,camera:structuredClone(previousCamera)});if(history.length>20)history.shift();
-   return remember(next);
+   return remember(next,input);
   },
   async relayoutAsync(input,previousCamera,seed,compute=computeTileLayout){
    sync(input);const requested=signature;
    const result=await compute({input:structuredClone(input),cache:structuredClone(cache),seed});
    if(signature!==requested)throw Error('Graph changed during re-layout. Try again.');
    history.push({snapshot:result.snapshot,camera:structuredClone(previousCamera)});if(history.length>20)history.shift();
-   return remember(result.layout);
+   return remember(result.layout,input);
   },
   undo(input){sync(input);const previous=history.at(-1);if(!previous)return null;
-   const layout=createMap(input,previous.snapshot);history.pop();camera=structuredClone(previous.camera);remember(layout);
+   const layout=createMap(input,previous.snapshot);history.pop();camera=structuredClone(previous.camera);remember(layout,input);
    return {layout,camera:structuredClone(previous.camera)};
   }
  };

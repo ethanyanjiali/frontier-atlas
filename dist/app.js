@@ -16,6 +16,8 @@ const readOnly=document.documentElement.dataset.readOnly==='true';
 let graphLocked=readOnly||preferences.getItem('atlas:graph-read-only')==='true';
 const colors={technology:'#4c7b65',product:'#8175aa',investment:'#bb8657',people:'#6589a3',politics:'#ad747c',economy:'#ac9451',world:'#355a43'};
 const graph=document.querySelector('#graph'),scene=document.querySelector('#scene'),details=document.querySelector('#details'),scrim=document.querySelector('#scrim');
+import {animateRoads} from './presentation/activity.js';
+animateRoads(graph);
 const byId=id=>topics.find(n=>n.id===id);
 const mobile=window.matchMedia('(max-width:700px)');
 let canUndo=false;
@@ -31,7 +33,7 @@ let cameraTimer;
 let rotation=tileSession.camera?.rotation||0;
 const project=p=>presentation==='tiles'?rotatePoint(p,rotation):p;
 function saveTileCamera(){clearTimeout(cameraTimer);if(presentation==='tiles'&&topics.length)cameraTimer=setTimeout(()=>tileSession.setCamera({scale,pan:{...pan},overviewScale,rotation}),150);}
-function currentLayout(){if(layoutSource!==topics){layoutSource=topics;layout=presentation==='tiles'?tileSession.layout(topics):createMind(topics);}return layout;}
+function currentLayout(){if(layoutSource!==topics){layout=presentation==='tiles'?tileSession.layout(topics):createMind(topics);layoutSource=topics;}return layout;}
 
 let displayedNodes=[];
 let detailStep=Math.max(-40,Math.min(40,Number(preferences.getItem('atlas:graph-detail'))||0));

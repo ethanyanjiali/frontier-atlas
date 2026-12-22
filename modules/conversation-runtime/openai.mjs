@@ -2,7 +2,7 @@ import {webActivity} from './web-activity.mjs';
 // Vendor request/response details stay here, never in feature modules.
 export function openaiConversationProvider({fetcher=fetch}={}){return {capabilities:{webSearch:true},
   async generateText(config,{instructions,input,images=[],maxOutputTokens=128,jsonSchema,reasoningEffort='none',onActivity}){
-    const content=[{type:'input_text',text:input},...images.map(url=>({type:'input_image',image_url:url,detail:'low'}))];
+    const content=[{type:'input_text',text:input},...images.map(url=>({type:'input_image',image_url:url,detail:'auto'}))];
     const response=await fetcher((config.baseUrl||'https://api.openai.com/v1').replace(/\/$/,'')+'/responses',{
       method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json'},
       signal:AbortSignal.timeout(180000),

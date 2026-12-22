@@ -54,9 +54,9 @@ test('missing, corrupt and symlinked EPUBs fall back to PDF without importing ou
  const {root,store,bookPath,link}=await fixture(t);
  await rename(bookPath,join(root,'other.epub'));
  const first=await link();
- assert.match(first.warnings[0],/Download/);
+ assert.match(first.warnings[0],/Missing from/);
  await symlink(join(root,'other.epub'),bookPath);
- assert.match((await link()).warnings[0],/Download/);
+ assert.match((await link()).warnings[0],/symbolic links/);
  await rm(bookPath);await writeFile(bookPath,'garbage');
  assert.match((await link()).warnings[0],/unsupported/);
  assert.equal((await store.all()).length,1);
@@ -86,4 +86,38 @@ test('long multi-chapter projection preserves offsets and does not execute or fe
  assert.equal(source.chapters.at(-1).end,source.text.length);
  assert.equal(source.chapters[1].start,source.chapters[0].end);
  assert.ok(source.internalLinks.every(r=>source.text.slice(r.target).startsWith('Exact passage')));
+});
+
+test('Calibre description and supplements need no automatic summary',async t=>{
+ const {store,link}=await fixture(t);
+ const {artifactId:id}=await link();
+ const item=await store.get(id);
+ assert.equal(item.source.calibre.description,'River & lake');
+ assert.equal(item.summaryGeneration,undefined);
+ store.scheduleTitle=()=>assert.fail('book summary was scheduled');
+ const added=await store.addSupplement(id,Readable.from([Buffer.from('note')]),{filename:'note.txt'});
+ const removed=await store.removeSupplement(id,added.source.attachments.find(a=>a.supplemental).key);
+ assert.equal(removed.summaryGeneration,undefined);
+ assert.equal(removed.source.calibre.description,'River & lake');
+});
+
+test('book navigation uses exact boundaries and unchanged polls omit the snapshot',async t=>{
+ const {bookSections,bookPageAt}=await import('../../dist/studies/outline.js');
+ const {study,link}=await fixture(t),{artifactId:id}=await link(),service=await study();
+ const s=await service.open(id),pages=bookSections(s);
+ assert.equal(pages.length,2);
+ const start=s.source.chapters[1].start;
+ assert.equal(bookPageAt(s,pages,start-1),0);
+ assert.equal(bookPageAt(s,pages,start),1);
+ assert.equal(await service.get(id,s.updatedAt),null);
+ await service.annotate(id,{start,end:start+2,highlighted:true});
+ const updated=await service.get(id,s.updatedAt);
+ assert.equal(updated.annotations[0].start,start);
+ assert.equal(await service.get(id,updated.updatedAt),null);
+ const pdf=(await service.listSources(id)).find(o=>o.mimeType==='application/pdf');
+ assert.equal(pdf.book,true);
+ const blocks=Array.from({length:50},(_,i)=>({start:i*1000,end:(i+1)*1000}));
+ const chunks=bookSections({structure:{status:'idle'},source:{},blocks});
+ assert.deepEqual(chunks.map(c=>c.start),[0,12,24,36,48]);
+ assert.equal(chunks.at(-1).end,49);
 });

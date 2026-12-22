@@ -1,3 +1,4 @@
+import {pollView} from '../presentation/activity.js';
 import {updateInboxBadge} from './inbox-badge.js';
 import {preferences as portablePreferences,preferencesReady} from '../portable-state.js';
 await preferencesReady;
@@ -138,8 +139,8 @@ async function refreshFeed() {
 }
 async function open() {
   active = true;
-  clearInterval(refreshTimer);
-  refreshTimer = setInterval(refreshFeed, 5e3);
+  refreshTimer?.();
+  refreshTimer = pollView(refreshFeed, 5000);
   const version = ++epoch;
   root.hidden = false;
   document.body.classList.add("recent-workspace-open");
@@ -177,7 +178,7 @@ function close() {
   active = false;
   emit("atlas:inbox-mount",{host:null});
   viewVersion++;
-  clearInterval(refreshTimer);
+  refreshTimer?.();
   epoch++;
   emit("atlas:discussion-close");
   releaseDetails();

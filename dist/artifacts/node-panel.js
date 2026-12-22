@@ -32,7 +32,7 @@ export function mountNodeArtifacts({root,dropTarget,api=artifactApi}){
   function enqueue({files=[],urls=[]}){
     if(readOnly||document.body.classList.contains('graph-locked')||!node)return;const target={...node};
     for(const item of [...files.map(file=>({file})),...urls.map(url=>({url}))]){
-      if(item.file&&(/^(audio|video)\//.test(item.file.type)||/\.(?:mp4|mov|mkv|webm|mp3|wav|m4a|flac|avi|ogg)$/i.test(item.file.name))){status('Raw audio/video uploads are deferred. Add a YouTube link or transcript instead.',true);continue;}
+      if(item.file&&(/^video\//.test(item.file.type)||/\.(?:mp4|mov|mkv|avi)$/i.test(item.file.name))){status('Add videos as supplemental files on an artifact.',true);continue;}
       if(item.file&&item.file.size>256*1024*1024){status('Choose a file of 256 MB or less.',true);continue;}
       if(node.id===target.id)status('Saving to '+target.title+'…');
       queue=queue.then(async()=>{

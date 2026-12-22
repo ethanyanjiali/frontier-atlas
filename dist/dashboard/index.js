@@ -1,3 +1,4 @@
+import {pollView} from '../presentation/activity.js';
 // An older running backend may not yet serve newly added optional assets.
 const {dashboardIcon}=await import('./icons.js').catch(()=>({dashboardIcon:()=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4Z"/></svg>'}));
 import {preferences,preferencesReady} from '../portable-state.js';
@@ -58,7 +59,7 @@ let dragged=null;$('#board').ondragstart=e=>{if(!arranging||e.target.closest('.r
 $('#board').onpointerdown=e=>{if(!arranging||!e.target.closest('.resize'))return;e.preventDefault();const el=e.target.closest('.tile'),tile=state.config.tiles.find(t=>t.id===el.dataset.id),start={x:e.clientX,y:e.clientY},cell=el.parentElement.clientWidth/12;let width=tile.width;const move=event=>{width=Math.max(3,Math.min(12,tile.width+Math.round((event.clientX-start.x)/cell)));el.style.gridColumn='span '+width;};const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);safe(()=>mutate('layout',{dashboardId:selected,order:current().tileIds,sizes:{[tile.id]:{width}}}));};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);};
 $('#board').onkeydown=e=>{if(!arranging||!e.target.closest('.resize')||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();const tile=state.config.tiles.find(t=>t.id===e.target.closest('.tile').dataset.id);safe(()=>mutate('layout',{dashboardId:selected,order:current().tileIds,sizes:{[tile.id]:{width:tile.width+(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)}}}));};
 if(window.atlasDesktop?.developerStatus)window.atlasDesktop.developerStatus().then(s=>{if(!s.enabled)return;$('#dev-refresh').hidden=false;$('#dev-refresh').onclick=()=>safe(async()=>{const latest=await window.atlasDesktop.developerStatus();if(latest.shellAction==='restart')await window.atlasDesktop.requestRestart();else await window.atlasDesktop.refresh();});}).catch(()=>{});
-await safe(async()=>{try{await load(true);}catch(error){$('#summary').textContent='Dashboard could not load.';throw error;}});setInterval(()=>{if(polling||!hostActive||document.hidden||$('#editor').open||arranging)return;polling=true;safe(()=>load()).finally(()=>polling=false);},5000);
+await safe(async()=>{try{await load(true);}catch(error){$('#summary').textContent='Dashboard could not load.';throw error;}});pollView(()=>{if(polling||!hostActive||document.hidden||$('#editor').open||arranging)return;polling=true;safe(()=>load()).finally(()=>polling=false);},5000,{active:()=>hostActive,busy:()=>Object.values(state?.status||{}).some(s=>s.state==='running')});
 
 
 // Checking freshness is tied to entering Dashboard, never its status poll.

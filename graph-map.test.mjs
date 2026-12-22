@@ -213,3 +213,134 @@ test('granularity clicks cross visibility plateaus at distant and close zoom wit
  }
  assert.deepEqual(placementSnapshot(m),before);
 });
+
+test('a sealed parent recovers without losing nodes, including on reload and later edits',()=>{
+ const nodes=[{id:'root',parent:null,title:'Root'}];
+ for(let i=0;i<6;i++)nodes.push({id:'c'+i,parent:'root',title:'Child'});
+ const cache={nodes:[{id:'root',parent:null,q:0,r:0,ownTiles:['0,0']},...directions.map(([q,r],i)=>({id:'c'+i,parent:'root',q,r,ownTiles:[tileKey(q,r)]}))]};
+ nodes.push({id:'leaf',parent:'c0',title:'Leaf'},{id:'new',parent:'root',title:'New'});
+ const before=structuredClone(cache),layout=createMap(nodes,cache);
+ assert.deepEqual(cache,before);assert.equal(layout.nodes.length,nodes.length);
+ const snapshot=placementSnapshot(layout);
+ assert.deepEqual(placementSnapshot(createMap(nodes.map(n=>({...n,title:'Renamed'})),snapshot)),snapshot);
+ const moved=createMap(nodes.map(n=>n.id==='leaf'?{...n,parent:'new'}:n),snapshot);
+ assert.equal(moved.index.get('leaf').parent,'new');
+ for(const n of moved.nodes)if(n.parent)assert.ok(n.roadTiles.length>=2);
+});
+
+test('exhausted greedy placement still builds connected disjoint hubs and stable roads',()=>{
+ // An impossible direction forces the same exhausted-search path as a trapped hub.
+ const nodes=[...fixture,...Array.from({length:9},(_,i)=>({id:'extra'+i,parent:'deep',title:'Extra'}))];
+ const map=createMap(nodes,null,{},3,{keepEscape:true,directions:{a:{x:0,y:0}}});
+ assert.equal(map.nodes.length,nodes.length);
+ const occupied=new Set();
+ for(const n of map.nodes){
+  assert.ok(connected(n.ownTiles));
+  for(const cell of n.ownTiles){assert.ok(!occupied.has(cell));occupied.add(cell);}
+  if(n.parent){
+   const parent=map.index.get(n.parent);
+   assert.ok(n.roadTiles.length>=2);
+   assert.ok(n.roadTiles.every(k=>n.ownTiles.has(k)||parent.ownTiles.has(k)));
+  }
+ }
+ const snapshot=placementSnapshot(map);
+ assert.deepEqual(placementSnapshot(createMap(nodes,snapshot)),snapshot);
+});
+
+function crowdedTree(branches,groups){
+ const input=[{id:'r',parent:null,title:'Root'}];
+ for(let b=0;b<branches;b++){
+  const id='b'+b;input.push({id,parent:'r',title:id});
+  for(let k=0;k<groups;k++){
+   const parent=id+'-'+k;
+   input.push({id:parent,parent:id,title:'Group'},{id:id+'child'+k,parent,title:'Leaf'});
+  }
+ }
+ return input;
+}
+
+function verifyTerritories(input,map){
+ assert.equal(map.nodes.length,input.length);
+ const occupied=new Set();
+ for(const source of input){
+  const n=map.index.get(source.id);assert.equal(n.parent,source.parent);
+  assert.ok(connected(n.ownTiles));assert.ok(n.ownTiles.has(tileKey(n.q,n.r)));
+  for(const k of n.ownTiles){assert.ok(!occupied.has(k));occupied.add(k);}
+  if(!n.parent)continue;
+  const p=map.index.get(n.parent);
+  assert.equal(n.roadTiles[0],tileKey(p.q,p.r));
+  assert.equal(n.roadTiles.at(-1),tileKey(n.q,n.r));
+  for(const [i,k] of n.roadTiles.entries()){
+   assert.ok(p.ownTiles.has(k)||n.ownTiles.has(k));
+   if(i>0){const [q,r]=tileCoords(n.roadTiles[i-1]);assert.ok(directions.some(([a,b])=>tileKey(q+a,r+b)===k));}
+  }
+ }
+ assert.equal(occupied.size,map.tileCount);
+}
+
+test('crowded map opens from scratch and survives add, rename, reparent and repeated reopen',()=>{
+ // This topology exhausted all 24 clearance retries in the original allocator.
+ const nodes=crowdedTree(8,5),before=structuredClone(nodes);
+ let cache=null;
+ for(const edit of ['open','add','rename','move']){
+  if(edit==='add')nodes.push({id:'extra',title:'New',parent:'b1-0'});
+  if(edit==='rename')nodes.at(-1).title='Renamed';
+  if(edit==='move')nodes.find(n=>n.id==='b1-0').parent='b4';
+  const original=structuredClone(nodes),map=createMap(nodes,cache);
+  assert.deepEqual(nodes,original);
+  verifyTerritories(nodes,map);
+  if(edit==='rename')assert.deepEqual(placementSnapshot(map),cache);
+  cache=JSON.parse(JSON.stringify(placementSnapshot(map)));
+  const reopened=createMap(nodes,cache);
+  assert.deepEqual(placementSnapshot(reopened),cache,edit);
+  if(edit==='open')assert.deepEqual(nodes,before);
+ }
+});
+
+test('274-node tree recovers from conflicting saved cells without losing a city or road',()=>{
+ const nodes=crowdedTree(7,19);
+ const corrupt={nodes:nodes.slice(0,2).map(({id,parent})=>({id,parent,q:0,r:0,ownTiles:['0,0']}))};
+ const layout=createMap(nodes,corrupt);verifyTerritories(nodes,layout);
+ const snapshot=placementSnapshot(layout);
+ assert.deepEqual(placementSnapshot(createMap(nodes,snapshot)),snapshot);
+});
+
+test('dense Re-layout stays compact across seeds and preserves top-level positions',async()=>{
+ const {alternativeMap}=await import('./dist/graph-map.js');
+ const input=crowdedTree(8,5);
+ let previous=createMap(input);
+ const span=m=>Math.max(m.bounds.width,m.bounds.height);
+ const start=span(previous);
+ for(const seed of [123,456,789]){
+  const next=alternativeMap(input,previous,seed);
+  verifyTerritories(input,next);
+  assert.ok(span(next)<=start*1.2);
+  assert.ok(span(next)<2.5*Math.min(next.bounds.width,next.bounds.height));
+  for(const n of previous.nodes.filter(n=>n.depth===1)){
+   const now=next.index.get(n.id);assert.deepEqual([now.q,now.r],[n.q,n.r]);
+  }
+  assert.notDeepEqual(placementSnapshot(next),placementSnapshot(previous));
+  previous=next;
+ }
+});
+
+test('large clustered maps shrink spare hubs and retain connected roads on reload',()=>{
+ const input=crowdedTree(7,19);
+ const map=createMap(input);
+ verifyTerritories(input,map);
+ assert.ok(map.nodes.filter(n=>n.depth===2).every(n=>n.hubTiles.size===1));
+ const snapshot=placementSnapshot(map);
+ assert.equal(snapshot.compact,true);
+ assert.deepEqual(placementSnapshot(createMap(input,snapshot)),snapshot);
+});
+
+test('dense Re-layout cannot trade longer roads and interior gaps for a smaller outline',async()=>{
+ const {alternativeMap,packingMetrics}=await import('./dist/graph-map.js');
+ const input=crowdedTree(7,12);
+ const first=createMap(input,null,{},0,{variant:0});
+ const next=alternativeMap(input,first,123);
+ const before=packingMetrics(first),after=packingMetrics(next);
+ for(const key of ['longest','total','perimeter','gaps'])assert.ok(after[key]<=before[key],key);
+ verifyTerritories(input,next);
+ assert.deepEqual(placementSnapshot(createMap(input,placementSnapshot(next))),placementSnapshot(next));
+});

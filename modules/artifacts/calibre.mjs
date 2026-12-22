@@ -1,7 +1,9 @@
+import {activeTopics} from '../../dist/artifacts/active-topics.js';
 import {execFile} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
 import {copyFile,lstat,mkdir,mkdtemp,readFile,realpath,rename,rm,writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
+import {homedir,tmpdir} from 'node:os';
 import {join,basename,resolve,sep} from 'node:path';
 import {Readable} from 'node:stream';
 import {promisify} from 'node:util';
@@ -9,7 +11,7 @@ import {HttpError,readJson,sendJson} from '../../lib/http.mjs';
 import {EPUB,epubLimit,parseEpub} from './epub.mjs';
 
 const uuid=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
-const unavailable=()=>new HttpError('Download the Calibre library and its metadata.db in Finder, then choose the library folder again.',422);
+const unavailable=()=>new HttpError('Could not read the Calibre catalogue. Check that the selected folder contains a readable metadata.db.',422);
 const picker='try\nreturn POSIX path of (choose folder with prompt "Choose the Calibre library containing metadata.db")\non error number -128\nreturn ""\nend try';
 async function choose(){
  try{return (await promisify(execFile)('/usr/bin/osascript',['-e',picker],{timeout:180000})).stdout.trim();}
@@ -17,17 +19,46 @@ async function choose(){
 }
 async function localFile(root,relative,limit){
  const path=resolve(root,relative);
- if(!path.startsWith(root+sep)||await realpath(path)!==path)throw unavailable();
+ if(!path.startsWith(root+sep)||await realpath(path)!==path)throw new HttpError('Calibre must reference a file inside the library without symbolic links.',422);
  const info=await lstat(path);
- if(!info.isFile()||!info.size||info.size>limit||!info.blocks)throw unavailable();
+ if(!info.isFile()||!info.size)throw new HttpError('The Calibre file is empty or not a regular file.',422);
+ if(info.size>limit)throw new HttpError('File exceeds the '+limit/(1024*1024)+' MiB limit.',413);
  return {path,info};
 }
-async function catalogue(root){
+
+async function requestDownload(path){
+ const cloud=join(homedir(),'Library','Mobile Documents')+sep;
+ if(process.platform!=='darwin'||!path.startsWith(cloud))throw new HttpError('File is not locally available. Check the storage provider and retry.',422);
+ try{
+  await promisify(execFile)('/usr/bin/brctl',['download',path],{timeout:5000,maxBuffer:8192});
+ }catch(error){
+  // The OS can keep transferring a file after the command times out.
+  if(!error.killed)throw new HttpError('Could not start the iCloud download. Check iCloud Drive and your connection, then retry.',422);
+ }
+}
+
+// Validate before asking iCloud for bytes and again after materialization.
+// Browsing needs only the catalogue. Never hydrate the entire directory.
+async function localCopy(root,relative,limit,{inspect=localFile,download=requestDownload,wait=delay}={}){
+ let file=await inspect(root,relative,limit);
+ if(file.info.blocks)return file;
+ await download(file.path);
+ for(let i=0;i<120;i++){
+  await wait(500);
+  file=await inspect(root,relative,limit);
+  if(file.info.blocks)return file;
+ }
+ throw new HttpError('Waiting for iCloud. The download may still be running. Check your connection and retry.',422);
+}
+export async function selectedFormat(root,relative,limit,options){
+ return (await localCopy(root,relative,limit,options)).path;
+}
+async function catalogue(root,selectedId,options){
  // SQLite can create shared-memory files even for a reader. Open only a private snapshot.
  const temp=await mkdtemp(join(tmpdir(),'atlas-catalogue-'));
  let db;
  try{
-  const {path,info}=await localFile(root,'metadata.db',256*1024*1024);
+  const {path,info}=await localCopy(root,'metadata.db',256*1024*1024,options);
   const idle=async()=>{for(const suffix of ['-wal','-journal'])if((await lstat(path+suffix).catch(e=>{if(e.code!=='ENOENT')throw e;}))?.size)throw new HttpError('Close Calibre while Atlas reads its catalogue, then retry.',409);};
   await idle();
   const file=join(temp,'metadata.db');await copyFile(path,file);await idle();
@@ -48,6 +79,17 @@ async function catalogue(root){
    if(!books.has(row.uuid))books.set(row.uuid,{id:row.uuid,number:row.number,title:String(row.title).slice(0,300),author:String(row.author||'').slice(0,300),formats:[]});
    if(row.format)books.get(row.uuid).formats.push({format:row.format.toUpperCase(),path:join(row.path,row.name+'.'+row.format.toLowerCase())});
   }
+  const selected=books.get(selectedId);
+  if(selected&&db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='comments'").get()){
+   const html=db.prepare("SELECT substr(text,1,65536) AS description FROM comments WHERE book=? LIMIT 1").get(selected.number)?.description;
+   if(html){
+    const {load}=await import('cheerio');
+    const $=load(html);
+    $('script,style,noscript').remove();
+    $('br,p,div,li').after(' ');
+    selected.description=$('body').text().replace(/\s+/g,' ').trim().slice(0,8000);
+   }
+  }
   return {libraryId,books};
  }catch(e){if(e instanceof HttpError)throw e;throw unavailable();}
  finally{db?.close();await rm(temp,{recursive:true,force:true});}
@@ -56,19 +98,25 @@ async function catalogue(root){
 const eligible=a=>!a.deletedAt&&!a.source.note&&a.inboxState!=='pending';
 const same=(a,libraryId,id)=>a.source.calibre?.libraryId===libraryId&&a.source.calibre?.bookId===id;
 const files=a=>[a,...(a.source.attachments||[])].filter(f=>!f.reviewEvidence&&[EPUB,'application/pdf'].includes(f.mimeType));
-async function readFormats(root,book){
- const available=[],warnings=[];
- for(const format of ['EPUB','PDF']){
+async function readFormats(root,book,options){
+ // Start both downloads together, retaining EPUB preference regardless of completion order.
+ const results=await Promise.all(['EPUB','PDF'].map(async format=>{
   const f=book.formats.find(x=>x.format===format);
-  if(!f)continue;
+  if(!f)return null;
   try{
-   const {path}=await localFile(root,f.path,format==='EPUB'?epubLimit:256*1024*1024);
+   const path=await selectedFormat(root,f.path,format==='EPUB'?epubLimit:256*1024*1024,options);
    const bytes=await readFile(path);
    if(format==='EPUB')await parseEpub(bytes);
    else if(!bytes.subarray(0,1024).includes('%PDF-'))throw new HttpError('Invalid PDF.');
-   available.push({bytes,filename:basename(path),mimeType:format==='EPUB'?EPUB:'application/pdf',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')});
-  }catch(e){warnings.push(format+' — '+(e.status&&e.message!==unavailable().message?e.message:'Unavailable or too large. Download it in Finder and retry.'));}
- }
+   return {bytes,filename:basename(path),mimeType:format==='EPUB'?EPUB:'application/pdf',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  }catch(e){
+   let reason='Could not read the saved file. Check access in Finder and retry.';
+   if(e.code==='ENOENT')reason='Missing from the folder listed by Calibre. Check the book in Calibre and sync its folder.';
+   else if(e instanceof HttpError)reason=e.message;
+   return {warning:format+' — '+reason};
+  }
+ }));
+ const available=results.filter(result=>result?.bytes),warnings=results.filter(result=>result?.warning).map(result=>result.warning);
  if(!available.length)throw new HttpError(warnings.join(' ')||'This book needs a readable EPUB or PDF.',422);
  return {available,warnings};
 }
@@ -86,8 +134,10 @@ async function link(store,libraryId,book,available,chosen,nodeId){
  if(nodeIds.length>100)throw new HttpError('This artifact already has 100 topic links.',409);
  const staged=[],known=target?files(target):[available[0]];
  const linked={libraryId,bookId:book.id,author:book.author,preferred:available[0].sha256};
+ const description=book.description||existing?.source.calibre.description;
+ if(description)linked.description=description;
  if(existing&&known.some(f=>f.mimeType===EPUB&&f.sha256===existing.source.calibre.preferred)&&!available.some(f=>f.mimeType===EPUB))linked.preferred=existing.source.calibre.preferred;
- if(existing&&nodeIds.length===existing.nodeIds.length&&linked.preferred===existing.source.calibre.preferred&&available.every(v=>known.some(f=>f.sha256===v.sha256)))return existing;
+ if(existing&&linked.description===existing.source.calibre.description&&nodeIds.length===existing.nodeIds.length&&linked.preferred===existing.source.calibre.preferred&&available.every(v=>known.some(f=>f.sha256===v.sha256)))return existing;
  try{
   for(const {bytes,...value} of available){
    if(known.some(f=>f.sha256===value.sha256))continue;
@@ -113,7 +163,7 @@ async function openCalibreUrl(url){
  try{await promisify(execFile)('/usr/bin/open',[url],{timeout:10000});}
  catch{throw new HttpError('Could not open Calibre. Check that it is installed on this Mac.',503);}
 }
-export function calibreLibrary({configDirectory,ready,getNodes=async()=>[],chooseFolder=choose,openUrl=openCalibreUrl}){
+export function calibreLibrary({configDirectory,ready,getNodes=async()=>[],chooseFolder=choose,openUrl=openCalibreUrl,cloudFiles}){
  const config=join(configDirectory,'calibre.json');
  let queue=Promise.resolve(),active=0;
  async function run(action,input={}){
@@ -124,7 +174,7 @@ export function calibreLibrary({configDirectory,ready,getNodes=async()=>[],choos
   }else{
    try{({root,libraryId:expected}=JSON.parse(await readFile(config,'utf8')));}catch(e){if(e.code==='ENOENT'&&action==='list')return {books:[]};throw unavailable();}
   }
-  const {libraryId,books}=await catalogue(root);
+  const {libraryId,books}=await catalogue(root,action==='link'?input.bookId:undefined,cloudFiles);
   if(expected&&libraryId!==expected)throw new HttpError('The library changed. Choose the Calibre folder again.',409);
   if(action==='connect'){
    await mkdir(configDirectory,{recursive:true});
@@ -142,8 +192,8 @@ export function calibreLibrary({configDirectory,ready,getNodes=async()=>[],choos
   if(action==='link'){
    const book=books.get(input.bookId);
    if(input.libraryId!==libraryId||!book)throw new HttpError('Refresh the Calibre catalogue and reselect the book.',409);
-   const {available,warnings}=await readFormats(root,book);
-   if(input.nodeId&&!(await getNodes()).some(n=>n.id===input.nodeId))throw new HttpError('Choose a topic in this graph.',409);
+   const {available,warnings}=await readFormats(root,book,cloudFiles);
+   if(input.nodeId&&!activeTopics(await getNodes()).some(n=>n.id===input.nodeId))throw new HttpError('This topic is no longer available. Choose an active topic in this graph.',409);
    const item=await link(store,libraryId,book,available,input.artifactId,input.nodeId);
    return {artifactId:item.id,warnings};
   }

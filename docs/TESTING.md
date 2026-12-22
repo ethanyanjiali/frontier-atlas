@@ -381,3 +381,18 @@ Planning expansion assertions finish the real CSS transition before measuring it
 Workspace concurrency: `modules/library/client.test.mjs` covers independent graph/embedded-view preference clients, stale revisions, racing key writes, queued updates, unchanged-revision policy failures, recovery, graph isolation and read-only zero I/O. Existing strict whole-layout conflict tests remain in place.
 
 Codeviz intake: `node --test modules/inbox/local-intake.test.mjs modules/inbox/app-drafts.test.mjs modules/artifacts/svg-preview.test.mjs modules/artifacts/routes.test.mjs modules/library/catalog.test.mjs` uses synthetic content and temporary directories. Loopback tests require local port binding. `electron scripts/desktop-intake-smoke.mjs` runs actual native main/preload/backend with a disposable debug library and disabled models; it verifies discovery, auth, draft isolation and Settings controls. Never use the normal user profile for these probes.
+
+### Tile recovery and edit isolation
+Run `node --test graph-map.test.mjs graph-layout-session.test.mjs` for synthetic regression cases. An 89-node tree exhausted the released allocator during ordinary startup. The test adds, renames, reparents and reloads it, checking each road and tile owner. A separate 274-node tree exercises conflicting cached positions. Session tests check object reuse on rename, unchanged camera, identical refresh without writes, and nearby reparenting without city movement. No personal layout or graph fixture is required.
+
+Run node --test modules/presentation/activity.test.mjs modules/inbox/view.test.mjs graph-layout-session.test.mjs graph-map.test.mjs for idle, visibility, polling, compact re-layout and long-spine recovery. Compare CPU during interaction and after idle in an isolated desktop profile.
+
+Media transcription uses synthetic attachments and injected audio and provider fixtures in modules/artifacts/media-transcript.test.mjs. Check the quote and both language codes without a paid API call. For a local smoke check use a synthetic MP4 with a tone and a second file with no audio.
+
+Subscription images — modules/llm/subscription.test.mjs and image-session.test.mjs cover stdin blocks, model negotiation, unsupported sessions and permission rejection. API fixtures verify image order in restricted and conversational requests. Offline fixtures do not establish account entitlement or actual model vision quality.
+
+### Calibre book reading
+
+Run `node --test modules/studies/calibre.test.mjs modules/artifacts/calibre.test.mjs` and `./node_modules/.bin/electron scripts/desktop-calibre-smoke.mjs`. The synthetic desktop check covers a cross-chapter footnote and Find, single-section rendering, figure loading, previous/next, reopening and linked PDF mode switching without an organization request.
+
+Calibre integration tests simulate a cloud-only catalogue, concurrent selected-format downloads, a later iCloud eviction, timeout and size rejection without touching a live iCloud library.

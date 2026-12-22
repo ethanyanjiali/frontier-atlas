@@ -45,3 +45,24 @@ export async function collectThread(root,request){
  const media=[...(root.includes.media||[]),...(result.includes?.media||[])].filter(m=>keys.has(m.media_key));
  return {data:first,thread:sequence.slice(1),includes:{users:[author],media}};
 }
+
+// Explicit requests only. Never mix replies into the verified author sequence.
+export async function collectComments(root,request){
+ const id=root.data.id,url=new URL('https://api.x.com/2/tweets/search/recent');
+ url.search=new URLSearchParams({query:'in_reply_to_tweet_id:'+id,max_results:'50',
+  'tweet.fields':'author_id,created_at,referenced_tweets,note_tweet',expansions:'author_id','user.fields':'username'});
+ const result=await request(url);
+ if(result.errors?.length)stop('X returned incomplete reply results.');
+ const seen=new Set([id,...(root.thread||[]).map(p=>p.id)]),comments=[];
+ for(const p of result.data||[]){
+  if(!/^\d+$/.test(p?.id)||seen.has(p.id)||!p.referenced_tweets?.some(r=>r.type==='replied_to'&&r.id===id))continue;
+  const body=text(p);
+  if(typeof body!=='string'||!body.trim())continue;
+  const username=result.includes?.users?.find(u=>u.id===p.author_id)?.username;
+  comments.push({id:p.id,username,text:body,created_at:p.created_at});
+  seen.add(p.id);
+  if(comments.length===50)break;
+ }
+ if(!comments.length)stop('No direct replies found in the last seven days.');
+ return {...root,comments};
+}

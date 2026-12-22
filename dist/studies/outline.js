@@ -32,3 +32,22 @@ export function textMatches(text, query) {
   const expression=new RegExp(query.trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'giu');
   return [...text.matchAll(expression)].map(match=>({start:match.index,end:match.index+match[0].length}));
 }
+
+// Use the publisher's spine. For unorganized book PDFs, split only at
+// existing block boundaries so the Study snapshot and offsets stay intact.
+export function bookSections(study) {
+  if(study.structure.method==='epub-spine')return readingSections(study.sections);
+  const result=[];
+  for(let start=0;start<study.blocks.length;){
+    let end=start;
+    while(end+1<study.blocks.length&&study.blocks[end+1].end-study.blocks[start].start<=12000)end++;
+    const page=study.source.pdfPages?.find(p=>p.end>study.blocks[start].start);
+    result.push({title:page?'Page '+page.page:'Part '+(result.length+1),start,end,ranges:[{start,end}]});
+    start=end+1;
+  }
+  return result;
+}
+
+export function bookPageAt(study,pages,offset) {
+  return Math.max(0,pages.findLastIndex(p=>study.blocks[p.start].start<=offset));
+}

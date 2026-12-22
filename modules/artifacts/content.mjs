@@ -12,15 +12,17 @@ export function sourceContent(raw,mimeType){
       const value=JSON.parse(raw);
       if(value.schema==='atlas.x.v1'){
         const post=value.data,author=value.includes?.users?.find(u=>u.id===post.author_id);
+        const comments=Array.isArray(value.comments)&&value.comments.length?['Recent direct replies (separate from the original post)',...value.comments.map(c=>[c.username?'@'+c.username:'Reply',c.created_at,'https://x.com/i/web/status/'+c.id,c.text].filter(Boolean).join('\n'))]:[];
         if(Array.isArray(value.thread)&&value.thread.length){
           const rows=[post,...value.thread].map(p=>[p.created_at,'https://x.com/i/web/status/'+p.id,p.article?.plain_text||p.note_tweet?.text||p.text].filter(Boolean).join('\n'));
-          return {title:(post.note_tweet?.text||post.text).split('\n')[0].slice(0,120),text:[author?'@'+author.username:'',...rows].filter(Boolean).join('\n\n'),basis:'thread',partial:false};
+          return {title:(post.note_tweet?.text||post.text).split('\n')[0].slice(0,120),text:[author?'@'+author.username:'',...rows,...comments].filter(Boolean).join('\n\n'),basis:'thread',partial:false};
         }
         const teaser=post.note_tweet?.text||post.text||'',article=post.article;
         const body=typeof article?.plain_text==='string'?article.plain_text.trim():'';
         const articleLink=post.entities?.urls?.some(link=>{try{const u=new URL(link.expanded_url);return ['x.com','twitter.com'].includes(u.hostname)&&/^\/i\/article\/\d+/.test(u.pathname);}catch{return false;}});
         const hasArticle=!!article||!!articleLink;
-        return {title:(article?.title||teaser.split('\n')[0]).slice(0,120),text:[author?`${author.name} (@${author.username})`:'',post.created_at||'',article?.title||'',body||teaser].filter(Boolean).join('\n\n'),basis:hasArticle?(body?'article':'article-preview'):'post',partial:hasArticle&&!body};
+        return {title:(article?.title||teaser.split('\n')[0]).slice(0,120),text:[author?`${author.name} (@${author.username})`:'',post.created_at||'',article?.title||'',body||teaser,
+          ...comments].filter(Boolean).join('\n\n'),basis:hasArticle?(body?'article':'article-preview'):'post',partial:hasArticle&&!body};
       }
       if(value.schema==='atlas.youtube.v1'){
         const transcript=youtubeTranscript(value);

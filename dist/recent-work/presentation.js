@@ -10,7 +10,7 @@ export function workKind(entry) {
 }
 export function workItem(entry, { selected = false, discussion = false } = {}) {
   const kind = workKind(entry), date = new Date(entry.at).toLocaleDateString(void 0, { month: "short", day: "numeric" });
-  const activity = entry.activity === "thread" ? "Discussion" : entry.activity === "understanding" ? "Understanding revised" : entry.activity === "notes" ? "Journal edited" : "Artifact added";
+  const activity = entry.activity === "thread" ? "Discussion" : entry.activity === "understanding" ? "Understanding revised" : entry.activity === "notes" ? "Journal edited" : entry.activity === "text-edit" ? "Text edited" : "Artifact added";
   const isRead = !discussion && entry.owner?.type === "artifact" && entry.read;
   const read = isRead ? '<span class="recent-read-indicator" role="img" aria-label="Read" title="Read"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 8 2.5 2.5L12 5"/></svg></span>' : '';
   const working = entry.running ? '<span class="recent-working" role="status" aria-label="Agent working"><span class="recent-spinner" aria-hidden="true"></span>Working…</span>' : '';

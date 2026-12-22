@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFile} from 'node:fs/promises';
-const code=await readFile(new URL('../../dist/inbox/index.js',import.meta.url),'utf8');
+const code=(await readFile(new URL('../../dist/inbox/index.js',import.meta.url),'utf8')).replace("import {pollView} from '../presentation/activity.js';",
+ 'function pollView(fn,ms){const id=setInterval(fn,ms);return ()=>clearInterval(id);}');
 test('opening Inbox checks automatically and empty queue has no setup controls or status boilerplate',async()=>{
  const handlers={},requests=[],status={},items={};let markup='';const host={querySelectorAll:()=>[],querySelector:key=>!markup?null:key==='[data-inbox-status]'?status:key==='[data-inbox-items]'?items:null,set innerHTML(value){markup=value;},addEventListener(){},removeEventListener(){}};
  vm.runInNewContext(code,{CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},document:{addEventListener:(name,fn)=>handlers[name]=fn,dispatchEvent(){}},fetch:async(url,options)=>{requests.push([url,options.method]);return{ok:true,json:async()=>({items:[],lastError:'',config:{enabled:true}})};},setInterval:()=>1,clearInterval(){}});
@@ -90,4 +91,13 @@ test('unavailable Inbox capture offers issue details and discard, never preview,
  handlers['atlas:inbox-mount']({detail:{host}});await new Promise(setImmediate);
  assert.match(items.innerHTML,/data-inbox-issue="receipt"/);assert.match(items.innerHTML,/data-inbox-action="discard"/);
  assert.doesNotMatch(items.innerHTML,/data-inbox-open|data-inbox-action="(?:accept|retry)"/);
+});
+
+test('Keep announces the promoted artifact even after the receipt disappears',async()=>{
+ const handlers={},events=[],items={},status={};let clicked,markup='';
+ const host={querySelectorAll:()=>[],querySelector:key=>!markup?null:key==='[data-inbox-status]'?status:items,set innerHTML(value){markup=value;},addEventListener:(type,fn)=>{if(type==='click')clicked=fn;},removeEventListener(){}};
+ vm.runInNewContext(code,{CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail;}},document:{addEventListener:(name,fn)=>handlers[name]=fn,dispatchEvent:e=>events.push(e)},fetch:async url=>({ok:true,json:async()=>({items:url.endsWith('/accept')?[]:[{id:'r',artifactId:'a',title:'Item',status:'review'}]})}),setInterval:()=>1,clearInterval(){}});
+ handlers['atlas:inbox-mount']({detail:{host,selectedArtifact:'a'}});await new Promise(setImmediate);
+ await clicked({target:{closest:()=>({dataset:{inboxAction:'accept',id:'r'}})}});
+ assert.equal(events.find(e=>e.type==='atlas:inbox-kept')?.detail.id,'a');
 });

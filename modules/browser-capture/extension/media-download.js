@@ -39,7 +39,7 @@ export function mediaCandidate(candidates){
   if(!['video','audio'].includes(c.kind))continue;
   return {...c,url:u.href};
  }
- throw Error('No direct video or audio file found. Open the video and press Play briefly, then retry. Segmented streams and protected media are not supported yet.');
+ throw Error('No direct video or audio file found. Open the video and press Play briefly, then retry. Atlas cannot save segmented streams or protected media.');
 }
 export async function downloadMedia(chrome,tab,{fetcher=fetch}={}){
  if(!tab?.id||!/^https?:\/\//.test(tab.url||''))throw Error('Open a video or audio webpage first.');

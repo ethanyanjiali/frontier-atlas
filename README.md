@@ -6,11 +6,11 @@ A local-first AI knowledge workspace with two independent graph presentations, s
 
 ## Documentation
 
-Start with the [documentation map](docs/README.md), [current feature guide](docs/FEATURES.md), and [provider/platform compatibility](docs/COMPATIBILITY.md). The [demo and article outline](docs/PUBLISHING-GUIDE.md) organizes features into reproducible user journeys. The [December 9 audit](docs/REVIEW-2026-12-09.md) separates verified coverage from remaining release checks. These describe the working tree; they do not imply a new published build.
+Start with the [documentation map](docs/README.md), [current feature guide](docs/FEATURES.md), and [provider/platform compatibility](docs/COMPATIBILITY.md). The [demo and article outline](docs/PUBLISHING-GUIDE.md) organizes features into reproducible user journeys. The [December 19 audit](docs/REVIEW-2026-12-19.md) separates verified coverage from remaining release checks. These describe the working tree; they do not imply a new published build.
 
 ## Desktop app
 
-Download the macOS Apple Silicon build from [public downloads](https://github.com/ethanyanjiali/frontier-atlas/releases). The public repository contains audited source and releases; earlier private development history is not included. Open or create a folder library on first launch. Later use Settings → Library, LLM provider, or App. Credentials stay OS-encrypted in the installation profile. Atlas 1.0.1 is Developer ID signed and notarized. Settings → App provides download, install and restart for subsequent signed updates; older unsigned previews need one final manual replacement. See [release verification](docs/RELEASE-1.0-READINESS.md). See [desktop guide](desktop/README.md).
+Download the macOS Apple Silicon build from [public downloads](https://github.com/ethanyanjiali/frontier-atlas/releases). The public repository contains audited source and releases; earlier private development history is not included. Open or create a folder library on first launch. Later use Settings → Library, LLM provider, App or Integrations. Credentials stay OS-encrypted in the installation profile. See the [desktop downloads guide](docs/DESKTOP-DOWNLOADS.md) for signed release details. Settings → App provides download, install and restart for subsequent signed updates; older unsigned previews need one final manual replacement. See [release verification](docs/RELEASE-1.0-READINESS.md). See [desktop guide](desktop/README.md).
 
 ## Run locally
 
@@ -23,8 +23,8 @@ Open http://127.0.0.1:4173. Requires Node.js 24+. Browser modules are buildless;
 
 ## Current experience
 
-- **Tiles:** shared hex grid, compact multi-cell parent capitals, hierarchy shades, animated river roads, selection highlighting and whole-sibling semantic zoom. **Graph:** original free-form coordinates and curved links. Their layouts/cameras are separate from underlying graph data.
-- Node details share the desktop window with the map; mobile details use a bottom sheet. Dragging reparents a branch; graph-only Undo and Re-layout stay in the map toolbar.
+- **Tiles:** shared hex grid, compact multi-cell parent capitals, hierarchy shades, roads that animate briefly on interaction, selection highlighting and whole-sibling semantic zoom. **Graph:** original free-form coordinates and curved links. Their layouts/cameras are separate from underlying graph data.
+- Node details share the desktop window with the map; mobile details use a bottom sheet. Dragging reparents a branch; Tiles Undo and Re-layout affect the presentation only.
 - Node timelines show linked artifacts by event date, newest first, with separate undated entries. Dates retain source precision; timestamp display uses UTC calendar dates.
 - Add an artifact through compact URL/file intake. URLs require confirmation; files upload directly. Originals remain local and summaries, titles, event dates and topic suggestions (prefer specific children, allow relevant parent and author matches) are generated separately. Suggested topics use Parent › Topic labels, toggles, explicit Apply and Suggest more.
 - Artifact details provide recoverable Trash/Restore, Read and Star icons, PDF/new-tab and download actions, and linked-topic navigation. Timeline cards have no Read/Star controls. Metadata changes can be requested through artifact chat.
@@ -44,7 +44,7 @@ Open http://127.0.0.1:4173. Requires Node.js 24+. Browser modules are buildless;
 
 Personal records live in `iCloud Drive/Agents/Atlas/Data/Graphs/<name>--<short UUID>/`: graph, artifacts, discussions, Understanding, layouts and workspace preferences are independent per graph. `.local/storage.json` is the installation's data locator; old `.local` records are recovery copies. Back up the whole Data directory and its manifest; never commit it. See [Storage](docs/STORAGE.md).
 
-For browser development, the ignored `.env.local` contains provider configuration. Desktop installations instead use Settings and encrypted credentials; they do not automatically import that file. The current generation provider uses Codex/ChatGPT sign-in; API-key billing is a separate opt-in. See [LLM](modules/llm/README.md) and [conversation runtime](modules/conversation-runtime/README.md). `X_BEARER_TOKEN` enables official X API capture; without it, capture uses a labeled partial embed preview. Configured API failures are reported, not silently downgraded. Reviewed audio import is available with a separately configured transcription credential; arbitrary video transcription remains outside that workflow.
+For browser development, the ignored `.env.local` contains provider configuration. Desktop installations instead use Settings and encrypted credentials; they do not automatically import that file. Choose Codex, Claude Code, Antigravity or Grok Build with CLI sign-in, a configured API provider or an installed provider plugin. See [LLM](modules/llm/README.md) and [conversation runtime](modules/conversation-runtime/README.md). `X_BEARER_TOKEN` enables official X API capture; without it, capture uses a labeled partial embed preview. Configured API failures are reported, not silently downgraded. Reviewed audio import is available with a separately configured transcription credential; the local working tree also supports [audio and video transcription](modules/artifacts/README.md#media-transcription).
 
 ## Releases
 
@@ -58,10 +58,12 @@ Start with [AGENTS.md](AGENTS.md), [architecture](docs/ARCHITECTURE.md), [testin
 
 Chrome capture is independently versioned and released; see [extension module](modules/browser-capture/README.md). Saved HTML can receive a separate reading PDF with embedded available charts; arXiv links capture the official PDF. Originals remain unchanged and missing images are reported. See [storage proposal](docs/STORAGE.md) before expanding hosted storage.
 
-## Desktop Understanding workspace prototype
-Open **Workspace** from the graph for a mixed recent-artifact/discussion feed. The right pane switches between the selected discussion and a topic's Understanding. Node details also expose Artifacts/Understanding. Ask any discussion to revise the topic’s Understanding; review additions/removals and **Approve revision** to create an official checkpoint. Multiple threads share one pending proposal and approved history. History and reviewed restoration preserve earlier understanding; references to other topics retain the approved source revision used. No direct editor or Preview tab. Workspace is disabled on mobile. Workspace has Recent work, Discussions and Inbox queues. iPhone Shortcuts or independent producers can drop URL envelopes into the graph’s managed-folder Inbox. Collection runs on entry and every five minutes while its desktop backend is running. Captures stay pending until Keep; opening only marks the Inbox receipt read.
+## Workspace and Understanding
+On your Mac, open **Workspace** from the graph and choose **Recent work**, **Discussions**, or **Inbox**. Open a topic’s Understanding from the detail pane. Ask for a revision in a discussion, review the proposed changes, and choose **Approve revision** to save a checkpoint. All threads share the pending proposal and approved history. Atlas Reader on iPhone and iPad shows recent saved work and the latest approved Understanding. Inbox review happens on the Mac.
 
-Understanding data lives in the selected graph’s `Understanding/understanding.json`; include it in library backups. This prototype is local-only and not exported by the existing read-only snapshot. Module entry points: [recent work](modules/recent-work/README.md), [Understanding](modules/understanding/README.md), [revision agent](modules/revision-agent/README.md).
+iPhone Shortcuts or independent producers can drop URL envelopes into the graph’s managed-folder Inbox. Collection runs on entry and every five minutes while its desktop backend is running. Captures stay pending until Keep; opening only marks the Inbox receipt read.
+
+Understanding data lives in the selected graph’s `Understanding/understanding.json`; include it in library backups. The read-only web snapshot excludes Understanding documents. Module entry points: [recent work](modules/recent-work/README.md), [Understanding](modules/understanding/README.md), [revision agent](modules/revision-agent/README.md).
 
 ## Portable data
 

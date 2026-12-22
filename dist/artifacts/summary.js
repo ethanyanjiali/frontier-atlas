@@ -12,14 +12,17 @@ export function summaryLabel(item){
 const reasons={
   credit_balance_exhausted:'The API account has no available credits. Add credits, then retry.',
   insufficient_quota:'The API account has no available credits. Add credits, then retry.',
-  'subscription-limit':'Codex subscription usage is limited. Retry after the allowance resets.',
+  'unsupported-input':'The selected model or CLI cannot process these images. Choose a vision model or update the CLI, then retry.',
+  'model-unavailable':'Check the selected model in Settings and retry.',
+  'provider-authentication':'Check the selected provider’s sign-in or API key, then retry.',
+  'subscription-limit':'Subscription usage is limited. Retry after the allowance resets.',
   'codex-unavailable':'Codex is unavailable on this computer.',
-  'not-configured':'Sign in to Codex or configure the selected provider, then retry.',
+  'not-configured':'Set up your selected provider in Settings → LLM provider, then retry.',
   'transcript-unavailable':'No transcript or description was available. The video title and metadata are saved.',
-  'raw-media-deferred':'Raw audio/video processing is planned for a later revision.',
+  'raw-media-deferred':'Use Transcribe to attach text before generating a summary.',
   'pdf-too-large':'This PDF is saved, but exceeds the current 256 MB text-extraction limit.',
-  'no-readable-text':'No readable text was found. Scanned documents need OCR, which is not enabled yet.',
-  'unsupported-format':'The original file is saved. Text extraction for this format is not available yet.',
+  'no-readable-text':'No readable text was found. For a scan, attach a searchable PDF or paste the text.',
+  'unsupported-format':'Atlas saved the original file but cannot extract text from this format.',
   'pdf-unreadable':'The original PDF is saved, but its text could not be extracted.',
   'pdf-timeout':'The original PDF is saved. Text extraction took too long.',
   'image-too-large':'The image is saved, but exceeds the current 32 MB analysis limit.',
@@ -29,6 +32,10 @@ export function summaryView(item){
   const info=item.summaryGeneration;
   let html='';
   if(item.processing?.length)html+=`<p class="artifact-working" role="status"><span class="artifact-spinner" aria-hidden="true"></span>${escape(item.processing.map(task=>({summary:'Generating summary',date:'Estimating date',topics:'Finding topics'}[task]||task)).join(' · '))}</p>`;
+  if(item.source?.calibre&&!item.summary&&!info){
+    const description=item.source.calibre.description;
+    return html+(description?'<h4>Calibre description</h4><p>'+escape(description)+'</p>':'');
+  }
   html+='<h4>Summary</h4>';
   if(item.summary)html+=`<span class="artifact-summary-basis">${escape(summaryLabel(item))}</span><p>${escape(item.summary)}</p>`;
   if(info?.status==='pending')return html+'<p class="artifact-help">Generating from the saved content…</p>';

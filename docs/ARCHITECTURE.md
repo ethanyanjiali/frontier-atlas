@@ -251,3 +251,7 @@ The artifact capture adapter accepts an optional thread flag. The desktop autoFe
 
 ### CLI subscription providers
 Desktop composition registers the same restricted text adapters for generation and conversation. Settings queries account status without exposing raw identity data. No credentials move between providers.
+
+Presentation owns view polling and road animation lifetimes in dist/presentation/activity.js. Desktop supplies read-only power state through preload. Features retain control of active and busy state, data and background jobs.
+
+The server injects the GPT-Transcribe adapter into Artifact Store for audio and video. Artifact Store owns the local FFmpeg extraction, confirmation and supplement write. No capture credential is exposed to the renderer.

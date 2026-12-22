@@ -9,6 +9,7 @@ const signing=signingOptions(),releaseVersion=JSON.parse(await readFile('package
 if(Number(releaseVersion.split('.')[0])>=1&&!signing)throw Error('Atlas 1.0+ public releases require Developer ID signing and notarization.');
 process.env.ATLAS_DESKTOP_OUTPUT=resolve('desktop-builds/release');
 run(process.execPath,['scripts/build-desktop.mjs']);const app=resolve('desktop-builds/release/mac-arm64/Atlas.app');console.log(auditDesktopArchive(join(app,'Contents/Resources/app.asar')));
+if(!(await readFile(join(app,'Contents/Resources/LICENSE'))).equals(await readFile('LICENSE')))throw Error('Packaged license does not match the repository.');
 if(signing){
  verifyPublicSignature(app);
  const submit=resolve('.release/notarize.zip');run('ditto',['-c','-k','--sequesterRsrc','--keepParent',app,submit]);

@@ -109,3 +109,6 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column;he
 #threads .annotation-quote{display:flex;align-items:flex-start;gap:6px;margin-top:6px;color:var(--ui-secondary);font-size:12px}
 #threads .annotation-quote svg{flex:none;width:15px;height:15px;margin-top:1px}
 #threads .annotation-quote span{-webkit-line-clamp:2}
+
+#reader .book-pages{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--ui-line);padding:18px 0;font:14px var(--ui-font);color:var(--ui-secondary)}
+#reader .book-pages button{font:inherit;padding:8px 14px}

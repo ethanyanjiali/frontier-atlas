@@ -1,6 +1,7 @@
 {
   "name": "frontier-atlas",
   "private": true,
+  "license": "LicenseRef-MITNC-1.0",
   "type": "module",
   "scripts": {
     "dev": "node server.mjs",
@@ -47,7 +48,7 @@
     "prosemirror-state": "1.4.4",
     "prosemirror-view": "1.44.4"
   },
-  "version": "1.1.4",
+  "version": "1.2.0",
   "description": "Atlas personal knowledge library",
   "author": "Atlas",
   "main": "desktop/main.mjs",
@@ -57,6 +58,7 @@
     "directories": {
       "output": "desktop-release"
     },
+    "extraResources": ["LICENSE"],
     "files": [
       "desktop/**/*",
       "modules/**/*.mjs",

@@ -116,3 +116,5 @@ Local rendering retains CSS/card structure, computes scales/points from values, 
 A read-only copy of the saved Economy chart fetched eight public series and rendered locally in 1.186 seconds, zero model calls, in one live test. The original chart was not changed. Tests cover CSV/header/date validation, rolling completed months, adjacent CPI, exact Wednesday selection, daily fallback coverage, null gaps, repeated-render line styles, keyboard labels, constrained downloads and atomic failure. No guaranteed network latency or accuracy beyond published source observations is claimed.
 
 2026-12-10: Frame-height messages are handled once by the shared HTML renderer, which checks the originating frame window. Dashboard retains content-sized previews and external-link behavior; Understanding and discussions now reuse the same sizing contract.
+
+The view uses presentation/activity.js pollView to pause refreshes while hidden and reduce polling on battery or in an unfocused window. This only affects display refreshes. Verify with modules/presentation/activity.test.mjs.

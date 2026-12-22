@@ -1,4 +1,4 @@
-# Atlas Electron prototype
+# Atlas desktop app
 
 ## Run and package
 
@@ -9,7 +9,7 @@ First launch opens setup. Open the existing **Data folder containing atlas.json*
 ## Modules and lifecycle
 
 - `main.mjs`: native lifecycle, picker/trust dialogs, menus, safeStorage and backend process; rejects untrusted settings IPC frames.
-- `preload.cjs`: narrow setup IPC only, no general filesystem/IPC bridge.
+- `preload.cjs`: scoped settings, appearance, power and application IPC, no general filesystem/IPC bridge.
 - `backend.mjs`: utility process composition; injects credentials and provider adapters into `startAtlas`, never through argv. Browser code retains existing same-origin feature contracts.
 - `ui/`: setup-only HTML/CSS/JS with local CSP.
 - `modules/desktop`: testable settings/credential namespace rules.
@@ -32,7 +32,7 @@ Offline settings/plugin/library/security tests run in `npm test`. Packaging excl
 
 ## Provider update (0.2.0)
 
-A Settings gear beside the graph's library actions and Cmd/Ctrl+, reopen settings at any time. The LLM provider tab offers Codex, OpenAI API, OpenRouter, Muse, Claude, Gemini and installed private plugins. Each provider has its own credentials, endpoint and model profile. API keys for these new adapters are not configured or live-tested by the developer. Use exact model IDs supporting the requested structured output/images/research features. The optional economical model handles background work; otherwise the selected default is used. New API adapters currently expose vendor-default effort rather than guessing unsupported effort controls.
+A Settings gear beside the graph's library actions and Cmd/Ctrl+, reopen settings at any time. The LLM provider tab offers Codex, Claude Code, Antigravity, Grok Build, OpenAI API, OpenRouter, Muse, Claude, Gemini and installed private plugins. Subscription providers use their signed-in CLI. API providers use separate credentials and model profiles. API keys for these new adapters are not configured or live-tested by the developer. Use exact model IDs supporting the requested structured output/images/research features. The optional economical model handles background work; otherwise the selected default is used. New API adapters currently expose vendor-default effort rather than guessing unsupported effort controls.
 
 Credentials are in one dynamic section with explicit removal and custom keys. Secret values never reappear in the UI and never enter the library. Export the integration developer kit from the App tab to hand a future agent the scaffold, feature contract matrix, types and offline tests. Research+structured responses can require two requests; search services may carry separate charges.
 
@@ -86,7 +86,7 @@ Verification: `modules/desktop/provider-readiness.test.mjs` covers blocked readi
 ### 2026-11-22 — Dashboard window (historical)
 
 Superseded on November 26: the main Dashboard action now opens a same-window host, with nested Escape handling. The standalone route remains supported for compatibility.
-The visualizer's Dashboard action opens `/dashboard.html` as another managed window associated with the same graph runtime, like Study. It retains developer Refresh, authentication and route restoration. The module owns tile layout, discussions and generated visuals, and contributes to busy/quit checks. Dashboards start empty and make model calls only when a tile message is sent. No new release is required to use the local prototype, but the native standalone-window route change requires a local build.
+The visualizer's Dashboard action opens `/dashboard.html` as another managed window associated with the same graph runtime, like Study. It retains developer Refresh, authentication and route restoration. The module owns tile layout, discussions and generated visuals, and contributes to busy/quit checks. Dashboards start empty and make model calls only when a tile message is sent. Changes to native window routes require a local build.
 
 Window titles identify Main, Dashboard, or Study, followed by the graph name; Study also includes its reading title. Native title handling preserves that distinction across page loads and graph renames instead of overriding every surface with the graph name alone. `modules/desktop/window-title.mjs` owns the formatting, with fixture-only unit coverage.
 

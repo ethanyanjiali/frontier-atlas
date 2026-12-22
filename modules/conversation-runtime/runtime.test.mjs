@@ -41,3 +41,17 @@ test('custom conversation providers receive the optional follow-up handshake unc
  const client=createLlmClient({role:'conversation',readConfig:async()=>({provider:'custom',model:'custom'}),providers:{custom:{requiresKey:false,generateText:async(config,request)=>{const messages=await request.getFollowUps();assert.equal(messages[0].text,'Follow-up');await request.acknowledgeFollowUps(messages.map(m=>m.id));return {text:'Included'};}}}});
  const response=await client.generateText({purpose:'discussion.turn',input:'Initial',getFollowUps:async()=>[{id:'queued',text:'Follow-up'}],acknowledgeFollowUps:async ids=>{acknowledged=ids;}});assert.equal(response.text,'Included');assert.deepEqual(acknowledged,['queued']);
 });
+
+test('OpenAI preserves image order and automatically selects detail in both roles',async()=>{
+ const {openaiProvider}=await import('../llm/providers/openai.mjs');
+ const images=['data:image/png;base64,YQ==','data:image/jpeg;base64,Yg=='];
+ for(const factory of [openaiProvider,openaiConversationProvider]){
+  let body;
+  const provider=factory({fetcher:async(url,options)=>{
+   body=JSON.parse(options.body);
+   return Response.json({output:[{content:[{type:'output_text',text:'ok'}]}]});
+  }});
+  await provider.generateText({model:'fixture'},{input:'test',instructions:'fixture',images});
+  assert.deepEqual(body.input[0].content.slice(1),images.map(image_url=>({type:'input_image',image_url,detail:'auto'})));
+ }
+});

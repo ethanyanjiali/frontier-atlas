@@ -143,3 +143,11 @@ test('discard during summary generation keeps the tombstone and ignores the late
  const saved=JSON.parse(await readFile(join(dir,'index.json'),'utf8')).artifacts[item.id];
  assert.ok(saved.deletedAt);assert.equal(saved.inboxState,'discarded');assert.notEqual(saved.summary,'Late summary');assert.equal(store.isBusy(),false);
 }));
+
+test('image capability failure gives safe topic guidance and keeps the original',()=>fixture(async dir=>{
+ const store=await new ArtifactStore(dir,{suggestLinks:async()=>{throw Object.assign(Error('sensitive details'),{code:'unsupported-input'});}}).init();
+ const item=await store.text({text:'Keep this'});await store.settled();
+ const cached=(await store.get(item.id)).topicSuggestions;
+ assert.equal(cached.status,'error');assert.match(cached.reason,/vision model/);assert.doesNotMatch(cached.reason,/sensitive/);
+ assert.equal(await readFile(store.objectPath(item.id),'utf8'),'Keep this');
+}));

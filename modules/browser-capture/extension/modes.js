@@ -15,7 +15,7 @@ export async function saveMode(chrome,tab,mode='auto',options={}){
   if(!['auto','print'].includes(mode))throw Error('Use Save automatically or Print to PDF for a local HTML report.');
   return saveDesktopPage(chrome,tab,options);
  }
- if(mode==='print'&&browserSource(tab.url)==='claude-artifact')return saveDesktopPage(chrome,tab,options);
+ if(mode==='print'&&['claude-artifact','voyager'].includes(browserSource(tab.url)))return saveDesktopPage(chrome,tab,options);
  if(mode==='print'&&sourceUrl.protocol==='https:'&&sourceUrl.hostname==='huggingface.co'&&/^\/spaces\/[^/]+\/[^/]+\/?$/.test(sourceUrl.pathname))return saveDesktopPage(chrome,tab,options);
  if(mode==='auto'){try{return await saveDesktopPage(chrome,tab,options);}catch(error){if(error.code!=='GOOGLE_EXPORT_UNAVAILABLE')throw error;return saveMode(chrome,tab,'scroll-screenshot',{...options,googleFallback:true});}}
  const metadata=captureMetadata(tab),request=options.request||((m)=>nativeRequest(chrome,m));

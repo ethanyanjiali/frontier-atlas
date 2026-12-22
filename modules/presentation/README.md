@@ -23,3 +23,5 @@ Verification: unit tests for persistence, native synchronization, stale reads, f
 The Graph-owned `dist/graph-codeviz-icon.png` is copied unchanged from [Codeviz](https://github.com/ethanyanjiali/codeviz), `desktop/build/icon.png`. It identifies the external app in both linked-node badges and connection controls; it does not replace Atlas branding or topic glyphs. The local asset works offline and keeps its original colors in both themes.
 
 2026-12-10: isolated button-theme fixture checks production styles across six surfaces in light/dark and hover states, including Workspace-hosted discussion send/attach controls. Host color rules must be scoped to host-owned buttons; filled controls retain paired foreground/background tokens.
+
+dist/presentation/activity.js exports animateRoads(graph) and pollView(callback, interval, {active, busy}). Roads stop on blur, hide or inactivity. Polling returns a cleanup function and stops while hidden. Inactive panels skip requests. Focused busy panels keep the normal cadence. Older shells without battery information use battery intervals. See activity.test.mjs.

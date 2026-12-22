@@ -1,6 +1,6 @@
 # Atlas documentation map
 
-Current-behavior checkpoint: December 9, 2026. This documents the local working tree, not a newly published release. Desktop, Chrome capture and Mobile Reader have separate version/release lifecycles. Check the exact installed build before recording a demonstration.
+Current-behavior checkpoint: December 19, 2026. This documents the local working tree, not a newly published release. Desktop, Chrome capture and Mobile Reader have separate version/release lifecycles. Check the exact installed build before recording a demonstration.
 
 ## For users, writers and video creators
 
@@ -14,7 +14,7 @@ Current-behavior checkpoint: December 9, 2026. This documents the local working 
 - [Architecture](ARCHITECTURE.md): ownership, injected interfaces, public events and portable UI styling.
 - [Storage](STORAGE.md): canonical library layout, isolation, transfer and recovery.
 - [Testing](TESTING.md): commands and detailed regression coverage.
-- [Latest review](REVIEW-2026-12-09.md): findings, verification and outstanding work.
+- [Latest review](REVIEW-2026-12-19.md): findings, verification and outstanding work.
 - [Provider plugin contract](../modules/provider-plugins/README.md) and [exportable developer kit](../examples/private-provider/README.md).
 - [Google Drive source kit](../examples/google-drive/README.md) and [Inbox producer kit](../examples/inbox-integration/README.md).
 - [Google Docs capture troubleshooting](GOOGLE-DOCS-TROUBLESHOOTING.md): separate browser export from source-plugin failures without sharing private documents.

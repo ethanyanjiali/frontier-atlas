@@ -24,6 +24,7 @@ const evidenceKey=item=>JSON.stringify([item.sha256,item.contentKey,(item.source
 export const FILE_LIMIT=256*1024*1024;
 
 function threadInfo(result){
+ if(result.commentCount)return {commentCount:result.commentCount,...(result.threadSize?{threadSize:result.threadSize}:{})};
  if(result.threadSize)return {threadSize:result.threadSize};
  if(result.threadExpected)return {threadExpected:result.threadExpected};
  return {};
@@ -43,7 +44,7 @@ export class ArtifactStore {
     if(!resume)return this;
     let patched=false;
     // Retry failures from the former 20 MiB cap once, without blocking startup on models.
-    for(const item of Object.values(this.data.artifacts))if(this.titles&&!item.deletedAt&&item.mimeType==='application/pdf'&&item.size<=FILE_LIMIT&&item.summaryGeneration?.reason==='pdf-too-large'&&!item.pdfExtractionRecoveryVersion){
+    for(const item of Object.values(this.data.artifacts))if(this.titles&&!item.deletedAt&&!item.source.calibre&&item.mimeType==='application/pdf'&&item.size<=FILE_LIMIT&&item.summaryGeneration?.reason==='pdf-too-large'&&!item.pdfExtractionRecoveryVersion){
       item.pdfExtractionRecoveryVersion=1;item.summaryGeneration={status:'pending'};
       if(item.titleGeneration?.method!=='manual')item.titleGeneration={status:'pending',method:'source'};
       if(this.suggestLinks&&!item.topicSuggestions?.suggestions?.length)item.topicSuggestions={status:'pending'};
@@ -71,7 +72,7 @@ export class ArtifactStore {
   }
   processing(item){return [...(this.activeJobs.has(item.id)||item.summaryGeneration?.status==='pending'||item.titleGeneration?.status==='pending'?['summary']:[]),...(this.dateJobs.has(item.id)?['date']:[]),...(this.suggestionTasks.isPending(item.id)||item.topicSuggestions?.status==='pending'?['topics']:[])];}
   present(item){const processing=this.processing(item);return {...structuredClone(item),...(processing.length?{processing}:{})};}
-  async all({deleted=false,includeInbox=false}={}){await this.queue;return structuredClone(Object.values(this.data.artifacts).filter(item=>!!item.deletedAt===deleted&&(deleted||includeInbox||item.inboxState!=='pending')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(item=>this.present(item)));}
+  async all({deleted=false,includeInbox=false}={}){await this.queue;return structuredClone(Object.values(this.data.artifacts).filter(item=>!!item.deletedAt===deleted&&(deleted||includeInbox||item.inboxState!=='pending')).sort((a,b)=>(b.textEditedAt||b.createdAt).localeCompare(a.textEditedAt||a.createdAt)).map(item=>this.present(item)));}
   async get(id){await this.queue;const item=this.data.artifacts[id];if(!item||item.deletedAt)throw new HttpError('Artifact not found.',404);return this.present(item);}
   remove(id){return this.commit(items=>{const item=items[id];if(!item)throw new HttpError('Artifact not found.',404);item.deletedAt??=new Date().toISOString();return item;});}
   async restore(id){const item=await this.commit(items=>{const item=items[id];if(!item)throw new HttpError('Artifact not found.',404);delete item.deletedAt;return item;});if(item.titleGeneration?.status==='pending'||item.summaryGeneration?.status==='pending')this.scheduleTitle(item);if(item.pdf?.status==='pending'&&this.makePdf)this.schedulePdf(item);return item;}
@@ -110,7 +111,8 @@ export class ArtifactStore {
   isBusy(){return this.jobs.size>0;}
   async settled(){while(this.jobs.size)await Promise.allSettled([...this.jobs]);}
   async put(stream,input,{mimeType='application/octet-stream',filename='artifact',source={type:'upload'},limit=FILE_LIMIT,stageInbox=false,sourceEventDate,attachments=[]}={}){
-    if(/^(audio|video)\//.test(mimeType)||/\.(?:mp4|mov|mkv|webm|mp3|wav|m4a|flac|avi|ogg)$/i.test(filename)){if(stream.method)stream.resume();else stream.destroy?.();throw new HttpError('Raw audio/video uploads are deferred. Add a YouTube link or upload a transcript instead.',415);}
+    if(source.type==='upload'&&!/^audio\//.test(mimeType)&&/\.(mp3|wav|m4a|flac|aac|ogg|opus|aiff?|caf|amr)$/i.test(filename))mimeType='audio/'+filename.split('.').pop().toLowerCase();
+    if(/^video\//.test(mimeType)||(!/^audio\//.test(mimeType)&&/\.(?:mp4|mov|mkv|webm|avi)$/i.test(filename))||(source.type!=='upload'&&/^audio\//.test(mimeType))){if(stream.method)stream.resume();else stream.destroy?.();throw new HttpError('Add videos as supplemental files. For audio, upload a local file.',415);}
     const fields=metadata(input,String(filename).slice(0,300)),id=randomUUID(),path=this.objectPath(id),temp=path+'.tmp';
     let captured=[];let size=0;const hash=createHash('sha256');
     const count=new Transform({transform(chunk,encoding,callback){size+=chunk.length;if(size>limit)return callback(new HttpError(`Artifact exceeds the ${Math.floor(limit/1024/1024)} MB capture limit.`,413));hash.update(chunk);callback(null,chunk);}});
@@ -135,7 +137,7 @@ export class ArtifactStore {
       return saved;
     }catch(e){await removeCapturedAttachments(this.directory,captured);await unlink(temp).catch(()=>{});await unlink(path).catch(()=>{});throw e;}
   }
-  addSupplement(id,stream,input){return addSupplement(this,id,stream,input);}
+  addSupplement(id,stream,input,options){return addSupplement(this,id,stream,input,undefined,options);}
   removeSupplement(id,key){return removeSupplement(this,id,key);}
   createNote(input){return createNote(this,input);}
   readNote(id,version){return readNote(this,id,version);}
@@ -207,11 +209,13 @@ export class ArtifactStore {
   async refetchSource(id,{requireX=false,thread=false}={}){
     const original=await this.get(id);
     if(original.source?.note||!/^https?:\/\//i.test(original.source?.originalUrl||''))throw new HttpError('This artifact has no source URL to refetch.');
-    thread=thread||!!original.source.threadSize;
+    const savedThreadSize=(thread||original.source.commentCount)?original.source.threadSize:undefined;
+    thread=thread||!!original.source.threadSize||!!original.source.commentCount;
     if((thread||requireX)&&!['x-oembed','x-api'].includes(original.source.captureMethod))throw new HttpError('This action supports saved X posts only.');
     if(this.activeJobs.has(id)||this.dateJobs.has(id)||this.pdfJobs.has(id))throw new HttpError('Wait for current analysis or PDF capture to finish.',409);
-    let result;try{result=await this.capture(original.source.originalUrl,{thread});}catch(error){throw captureFailure(error);}
-    if(thread&&(!result.threadSize||result.threadSize<(original.source.threadSize||2))){result.stream.destroy();throw new HttpError('Could not verify the full thread. Saved copy unchanged.',409);}
+    let result;try{result=await this.capture(original.source.originalUrl,{thread,savedThreadSize});}catch(error){throw captureFailure(error);}
+    if(original.source.commentCount&&!(result.commentCount>=original.source.commentCount)){result.stream.destroy();throw new HttpError('Fewer replies available. Saved copy unchanged.',409);}
+    if(thread&&(original.source.threadSize||!result.commentCount)&&!(result.threadSize>=(original.source.threadSize||2))){result.stream.destroy();throw new HttpError('Could not verify the full thread. Saved copy unchanged.',409);}
     if((requireX||original.source.captureMethod==='x-api')&&result.captureMethod!=='x-api'){result.stream.destroy();throw new HttpError('Configure X_BEARER_TOKEN before fetching full content.');}
     const chunks=[];let size=0;for await(const chunk of result.stream){const bytes=Buffer.from(chunk);size+=bytes.length;if(size>100*1024*1024)throw new HttpError('Source response too large.');chunks.push(bytes);}
     if(!size)throw new HttpError('Source returned empty content. Previous capture retained.');

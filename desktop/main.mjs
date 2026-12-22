@@ -25,7 +25,7 @@ import {initializeDebugProfile} from './debug-session.mjs';
 import {discoverModels,modelChoices} from '../modules/desktop/model-discovery.mjs';
 import {codexModelCatalog} from '../modules/llm/model-catalog.mjs';
 import {providerDefinitions,prepareProviderSettings} from '../modules/desktop/providers.mjs';
-import {app,autoUpdater,BrowserWindow,webContents,nativeTheme,Menu,Notification,dialog,ipcMain,shell,safeStorage,session} from 'electron';
+import {app,powerMonitor,autoUpdater,BrowserWindow,webContents,nativeTheme,Menu,Notification,dialog,ipcMain,shell,safeStorage,session} from 'electron';
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFile,writeFile,unlink,access,mkdir,cp} from 'node:fs/promises';
@@ -70,6 +70,9 @@ async function boot(){
  session.defaultSession.webRequest.onBeforeSendHeaders((details,callback)=>{const contents=details.webContentsId&&webContents.fromId(details.webContentsId),owner=contents&&BrowserWindow.fromWebContents(contents);const runtime=owner&&windowSessions.get(owner);if(runtime?.origin&&new URL(details.url).origin===runtime.origin)details.requestHeaders['X-Atlas-Session']=runtime.token;callback({requestHeaders:details.requestHeaders});});
  window=createWindow();
  nativeTheme.on('updated',()=>{for(const target of BrowserWindow.getAllWindows())if(!target.isDestroyed())target.setBackgroundColor(nativeTheme.shouldUseDarkColors?'#101218':'#f4f5f8');});
+ ipcMain.handle('atlas:on-battery',event=>{trustedApp(event);return powerMonitor.isOnBatteryPower();});
+ const notifyPower=()=>{for(const w of BrowserWindow.getAllWindows())if(!w.isDestroyed())w.webContents.send('atlas:power-changed',powerMonitor.isOnBatteryPower());};
+ powerMonitor.on('on-ac',notifyPower);powerMonitor.on('on-battery',notifyPower);
  ipcMain.handle('atlas:appearance',event=>{trustedApp(event);return nativeTheme.themeSource;});
  ipcMain.handle('atlas:set-appearance',async(event,value)=>{trustedApp(event);const saved=await settingsStore.updateAppearance(value);nativeTheme.themeSource=saved;for(const target of BrowserWindow.getAllWindows())if(!target.isDestroyed())target.webContents.send('atlas:appearance-changed',saved);return saved;});
  ipcMain.handle('atlas:open-settings',event=>openSettings(trustedApp(event)));

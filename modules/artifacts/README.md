@@ -397,7 +397,7 @@ Live verification after the contract correction used the configured Codex conver
 
 ### Added sorting and Excerpts (2026-11-29)
 
-Artifact Store's sort icon (**Newest saved first**) toggle switches from the publication/event timeline to descending immutable `createdAt` capture time. Later edits and enrichment do not move an artifact. The toggle changes only presentation and retains filtering and selection.
+Artifact Store's sort icon (**Newest saved first**) toggle switches from the publication/event timeline to descending immutable `createdAt` capture time. A saved text revision uses its own edit time in both modes. Metadata changes and enrichment do not move an artifact. The toggle changes only presentation and retains filtering and selection.
 
 **Excerpts**, beside Add artifact in the header, opens a searchable quote list across active artifacts in this graph, newest highlights first; the list renders 40 entries at a time with Show more. `dist/artifacts/excerpts.js` consumes the public Study excerpt endpoint and a supplied active-artifact ID list, never Study storage. Quotes are escaped and links reopen Study at the original annotation. Notes and AI questions are excluded unless the passage was explicitly highlighted separately. Trash/inbox drafts are not included. `added-recency.test.mjs` verifies sorting independently of publication and update timestamps.
 
@@ -573,7 +573,7 @@ From a saved PDF, EPUB or book, click the books icon beside Study. Atlas fixes t
 For library-wide browsing, open **Artifact Store → Calibre → Choose library** and choose the folder that contains metadata.db. Search by title or author and select a book. With **Match by file or create artifact**, you can optionally link an existing topic. Selecting a specific artifact clears that choice. Click **Link book** to confirm. Manage topics for linked books on the artifact page. Reopen a linked book with **Open Study** or select **Check for new formats** to snapshot a newer edition. Existing topic links remain intact. KFX and other formats are visible in the list. Atlas reads EPUB and PDF only.
 
 - `calibre.mjs` owns the installation-local locator, picker and serialized catalogue/link operations. `dist/artifacts/calibre.js` owns the dialog. `calibreLibrary({configDirectory,ready,getNodes,chooseFolder?})` exposes the request handler, busy and settled hooks. The native folder picker is the sole source of new filesystem paths. The renderer supplies UUIDs and an optional existing graph topic ID.
-- GET `/api/calibre/list` returns library identity, book IDs, titles, authors, format names and linked artifact IDs. POST `/api/calibre/connect` opens the macOS chooser. Atlas queries a private temporary copy of the SQLite catalogue using read-only Node SQLite. Download cloud-only files in Finder. If the catalogue has an active journal or changes during copying, close Calibre and retry. Limits are 256 MiB of metadata and 100,000 format rows.
+- GET `/api/calibre/list` returns library identity, book IDs, titles, authors, format names and linked artifact IDs. POST `/api/calibre/connect` opens the macOS chooser. Atlas queries a private temporary copy of the SQLite catalogue using read-only Node SQLite. Atlas requests cloud-only metadata.db automatically on macOS. If the catalogue has an active journal or changes during copying, close Calibre and retry. Limits are 256 MiB of metadata and 100,000 format rows.
 - POST `/api/calibre/link` accepts `{libraryId,bookId,artifactId?,nodeId?}` and returns `{artifactId,warnings}`. Atlas snapshots only the selected work's usable EPUB and PDF, reusing a matching SHA-256 in this graph. Multiple matching artifacts require explicit selection. A known library/book UUID pair takes precedence over paths and titles. Changed editions receive new attachment keys. Trashed links must be restored. Newly created books skip automatic enrichment. Alternate Calibre formats stay separate from combined document extraction.
 - `epub.mjs` uses yauzl and Cheerio to project the spine to UTF-8 text, chapter offsets, local raster references and internal links. Navigation labels prefer EPUB 3 TOC, then EPUB 2 NCX, then headings or document titles. One text-bearing spine item forms one section. Atlas normalizes whitespace and anchors selections in the saved projection. It never serves publisher HTML as a reader document or fetches remote images. Unsupported references are reported. Limits include 64 MiB per EPUB, 5,000 ZIP entries, 150 MiB expanded, 1,000 spine items, 1,000 figures and two million UTF-16 units. PDF fallback uses existing extraction limits.
 - `artifactStudySources` exposes format choice, source snapshots and hash-bound raster figures. Unsupported or protected books need a usable alternate format. Missing cloud files can be retried by linking again. Verification uses `node --test modules/studies/calibre.test.mjs` and the isolated Electron check in `scripts/desktop-calibre-smoke.mjs`.
@@ -609,3 +609,42 @@ The **X** toolbar button for Fetch, Retry or Refresh calls POST `/api/artifacts/
 Verify with `node --test modules/artifacts/{routes,x-api}.test.mjs modules/library/project-sync.test.mjs` and `./node_modules/.bin/electron scripts/desktop-writing-smoke.mjs`. The fixtures cover rich paste, editing and conflicts, live project reads, timeline links, six-part X capture with photos and preservation after a failed refresh. No live provider is required.
 
 Chrome print uploads can supply a validated publisher publication timestamp. Atlas records it as a source date during the upload, independent of model enrichment.
+
+### Media transcription
+Use Link / file to upload audio directly, or add an audio or video supplement. On the saved recording, choose Transcribe, select Mandarin or English and review the estimated USD charge. The desktop needs FFmpeg and ffprobe in a standard Homebrew or system bin directory and a separate OpenAI audio transcription key under Settings → LLM provider → Source credentials. Restart after adding the key.
+
+GET /api/artifacts/:id/media-transcript/:attachmentKey probes the first audio track locally. The primary recording uses its content key or artifact ID. POST requires confirmed=true, language en or zh, and matching model label, rate and seconds. media-transcript.mjs extracts up to ten minutes per temporary mono WAV, sends audio through the injected GPT-Transcribe adapter and saves a UTF-8 text supplement only after all requests succeed. Supplements carry transcriptOf and transcriptLanguage. Deleting the supplement permits another paid run. Keep Atlas open during processing. A failed run may incur API charges for processed chunks. Normal summary enrichment applies. Run node --test modules/artifacts/media-transcript.test.mjs.
+
+2026-12-19 revision supersedes earlier raw audio upload deferral. Local audio can be the primary artifact. Raw video still uses supplemental files or capture. dist/artifacts/media-transcript.js owns the confirmation dialog. media-audio.mjs isolates local conversion. media-transcript.mjs checks source ownership, price, language and duplicate submissions. See [decisions](../../docs/DECISIONS.md) for billing and provider rationale.
+
+### 2026-12-19 — Topic suggestion failures
+
+suggestion-jobs.mjs maps provider error codes to fixed messages for background and manual suggestions. Retry suggestions requests a fresh result. Existing failures keep their cached message until retried. Topic matching uses up to four inline images, while summary reading batches all supported image sources. Test with node --test modules/artifacts/store.test.mjs modules/artifacts/suggestions.test.mjs.
+
+### 2026-12-19 — Calibre files stored in iCloud
+
+Link book and Check for new formats request local copies of the selected book’s cloud-only EPUB and PDF on macOS. Atlas validates the path and size before requesting a download and again while waiting up to 60 seconds. Atlas requests both formats concurrently and prefers EPUB regardless of completion order. Browsing downloads metadata.db when needed, never the book files. Missing, empty, symlinked, oversized and pending files have separate warnings. If one format succeeds, use Check for new formats later to attach the other without duplicating the book. Verify with node --test modules/artifacts/calibre.test.mjs modules/studies/calibre.test.mjs.
+
+### 2026-12-19 — Book descriptions
+
+On link or format recheck, read the selected Calibre record's optional comments as plain text into source.calibre.description (up to 8,000 characters). The artifact view prefers a saved summary when present. Adding or removing supplements to linked books leaves that description and summary intact and skips automatic generation. Study source choices mark linked PDFs with book=true so even a PDF Study created before linking can open without AI organization.
+
+### 2026-12-19 — Text revision time
+
+A successful text edit commits textEditedAt alongside updatedAt and the new content key. Capture and event dates stay intact. The Store detail shows Last edited and the Store and topic timelines label the edit in local time. The list API and Workspace also use this timestamp. Older revisions without it retain their original ordering until the next save because general metadata timestamps cannot establish when the text changed.
+
+### 2026-12-20 — Reopen the saved Calibre library
+
+Only a successful catalogue response without a library ID shows setup instructions. A failed initial read offers Retry against the saved locator. Change library remains a separate explicit action. The isolated desktop Calibre smoke test checks recovery without a folder picker after a simulated iCloud delay.
+
+### 2026-12-20 — Active Calibre topic choices
+
+The picker and link handler use the same activeTopics projection in dist/artifacts/active-topics.js. Only topics reachable from an active root are selectable. The handler checks current graph membership after format downloads and returns 409 for stale choices. Existing links survive archival and are available on restoration. The Calibre tests cover archived ancestors, deleted topics and restoration. The desktop smoke test checks the visible choices.
+
+### 2026-12-21 — Inbox promotion, X replies and Reflection figures
+
+The mounted artifact view reloads its record on a matching atlas:inbox-kept event to restore saved actions. Toolbar focus outlines are inset to fit scroll containers.
+
+The manual X action checks for a numbered thread first. Ordinary posts and already complete, reverified threads can include up to 50 recent direct replies to the root from a single X recent search. Replies are text only, verified by parent ID, deduplicated and attributed separately in atlas.x.v1 comments and source.commentCount. Automatic thread discovery never initiates comment collection. Empty searches and failed verification retain the saved copy. See x-api.test.mjs.
+
+Reflection blog interactive figures are captured for reading PDFs on Macs with Google Chrome. reflection-figures.mjs permits only same-origin, exact chart paths with no redirects, bounded responses and up to 16 charts. Chrome uses a disposable profile, offline targets and sandboxed script-only frames with a restrictive content policy. No publisher script runs in Atlas or the PDF. The saved PDF shows static figures. Missing Chrome, failed loads or empty renders produce missing-image notices. Verify with reflection-figures.test.mjs and inspect a public reading PDF to check chart dimensions.

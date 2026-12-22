@@ -1,3 +1,4 @@
+import {mediaKind,transcribeButton,transcribeMedia} from './media-transcript.js';
 import {editText,writeIcon} from './writing.js';
 import {renderMarkdown} from '../discussions/vendor/markdown.js';
 // Supplemental files share one artifact; uploading never creates another card.
@@ -18,6 +19,15 @@ export function mountSupplements({after,item,api,onSaved}){
    if(saved)await onSaved(saved);
   }finally{setBusy(false);}
  }
+ function addTranscribe(container,file){
+  const button=transcribeButton(file,async()=>{
+   if(busy||readOnly())return;
+   setBusy(true);
+   try{await transcribeMedia({file,item,api,onSaved,readOnly});}finally{setBusy(false);}
+  });
+  mutations.push(button);container.append(button);
+ }
+ if(mediaKind(item))addTranscribe(root,{...item,key:item.contentKey||item.id});
  const heading=document.createElement('h4');heading.textContent=(item.source.attachments||[]).some(file=>!file.supplemental)?'Saved images & files':'Supplemental files';root.append(heading);if((item.source.attachments||[]).some(f=>f.placement==='unpositioned')){const note=document.createElement('p');note.className='artifact-help';note.textContent='X supplied article images without inline positions. They are preserved here; paragraph placement is not inferred.';root.append(note);}
  for(const file of item.source.attachments||[]){
   const section=document.createElement('section');section.className='artifact-supplement';
@@ -37,6 +47,7 @@ export function mountSupplements({after,item,api,onSaved}){
   const url='/api/artifacts/'+encodeURIComponent(item.id)+'/attachment/'+encodeURIComponent(file.key);
   const label=document.createElement('a');label.href=url+'?download';label.textContent=file.filename;label.className='artifact-supplement-name';section.append(label);
   if(file.sourceUrl){const source=document.createElement('a');source.href=file.sourceUrl;source.textContent='Source ↗';source.target='_blank';source.rel='noopener noreferrer';section.append(source);}
+  if(mediaKind(file))addTranscribe(section,file);
   if(file.mimeType==='application/pdf'){const frame=document.createElement('iframe');frame.src=url+'#navpanes=0';frame.title='Supplement: '+file.filename;frame.loading='lazy';section.append(frame);}
   else if(/^image\/(png|jpeg|gif|webp|avif)$/.test(file.mimeType)){const img=document.createElement('img');img.src=url;img.alt=file.alt||file.filename;img.loading='lazy';section.append(img);}
   else if(/^audio\//.test(file.mimeType)){const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=url;audio.style.width='100%';section.append(audio);}
@@ -75,7 +86,7 @@ export function mountSupplements({after,item,api,onSaved}){
  const button=document.createElement('button');button.type='button';button.className='artifact-button';button.textContent='＋ Add supplemental files';button.onclick=()=>input.click();
  const addText=document.createElement('button');addText.type='button';addText.className='artifact-button artifact-add-text';
  addText.innerHTML=writeIcon+' Add text';addText.onclick=()=>compose();
- const hint=document.createElement('p');hint.className='artifact-help';hint.textContent='Drop PDFs, images, or other files here. Summary updates with the original and supplemental content.';
+ const hint=document.createElement('p');hint.className='artifact-help';hint.textContent=item.source?.calibre?'Drop PDFs, images, or other files here. The book description stays unchanged.':'Drop PDFs, images, or other files here. Summary updates with the original and supplemental content.';
  const status=document.createElement('p');status.setAttribute('role','status');control.append(button,addText,input,hint,status);root.append(control);mutations.push(button,addText);
  async function upload(files){
   if(busy||readOnly())return;

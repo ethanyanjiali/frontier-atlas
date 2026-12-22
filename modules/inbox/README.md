@@ -97,3 +97,8 @@ Verification: `local-intake.test.mjs`, `app-drafts.test.mjs`, library catalog te
 ### Reader and intake fixes — 2026-12-10
 
 Codeviz intake accepts eventDate and bounded documentMetadata.createdAt/modifiedAt plus exportedAt. A valid source event date is saved atomically before background enrichment with method source and estimated false; invalid dates are ignored. Export time never supplies the event date, and manual edits still win. Markdown retry identity ignores the Codeviz export-time header while preserving the first saved original bytes. Tests cover retries, Keep, invalid dates and enrichment/manual precedence.
+
+The view uses presentation/activity.js pollView to pause refreshes while hidden and reduce polling on battery or in an unfocused window. This only affects display refreshes. Verify with modules/presentation/activity.test.mjs.
+
+### 2026-12-21 — Keeping an open draft
+After successful promotion the view emits atlas:inbox-kept with detail.id set to the artifact ID from the receipt before it disappeared. The general artifact change event still refreshes lists. Failed requests never announce a promotion. Covered in view.test.mjs.

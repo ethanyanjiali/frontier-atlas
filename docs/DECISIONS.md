@@ -560,3 +560,38 @@ Use portable Markdown for rich writing so existing project readers can use new n
 
 ### CLI account isolation
 Keep subscription IDs separate from API providers. Use the local signed-in CLI in an empty workspace with restricted tool access. Omit native browsing and reject unsupported image requests explicitly to avoid billing fallback and misleading source coverage.
+
+## 2026-12-19 — Reduce idle work and bound tile re-layout
+
+Pause decorative road movement after interaction and slow idle polling to avoid continuous rendering and unnecessary requests. Keep background processing independent. Preserve major hubs on dense maps and reject re-layout candidates that would force a large zoom change.
+
+## 2026-12-19 — Explicit paid transcription for saved media
+
+Use GPT-Transcribe for saved audio and video. The initial prototype used Whisper. [OpenAI recommends GPT-Transcribe for recordings](https://developers.openai.com/api/docs/guides/speech-to-text) and [lists Whisper for retirement on February 26, 2027](https://developers.openai.com/api/docs/deprecations). At the review date the price was $0.0045 per minute versus $0.006. Preserve the separate timestamped Whisper path for Photos / audio draft review until segment timing has a tested replacement.
+
+Allow direct audio uploads and attachments. Keep video capture and supplemental video files under the owning artifact. Opening a file never authorizes paid transcription. Show the duration, provider and estimate, then require explicit Mandarin or English selection and confirmation. Revalidate the quote before billing. Extract audio locally to avoid uploading video frames or private filenames. Keep credentials separate from chat subscriptions.
+
+Use a UTF-8 text supplement to reuse existing readers, summary generation and project context. Keep the original intact. Bind duplicates to the source object and language. No partial file or automatic paid retry after failure. A failed later chunk can still incur charges for earlier requests.
+
+Keep the dialog, local FFmpeg work, recording adapter and artifact writes separate. The server composes them so a future provider change cannot silently change the approved price or require a storage migration.
+
+## 2026-12-19 — Keep visual evidence with the selected provider
+
+Text-only subscription adapters previously rejected a whole topic request before generation whenever a saved image was present. Send native image blocks over stdin using Claude Code stream JSON or ACP for Antigravity and Grok Build. Avoid passing images as command arguments, granting file access or silently using a separately billed model. Keep the selected model and reject an incompatible session explicitly. Preserve topic selections on failure and expose only sanitized guidance. Use automatic OpenAI image detail to keep small diagram labels legible where supported.
+
+## 2026-12-19 — Download only selected Calibre formats
+
+Cloud placeholders have a logical file size but no local blocks. Check the size limit independently and request the catalogue from iCloud when opening it. Request book files only during an explicit link or format refresh. Start both transfers together to avoid sequential waits. Preserve the read-only catalogue and per-format fallback so a missing alternate does not prevent reading the available copy.
+
+## 2026-12-19 — Prefer publisher structure for books
+
+Use Calibre descriptions and EPUB navigation instead of automatically summarizing books. Keep offsets in one snapshot for search, notes and passage discussions, but render one spine section at a time and restore a source-bound passage. Large files still incur an initial extraction and snapshot transfer. Unchanged Study polls omit that payload and account for shared thread activity.
+
+## 2026-12-19 — Distinguish text saves from metadata updates
+
+Use textEditedAt as the activity time for a composed artifact across Store, topic timelines and Recent work. Using updatedAt would also promote background enrichment and read or star changes. Preserve captured and publication dates for provenance.
+
+### 2026-12-21 — Preserve clustered maps and source boundaries
+- Pack fallback tiles as rotated subtrees around each capital. An acceptable aspect ratio alone could still leave all children on one side of the root. Recover old shelves without writing graph records.
+- Notify mounted details after Inbox promotion using the stable artifact ID. A list refresh alone leaves draft controls visible.
+- Separate recent X comments from verified author threads. Limit interactive chart rendering to isolated offline copies of recognized Reflection figures because the saved article markup includes captions but no chart pixels.

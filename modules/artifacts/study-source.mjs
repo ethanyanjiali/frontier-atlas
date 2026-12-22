@@ -33,7 +33,7 @@ export function artifactStudySources({ready}){
   async listSources(id){
    const store=await ready,item=await store.get(id);
    const linked=item.source?.calibre;
-   const option=(file,key)=>({key,title:file.mimeType===EPUB?'EPUB · '+file.filename:file.mimeType==='application/pdf'?file.filename:'Artifact text',mimeType:file.mimeType,preferred:!!linked&&linked.preferred===file.sha256});
+   const option=(file,key)=>({key,book:!!linked&&file.mimeType==='application/pdf',title:file.mimeType===EPUB?'EPUB · '+file.filename:file.mimeType==='application/pdf'?file.filename:'Artifact text',mimeType:file.mimeType,preferred:!!linked&&linked.preferred===file.sha256});
    return [linked||item.mimeType===EPUB?option(item,''):{key:'',title:'Artifact text'},...(item.source?.attachments||[])
     .filter(a=>[EPUB,'application/pdf'].includes(a.mimeType)&&!a.reviewEvidence)
     .map(a=>linked?option(a,a.key):{key:a.key,title:a.filename,mimeType:a.mimeType})];

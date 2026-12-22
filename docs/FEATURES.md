@@ -1,8 +1,8 @@
 # Atlas feature guide
 
-Updated for Atlas 1.0.0, December 9, 2026. Atlas connects saved sources, topic knowledge, conversations, plans and external projects inside separate graph libraries. This guide is a foundation for user documentation; release availability and validation are recorded in the [release notes](releases/1.0.0.md). For provider and device limitations, see [Compatibility](COMPATIBILITY.md).
+Working tree reviewed December 19, 2026. Atlas connects saved sources, topic knowledge, conversations, plans and external projects inside separate graph libraries. This guide is a foundation for user documentation; see [1.2.0 release notes](releases/1.2.0.md) and [local changes](REVIEW-2026-12-19.md) for availability. For provider and device limitations, see [Compatibility](COMPATIBILITY.md).
 
-## Appearance (local UI refresh, not yet released)
+## Appearance
 
 Use **Appearance** in the graph rail or **Settings → App → Appearance** to choose System, Light or Dark. The desktop choice is shared by its windows. The rail starts with icons; expand it to show names. Tiles retain their layout and branch colors with theme-aware shades. Settings uses a compact sidebar and keeps Save/Cancel visible while the form scrolls. Extension and mobile screens follow their host system appearance.
 
@@ -16,6 +16,8 @@ Use **Appearance** in the graph rail or **Settings → App → Appearance** to c
 | Workspace | Resume recent entities or discussions; switch to Inbox review | Hosts the actual feature-owned details/chat panes, not separate copies of records | [Recent work](../modules/recent-work/README.md) |
 | Navigation | Move between Workspace, Planning, Artifacts, Dashboard and Projects in the same desktop window | Nested Escape handling closes the active surface first. No claim of identical keyboard behavior on mobile | [Workspace](../modules/workspace/README.md), [Desktop](../modules/desktop/README.md) |
 
+The local tile update preserves geometry on renames and tries to reuse placements for nearby moves. Re-layout favors compact alternatives. Drag near an edge to pan. Decorative roads pause when idle.
+
 ## Capture and preserve sources
 
 | Feature / entry | What to demonstrate | Important boundary | Owner |
@@ -26,12 +28,19 @@ Use **Appearance** in the graph rail or **Settings → App → Appearance** to c
 | Add → Photos / audio | Sort pages by filename or drag to reorder, extract, edit, apply glossary suggestions and save; discard unused drafts | Drafts are separate until approval. Images up to 32 MiB are extracted before PDF compression; first extraction generates a title. Audio has separate credentials. Cleanup proposals require Apply | [Import & Review](../modules/import-review/README.md) |
 | Topic suggestions | Generate proposed topic links and explicitly apply selected matches | Model suggestions do not silently reorganize the graph | [Artifacts](../modules/artifacts/README.md) |
 | Artifact actions | Read/star, edit, refetch, download, Trash/Restore and navigate linked topics | Refetch is explicit; opening a saved preview does not fetch the original website | [Artifacts](../modules/artifacts/README.md) |
-| Artifact Store sorting | Toggle calendar/clock mode for artifact event time versus added time | Added time uses creation, not last edit. Search and filters still apply; missing event dates are distinct | [Artifacts](../modules/artifacts/README.md) |
+| Artifact Store sorting | Toggle calendar/clock mode for artifact event time versus added time | Saved text edits use the last edit time in both modes. Other artifacts keep their event or capture time. Search and filters still apply; missing event dates are distinct | [Artifacts](../modules/artifacts/README.md) |
 | Supplemental files | Attach material, read supported formats, delete a supplement, or ask artifact chat to save a passage verbatim | Original capture files cannot be individually deleted. Chat text stays on that artifact, including an unsaved Inbox draft; it does not become a discussion note or publish a draft | [Artifacts](../modules/artifacts/README.md), [Discussions](../modules/discussions/README.md) |
+| Saved audio or video → Transcribe (local update) | Select Mandarin or English and review duration and estimated USD cost before sending audio | Requires FFmpeg and a separately billed OpenAI transcription key. The text file joins the same artifact | [Media transcription](../modules/artifacts/README.md#media-transcription) |
+| Paste text instead / Add text | Write rich text saved as Markdown | A new artifact has its own ID. A supplement belongs to the open artifact | [Artifacts](../modules/artifacts/README.md) |
+| Artifact Store → Calibre | Search by title or author, link to a new or existing artifact and read one EPUB section at a time. Find searches the book and Study resumes at the last passage. Linked books skip automatic AI summaries | Existing PDF and its annotations stay separate. Manage the connection in Settings → Integrations | [Artifacts](../modules/artifacts/README.md) |
 | Podcast transcript action | Search in the background, inspect a matching candidate, explicitly Add transcript and open its reader | Exact episode only; fetched evidence must support public access and completeness. Unknown/gated/partial candidates are rejected. This does not transcribe audio or guarantee word-perfect transcripts | [Artifacts](../modules/artifacts/README.md) |
 | YouTube captions and chapters | Inspect saved captions and creator-defined chapters in Study | Availability depends on the source. HTML entities are decoded as text; creator chapters must map to preserved source coverage before replacing AI organization | [Artifacts](../modules/artifacts/README.md), [Study](../modules/studies/README.md) |
 
+Settings → Integrations controls Codeviz features. Review local exports in Inbox before keeping them. Enable automatic X thread fetching or use the X action where supported.
+
 ## Learn, discuss and write
+
+Planning, Study and discussions accept queued follow-ups. Active-turn delivery depends on provider support. Use the composer controls for model and effort. In discussions the Codeviz picker is separate from @ sources.
 
 | Feature / entry | What to demonstrate | Important boundary | Owner |
 | --- | --- | --- | --- |
@@ -88,7 +97,7 @@ Project completion: Complete or Abandon can link existing Artifact Store items a
 
 Planning can find Projects by name or through the @ source picker, read their saved status/current summary and timeline, and link that evidence to a task. Project pills reopen the corresponding Project. Reads reflect saved updates; they do not trigger a new agent progress check or independently verify project outputs.
 
-### Navigation and appearance refinements (December 9)
+### Navigation and appearance refinements
 
 Find a node is wider and stays at the top. The expandable navigation rail sits at the right edge, vertically centered; the graph icon below it opens the infrequently used graph chooser. Escape closes that chooser before affecting the selected node. Graph mode separates overlapping cards as you zoom without modifying saved coordinates; Tile geometry is unchanged. Desktop and Chrome share the refreshed connected-tile mark, and extension capture/update/error screens follow system light/dark appearance. Workspace details blend into its canvas.
 

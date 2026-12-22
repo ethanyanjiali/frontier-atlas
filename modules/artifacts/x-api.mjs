@@ -1,11 +1,11 @@
-import {collectThread,threadLength} from './x-thread.mjs';
+import {collectComments,collectThread,threadLength} from './x-thread.mjs';
 import sharp from 'sharp';
 import {readFile} from 'node:fs/promises';
 import {parseEnv} from 'node:util';
 import {Readable} from 'node:stream';
 import {HttpError} from '../../lib/http.mjs';
 export function localXToken(file,{env=process.env}={}){return async()=>{let local={};try{local=parseEnv(await readFile(file,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}return env.X_BEARER_TOKEN??local.X_BEARER_TOKEN??'';};}
-export async function captureXPost(input,id,token,{fetcher=fetch,captureMedia,thread=false,autoThread=false}={}){
+export async function captureXPost(input,id,token,{fetcher=fetch,captureMedia,thread=false,savedThreadSize,autoThread=false}={}){
  const endpoint=new URL('https://api.x.com/2/tweets/'+id);endpoint.searchParams.set('tweet.fields','article,note_tweet,created_at,author_id,attachments,entities');endpoint.searchParams.set('expansions','author_id,attachments.media_keys,article.cover_media,article.media_entities');endpoint.searchParams.set('user.fields','name,username');endpoint.searchParams.set('media.fields','type,url,preview_image_url,alt_text');
  if(thread||autoThread)endpoint.searchParams.set('tweet.fields',endpoint.searchParams.get('tweet.fields')+',conversation_id');
  async function request(endpoint){
@@ -18,7 +18,12 @@ export async function captureXPost(input,id,token,{fetcher=fetch,captureMedia,th
  const payload=await request(endpoint);
  if(payload.data?.id!==id||typeof payload.data?.text!=='string')throw new HttpError('X API did not return the requested post.',502);
  const save=data=>prepareCapture(input,id,endpoint,data,captureMedia);
- if(thread)return save(await collectThread(payload,request));
+ if(thread){
+  const count=threadLength(payload.data);
+  if(!count&&!savedThreadSize)return save(await collectComments(payload,request));
+  const verified=await collectThread(payload,request);
+  return save(savedThreadSize===count?await collectComments(verified,request):verified);
+ }
  const expected=autoThread&&threadLength(payload.data);
  if(!expected)return save(payload);
  // Keep automatic discovery best-effort. Never reduce a previously verified
@@ -49,6 +54,6 @@ async function prepareCapture(input,id,endpoint,payload,captureMedia){
   attachments.push({bytes,mimeType:'image/'+metadata.format,filename:'x-photo-'+(attachments.length+1)+'.'+(metadata.format==='jpeg'?'jpg':metadata.format),sourceUrl:url.href,alt:photo.alt_text||'',mediaKey:photo.media_key,placement:photo.media_key===article?.cover_media?'cover':article?'unpositioned':'post'});
  }catch{throw new HttpError('The X post was found, but an attached photo could not be saved. Retry capture; the previous saved copy is unchanged.',502);}}
  const body=Buffer.from(JSON.stringify({schema:'atlas.x.v1',...payload}));
- if(thread&&body.length>2*1024*1024)throw new HttpError('The thread is too large to preview safely. Saved post unchanged.',413);
- return {...(thread?{threadSize:payload.thread.length+1}:{}),stream:Readable.from([body]),mimeType:'application/json',filename:`x-post-${id}.json`,originalUrl:input,finalUrl:endpoint.href,captureMethod:'x-api',attachments};
+ if((thread||payload.comments)&&body.length>2*1024*1024)throw new HttpError('The discussion is too large to preview safely. Saved post unchanged.',413);
+ return {...(payload.comments?{commentCount:payload.comments.length}:{}),...(thread?{threadSize:payload.thread.length+1}:{}),stream:Readable.from([body]),mimeType:'application/json',filename:`x-post-${id}.json`,originalUrl:input,finalUrl:endpoint.href,captureMethod:'x-api',attachments};
 }

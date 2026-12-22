@@ -205,7 +205,17 @@ test('editor routes preserve artifact identity and separate writing from journal
  assert.equal(a.source.editableText,true);assert.ok(!a.source.note);assert.equal(a.mimeType,'text/markdown');
  assert.equal((await api.list()).length,1);
  await api.update(a.id,{tags:['essay']});
+ await store.commit(items=>{items[a.id].createdAt='2025-01-01T00:00:00.000Z';});
+ const newer=await api.create({...draft,title:'More recent'});
+ await store.commit(items=>{items[newer.id].createdAt='2025-01-02T00:00:00.000Z';});
+ assert.equal((await api.list())[0].id,newer.id);
  const next=await api.reviseText(a,{title:'Revised',text:'An *idea*'});
+ assert.equal(next.createdAt,'2025-01-01T00:00:00.000Z');
+ assert.equal(next.textEditedAt,next.updatedAt);
+ assert.ok(next.textEditedAt>next.createdAt);
+ assert.equal((await api.list())[0].id,a.id);
+ await api.update(a.id,{starred:true});
+ assert.equal((await api.list())[0].textEditedAt,next.textEditedAt);
  assert.equal(a.id,next.id);assert.deepEqual(next.tags,['essay']);assert.deepEqual(next.nodeIds,['topic']);
  assert.equal(next.contentHistory[0].key,a.id);assert.equal((await api.preview(a.id)).text,'An *idea*');
  await assert.rejects(api.reviseText(a,draft),{status:409});

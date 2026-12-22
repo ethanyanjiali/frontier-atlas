@@ -33,6 +33,9 @@ export async function extractArtifact(item,path,{maxImages=4,includeImages=true}
   images.push(...(extra.images||[]));imageEvidence.push(...(extra.imageEvidence||[]));
  }
  const combined={...result,text:documents.length?pieces.join('\n\n').slice(0,MAX_CONTEXT_CHARS):result.text,images:images.slice(0,maxImages),imageEvidence,partial:!!documents.length||!!result.partial||imageEvidence.some(i=>i.status!=='provided')};
+ if(result.reason==='raw-media-deferred'&&documents.some(a=>a.transcriptOf===(item.contentKey||item.id))){
+  combined.basis='transcript';delete combined.reason;
+ }
  // Chapter offsets belong to the original text, not the prefixed/combined document.
  if(documents.length){delete combined.chapters;delete combined.chapterSource;delete combined.pageRanges;}
  return combined;

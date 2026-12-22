@@ -77,3 +77,9 @@ The Pages view offers an A–Z icon with a Sort by name tooltip (natural filenam
 ### UI refresh — 2026-12-09
 
 Shared light/dark tokens style drafts, media controls, review text and dialogs. Original media, OCR, pending edits, ordering, discard and save behavior are unchanged. See [shared presentation](../presentation/README.md) for tokens and appearance ownership.
+
+Draft audio imports preserve automatic language detection. OpenAI lists whisper-1 for retirement on February 26, 2027 (https://developers.openai.com/api/docs/deprecations). Review the adapter, timestamp support and video price estimate before migration.
+
+### 2026-12-19 — Separate recorded media from draft timing
+
+transcription.mjs shares authenticated transport and sanitized errors. recordingTranscriber uses GPT-Transcribe with languages[] set to cmn or en. It supplies the model label and price per minute to the server. audioTranscriber remains exported from extraction.mjs for timestamped draft imports. Video and audio artifact transcription does not create an import draft.

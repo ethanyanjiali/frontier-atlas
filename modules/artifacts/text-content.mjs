@@ -24,9 +24,10 @@ export async function reviseText(store,id,input){
    if(!item||item.deletedAt||item.source.type!=='text'||item.source.note||!item.source.editableText)throw new HttpError('Editable text artifact not found.',404);
    if((item.contentKey||id)!==input.baseVersion||item.title!==input.baseTitle)throw new HttpError('This text changed elsewhere. Copy your draft before reopening the latest version.',409);
    const {sha256,size,updatedAt}=item;
+   const textEditedAt=new Date().toISOString();
    item.contentHistory=[...(item.contentHistory||[]),{key:item.contentKey||id,sha256,size,updatedAt,title:item.title}];
    Object.assign(item,{contentKey:key,sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length,title,
-    titleGeneration:{method:'manual',status:'ready'},updatedAt:new Date().toISOString()});
+    titleGeneration:{method:'manual',status:'ready'},updatedAt:textEditedAt,textEditedAt});
    delete item.topicSuggestions;
    if(item.summaryGeneration?.method!=='manual'){
     delete item.summary;

@@ -12,7 +12,7 @@ The project currently declares marketing version 0.1.5; this is not verification
 - iPad: Topics opens in Tiles, reusing the desktop pure tile allocation/rendering modules. Pan, pinch, fit and zoom; tap opens a topic alongside the map on regular-width screens and in a sheet at compact widths. Tree/search is available too.
 - Topics: direct/descendant artifacts with deduplication, journals, latest approved Understanding (never pending proposals).
 - Artifacts: searchable title/summary, unread/starred filters, saved flags as indicators, source selector for PDFs/images/text/supplements. PDFKit supports crisp zoom, scrolling and text selection. No annotation writes.
-- Understanding/journals: Markdown, sanitized HTML/SVG figures in sandboxed frames. Figures use fixed viewport-height frames in this prototype; advanced desktop visualization types are not yet portable.
+- Understanding/journals: Markdown, sanitized HTML/SVG figures in sandboxed frames. Figures use fixed viewport-height frames. Some desktop visualizations are unavailable on mobile.
 - Workspace: latest 100 saved/kept artifacts and 20 journals. This does not expose Inbox processing; saved topic discussions open from topic details.
 - Settings: choose Data folder, graph picker, manual refresh, last local snapshot time and warnings. This timestamp is not a claim that iCloud has finished synchronizing.
 

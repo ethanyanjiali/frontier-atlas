@@ -63,6 +63,7 @@ test('interrupted processing recovers as a resumable draft',async t=>{const {s,o
 test('audio adapter uses only explicit key, timestamps, glossary prompt and sanitized errors',async()=>{
  let sent;const transcribe=audioTranscriber({readKey:async()=>'',fetchImpl:()=>assert.fail('must not bill')});await assert.rejects(transcribe.extract(Buffer.from('audio'),'audio/wav','test.wav',[]),/transcription key/);
  const configured=audioTranscriber({readKey:async()=>'private-key',fetchImpl:async(url,opts)=>{sent=opts;assert.equal(url,'https://api.openai.com/v1/audio/transcriptions');return {ok:true,text:async()=>JSON.stringify({text:'NVLink',segments:[{start:0,end:2,text:'NVLink'}]})};}});const result=await configured.extract(Buffer.from('audio'),'audio/wav','test.wav',[{term:'NVLink'}]);assert.equal(sent.body.get('prompt'),'NVLink');assert.equal(sent.body.get('response_format'),'verbose_json');assert.equal(result.segments[0].start,0);assert.equal(sent.redirect,'error');
+ assert.equal(sent.body.has('language'),false);
  const bad=audioTranscriber({readKey:async()=>'secret',fetchImpl:async()=>({ok:false,status:403,text:async()=>'secret body'})});await assert.rejects(bad.extract(Buffer.from('x'),'audio/wav','x.wav',[]),e=>!e.message.includes('secret')&&e.message.includes('403'));
 });
 test('LLM extraction is bounded and correction suggestions cannot introduce non-glossary terms',async()=>{

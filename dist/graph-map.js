@@ -21,19 +21,145 @@ export function hubShape(ports,radius=0){
 function walkPath(start,end,allowed){
  const queue=[start],previous=new Map([[start,null]]);for(let i=0;i<queue.length;i++){const key=queue[i];if(key===end){const path=[];for(let p=key;p!==null;p=previous.get(p))path.unshift(p);return path;}for(const next of adjacent(key))if(allowed.has(next)&&!previous.has(next)){previous.set(next,key);queue.push(next);}}return [];
 }
-export function placementSnapshot(layout){return {nodes:layout.nodes.map(n=>({id:n.id,parent:n.parent,q:n.q,r:n.r,ownTiles:[...n.ownTiles]}))};}
+export function placementSnapshot(layout){return {...(layout.compact?{compact:true,...(layout.tight?{tight:true}:{})}:{}),nodes:layout.nodes.map(n=>({id:n.id,parent:n.parent,q:n.q,r:n.r,ownTiles:[...n.ownTiles]}))};}
+// Pack complete subtrees around each capital. Keep the west spoke empty
+// for the incoming road and the east spoke open until the last placement.
+const compactThreshold=150;
+function branchPlacement(nodes,compact,variant=0){
+ const plans=new Map();
+ for(const n of [...nodes].reverse()){
+  const own=new Set(n.hubShape),land=new Set(own);
+  const radius=Math.max(...[...own].map(k=>tileCoords(k)[0]));
+  const children=n.kids.map(id=>plans.get(id)).sort((a,b)=>b.land.size-a.land.size);
+  // Vary only the root order. Child plans are independent of the order
+  // in which their completed territories join the root.
+  if(!n.parent&&variant)children.push(...children.splice(0,variant));
+  const slots=[];
+  const contacts=new Map();
+  function occupy(key){
+   for(const next of adjacent(key))contacts.set(next,(contacts.get(next)||0)+1);
+  }
+  for(const key of land)occupy(key);
+  const lengths=new Map([...own].map(k=>{const [q,r]=tileCoords(k);return [k,distance({q,r},{q:0,r:0})];}));
+  for(const child of children){
+   const shapes=[...child.land].map(tileCoords);
+   const rotated=[];
+   for(let i=0;i<6;i++){
+    rotated.push(shapes.map(([q,r])=>[q,r]));
+    for(const p of shapes)[p[0],p[1]]=[-p[1],p[0]+p[1]];
+   }
+   // Evaluate the projected screen-space envelope of each rotation.
+   function bounds(points){
+    let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+    for(const [x,y] of points){
+     const u=x+y/2,v=y*Math.sqrt(3)/2;
+     l=Math.min(l,u);r=Math.max(r,u);t=Math.min(t,v);b=Math.max(b,v);
+    }
+    return {l,r,t,b};
+   }
+   const base=bounds([...land].map(tileCoords)),boxes=rotated.map(bounds);
+   function spread(i,x,y){
+    const box=boxes[i],u=x+y/2,v=y*Math.sqrt(3)/2;
+    const w=Math.max(base.r,box.r+u)-Math.min(base.l,box.l+u);
+    const h=Math.max(base.b,box.b+v)-Math.min(base.t,box.t+v);
+    return (w+h+Math.max(w,h)*1.5)+Math.max(Math.abs(box.l+u),Math.abs(box.r+u),Math.abs(box.t+v),Math.abs(box.b+v))*2;
+   }
+   const prior=new Map([...own].map(k=>[k,null])),queue=[...own];
+   let best;
+   for(let j=0;j<queue.length;j++){
+    const k=queue[j],[q,r]=tileCoords(k);
+    const depth=prior.get(k)?.depth||0;
+    if(best&&depth>best.depth+2)break;
+    for(let i=0;i<6;i++){
+     const [u,v]=directions[i],a=q+u,b=r+v,key=tileKey(a,b);
+     if(land.has(key)||(n.parent&&!b&&a<0))continue;
+     if(!prior.has(key)){prior.set(key,{from:k,depth:depth+1,length:(prior.get(k)?.length??lengths.get(k))+1});queue.push(key);}
+     const x=q+u*(child.radius+1),y=r+v*(child.radius+1);
+     const length=(prior.get(k)?.length??lengths.get(k))+child.radius+1;
+     // Penalize long routes, including any previously shared road segments.
+     const cost=length+depth+Math.max(0,length-6)**2*.5;
+     // A subtree can turn independently of the direction of its approach.
+     for(let turn=0;turn<(compact&&child.land.size>1?6:1);turn++){
+      const rotation=(i+turn)%6;
+      const score=cost+spread(rotation,x,y)*.8+(n.parent?Math.max(0,-x-y/2-boxes[rotation].l-radius):0);
+      if(best&&score>=best.score+12)continue;
+      if(rotated[rotation].some(([s,t])=>(y+t===0&&((n.parent&&x+s<0)||(x+s>0&&slots.length+1<children.length)))||land.has(tileKey(x+s,y+t))))continue;
+      const road=[];
+      for(let p=k;prior.get(p);p=prior.get(p).from)road.push(p);
+      const cells=rotated[rotation].map(([s,t])=>tileKey(x+s,y+t));
+      if(road.some(p=>cells.includes(p)))continue;
+      // Each shared edge removes two exposed edges. Limit this reward
+      // so an extra contact cannot justify an arbitrarily long connector.
+      let shared=0;
+      for(const cell of cells)shared+=contacts.get(cell)||0;
+      const adjusted=score-Math.min(12,shared*.65);
+      if(!best||adjusted<best.score)best={score:adjusted,depth,x,y,i:rotation,child,road,cells};
+     }
+    }
+   }
+   for(const key of best.road){own.add(key);land.add(key);occupy(key);lengths.set(key,prior.get(key).length);}
+   for(const key of best.cells){land.add(key);occupy(key);}
+   slots.push(best);
+  }
+  plans.set(n.id,{n,own,land,slots,radius});
+ }
+ function place(plan,q,r,turn){
+  function transform(x,y){
+   for(let i=0;i<turn;i++)[x,y]=[-y,x+y];
+   return [q+x,r+y];
+  }
+  Object.assign(plan.n,{q,r,ownTiles:new Set([...plan.own].map(k=>tileKey(...transform(...tileCoords(k)))))});
+  for(const slot of plan.slots)place(slot.child,...transform(slot.x,slot.y),(turn+slot.i)%6);
+ }
+ place(plans.get(nodes[0].id),0,0,0);
+ return placementSnapshot({nodes,compact,tight:compact});
+}
 export function createMap(input,previous=null,clearance={},attempt=0,options={}){
  const children=new Map();for(const n of input){if(!children.has(n.parent))children.set(n.parent,[]);children.get(n.parent).push(n);}
  const sourceRoot=input.find(n=>!n.parent&&!n.archivedAt);if(!sourceRoot)return {nodes:[],index:new Map(),maxDepth:0};
  const nodes=[];function visit(source,depth){if(source.archivedAt)return;nodes.push({...source,depth,kids:[],ownTiles:new Set(),tiles:new Set(),width:148,height:56});for(const child of children.get(source.id)||[])visit(child,depth+1);}visit(sourceRoot,0);
  const index=new Map(nodes.map(n=>[n.id,n])),root=nodes[0];for(const n of nodes)if(n.parent)index.get(n.parent).kids.push(n.id);
  for(const n of [...nodes].reverse())n.branchHeight=n.kids.length?1+Math.max(...n.kids.map(id=>index.get(id).branchHeight)):0;
- for(const n of nodes){const radius=n.depth<=1?Math.max(1,Math.min(3,Math.ceil(n.branchHeight/3)),n.kids.length>6?3:1):n.kids.length>6?2:n.kids.length?1:0;n.hubShape=hubShape(n.kids.length*2+(n.parent?1:0),radius);n.width=148+Math.min(72,Math.round(Math.log2(n.hubShape.size)*13));n.height=56+Math.min(24,Math.round(Math.log2(n.hubShape.size)*5));}
+ // Legacy snapshots retain their original hubs until an explicit Re-layout,
+ // including when restoring an undo entry. New dense maps need fewer spare ports.
+ const dense=previous?.nodes?.length?previous.compact===true:nodes.length>=compactThreshold;
+ const tight=dense&&(!previous?.nodes?.length||previous.tight===true);
+ for(const n of nodes){
+  const count=n.kids.length;
+  const radius=tight?(n.depth<=1?1:0):
+   dense?(n.depth<=1?Math.max(1,Math.min(2,Math.ceil(n.branchHeight/4))):count>2?1:0):
+   n.depth<=1?Math.max(1,Math.min(3,Math.ceil(n.branchHeight/3)),count>6?3:1):count>6?2:count?1:0;
+  n.hubShape=hubShape((tight?count:dense?count+Math.ceil(count/4):count*2)+(n.parent?1:0),radius);
+  n.width=148+Math.min(72,Math.round(Math.log2(n.hubShape.size)*13));n.height=56+Math.min(24,Math.round(Math.log2(n.hubShape.size)*5));}
+ if(!previous&&dense)return createMap(input,branchPlacement(nodes,dense,options.variant??Math.ceil(root.kids.length/2)));
  const occupied=new Map(),saved=new Map((Array.isArray(previous?.nodes)?previous.nodes:[]).filter(n=>n&&typeof n.id==='string').map(n=>[n.id,n]));
  function claim(n,key){occupied.set(key,n.id);n.ownTiles.add(key);for(let p=n;p;p=index.get(p.parent))p.tiles.add(key);}
- // Reuse placements only while the full ancestry is unchanged. Cached presentation is untrusted.
+ // Preserve a moved subtree if the new parent already touches it or a
+ // short road fits in unused cells. Never route through a later cached city.
+ const reconnected=new Set();
+ let reserved;
+ function reconnect(old,parent){
+  if(!Array.isArray(old.ownTiles)||old.ownTiles.length>10000)return false;
+  reserved??=new Set([...saved.values()].flatMap(c=>Array.isArray(c.ownTiles)?c.ownTiles:[]));
+  const target=new Set(old.ownTiles),seen=new Set(parent.ownTiles);
+  let frontier=[...parent.ownTiles].map(key=>({key,route:[]}));
+  for(let gap=0;gap<=3;gap++){
+   const next=[];
+   for(const {key,route} of frontier)for(const cell of adjacent(key)){
+    if(target.has(cell)){for(const k of route)claim(parent,k);return true;}
+    if(seen.has(cell)||occupied.has(cell)||reserved.has(cell))continue;
+    seen.add(cell);next.push({key:cell,route:[...route,cell]});
+   }
+   frontier=next;
+  }
+  return false;
+ }
  const retained=new Set();let validCache=true;
- for(const n of nodes){const old=saved.get(n.id);if(!old||old.parent!==n.parent||(n.parent&&!retained.has(n.parent)))continue;
+ for(const n of nodes){const old=saved.get(n.id);if(!old||(n.parent&&!retained.has(n.parent)))continue;
+   if(old.parent!==n.parent){
+    if(!n.parent||!reconnect(old,index.get(n.parent)))continue;
+    reconnected.add(n.id);
+   }
    if(!Number.isInteger(old.q)||!Number.isInteger(old.r)||Math.abs(old.q)>10000||Math.abs(old.r)>10000||!Array.isArray(old.ownTiles)||old.ownTiles.length>10000){validCache=false;break;}
    if(!old.ownTiles.includes(tileKey(old.q,old.r))){validCache=false;break;}
    for(const key of old.ownTiles){if(!/^-?\d+,-?\d+$/.test(key)||occupied.has(key)){validCache=false;break;}claim(n,key);}if(!validCache)break;
@@ -78,7 +204,8 @@ export function createMap(input,previous=null,clearance={},attempt=0,options={})
      const grandparent=index.get(parent.parent);
      const siblings=nodes.filter(c=>c.parent===n.parent&&Number.isInteger(c.q));
      const score=p=>(options.seed?variation(n.id+":"+p.key)*6:0)+stretchCost(p)+distance(p,parent)*10-(siblings.length?Math.min(...siblings.map(c=>distance(p,c))):0)*2+(grandparent?Math.max(0,distance(parent,grandparent)-distance(p,grandparent))*20:0)-hubAt(n,p.q,p.r).flatMap(adjacent).filter(k=>!occupied.has(k)).length*.01;
-     choices.sort((a,b)=>score(a)-score(b)||a.key.localeCompare(b.key));
+     for(const p of choices)p.cost=score(p);
+     choices.sort((a,b)=>a.cost-b.cost||a.key.localeCompare(b.key));
      // A legal empty capital can still seal another parent's last exit. Check
      // the prospective capital AND its connecting road, without claiming cells.
      // Only the fallback uses this lookahead; valid saved layouts stay unchanged.
@@ -97,10 +224,26 @@ export function createMap(input,previous=null,clearance={},attempt=0,options={})
      frontier=next;if(!frontier.length)break;
    }return false;
  }
- // Retry blocked layouts with a lookahead that preserves an exterior route for
- // every unfinished parent. Keep the original bounded local-clearance fallback;
- // do not inflate the retry budget as the graph grows.
- for(const n of [...nodes].sort((a,b)=>a.depth-b.depth||(options.seed?variation(a.id)-variation(b.id):0)))if(n.parent&&!retained.has(n.id)&&!allocate(n)){if(!options.keepEscape)return createMap(input,null,{},0,{...options,keepEscape:true});if(attempt<24){return createMap(input,null,{...clearance,[n.parent]:(clearance[n.parent]||1)+1},attempt+1,options);}throw Error('Could not allocate a connected territory for '+n.title+'.');}
+ // A recently expanded child can occupy its parent's last free edge.
+ // Release just that branch first. Ancestry validation releases its descendants.
+ const order=[...nodes].sort((a,b)=>a.depth-b.depth||(options.seed?variation(a.id)-variation(b.id):0));
+ for(const n of order)if(n.parent&&!retained.has(n.id)&&!allocate(n)){
+   if(options.localOnly)return null;
+   // A shortcut must never take away the last free edge needed by an edit.
+   if(reconnected.size)return createMap(input,{compact:dense,tight,nodes:previous.nodes.filter(c=>c&&!reconnected.has(c.id))},clearance,attempt,options);
+   if(previous&&attempt<3){
+     const parent=index.get(n.parent);
+     const changed=parent.kids.filter(id=>retained.has(id)&&index.get(id).kids.some(k=>!retained.has(k)));
+     const release=new Set(attempt===0&&changed.length?changed:parent.parent?[parent.id]:parent.kids);
+     const remaining=previous.nodes.filter(c=>c&&!release.has(c.id));
+     if(remaining.length<previous.nodes.length)return createMap(input,{compact:dense,tight,nodes:remaining},{},attempt+1,options);
+   }
+   if(!options.keepEscape)return createMap(input,null,{},0,{...options,keepEscape:true});
+   if(attempt<3)return createMap(input,null,{...clearance,[n.parent]:(clearance[n.parent]||1)+1},attempt+1,options);
+   // A finite search horizon cannot guarantee an exit for every future hub.
+   // Pack whole branches with a reserved route to each parent.
+   return createMap(input,branchPlacement(nodes,dense),{},0,options);
+ }
  // Compact hub cells are reserved before children; no post-layout filler.
  // Gate joins the parent's own land directly to the child's own land.
  for(const n of nodes)if(n.parent){
@@ -125,7 +268,7 @@ export function createMap(input,previous=null,clearance={},attempt=0,options={})
  for(const n of nodes)n.revealScale=n.kids.length?Math.max(...n.kids.map(id=>index.get(id).minScale)):Infinity;
  function thresholds(n,scale=0){n.showScale=scale;n.revealScale=Math.max(n.revealScale,scale);for(const id of n.kids)thresholds(index.get(id),n.revealScale);}thresholds(root);
  const centers=[...root.tiles].map(key=>tileCenter(...tileCoords(key))),minX=Math.min(...centers.map(p=>p.x))-DX/2,minY=Math.min(...centers.map(p=>p.y))-TILE,maxX=Math.max(...centers.map(p=>p.x))+DX/2,maxY=Math.max(...centers.map(p=>p.y))+TILE;
- return {nodes,index,maxDepth:Math.max(...nodes.map(n=>n.depth)),bounds:{x:minX,y:minY,width:maxX-minX,height:maxY-minY},tileCount:root.tiles.size};
+ return {nodes,index,compact:dense,tight,maxDepth:Math.max(...nodes.map(n=>n.depth)),bounds:{x:minX,y:minY,width:maxX-minX,height:maxY-minY},tileCount:root.tiles.size};
 }
 // Label placement is derived from the currently represented territory, never saved geometry.
 export function collapsedAnchor(node){
@@ -184,4 +327,106 @@ export function nextDetailStep(step,direction,view){
   if(ids(view(2**(candidate/2)))!==before)return candidate;
  }
  return step;
+}
+
+// Try alternative placements without risking a much larger fit-to-screen scale.
+export function stretchedMap(map){
+ if(!map.bounds||map.nodes.length<20)return false;
+ const root=map.nodes[0];
+ // The retired shelf fallback placed every other capital below and to
+ // the axial right of the root hub's upper left corner.
+ const radius=Math.max(...[...root.hubTiles].map(k=>tileCoords(k)[0]-root.q));
+ if(root.kids.length>=2&&map.nodes.slice(1).every(n=>n.r>root.r+radius&&n.q>root.q-radius))return true;
+ const {width,height}=map.bounds;
+ return Math.max(width,height)>3.5*Math.min(width,height)&&map.nodes.some(n=>n.roadTiles?.length>24);
+}
+// Count gaps on the occupied hex grid, independent of zoom and label size.
+// A concave empty cell touches at least three occupied edges. Perimeter
+// also catches wider channels where no individual cell is nearly enclosed.
+export function packingMetrics(map){
+ const land=map.nodes[0].tiles,empty=new Map();
+ let perimeter=0,gaps=0,total=0,longest=0;
+ for(const k of land)for(const next of adjacent(k)){
+  if(land.has(next))continue;
+  perimeter++;
+  const count=(empty.get(next)||0)+1;
+  empty.set(next,count);
+  if(count===3)gaps++;
+ }
+ for(const n of map.nodes)if(n.parent){
+  const steps=n.roadTiles.length-1;
+  total+=steps;longest=Math.max(longest,steps);
+ }
+ return {perimeter,gaps,total,longest};
+}
+
+export function alternativeMap(input,before,seed){
+ const snapshot=placementSnapshot(before),root=before.nodes[0];
+ const directions=Object.fromEntries(before.nodes.filter(n=>n.depth===1).map(n=>[n.id,{x:n.x-root.x,y:n.y-root.y}]));
+ const span=m=>Math.max(m.bounds.width,m.bounds.height);
+ const longest=m=>Math.max(...m.nodes.map(n=>n.roadTiles?.length||0));
+ const limits=before.compact?packingMetrics(before):null;
+ function withinLimits(map){
+  if(!limits)return true;
+  const metrics=packingMetrics(map);
+  return Object.keys(limits).every(key=>metrics[key]<=limits[key]);
+ }
+ const acceptable=m=>m&&withinLimits(m)&&(!before.compact||m.bounds.width*m.bounds.height<=before.bounds.width*before.bounds.height)&&!stretchedMap(m)&&Math.max(m.bounds.width/m.bounds.height,m.bounds.height/m.bounds.width)<=Math.max(2.4,span(before)/Math.min(before.bounds.width,before.bounds.height))&&span(m)<=span(before)*1.2&&m.tileCount<=before.tileCount*1.25&&longest(m)<=Math.max(12,longest(before)*1.35);
+ // Keep the main branches on dense maps. Repack small terminal branches first,
+ // then individual leaves if their parent hubs need to stay where they are.
+ function local(variationSeed){
+  for(const height of [1,0,-1]){
+   const nodes=snapshot.nodes.filter(n=>{
+    const city=before.index.get(n.id);
+    if(height===-1)return city.depth<=1||city.kids.length||city.ownTiles.size!==1||
+      adjacent(tileKey(city.q,city.r)).every(k=>root.tiles.has(k));
+    return city.depth<=1||city.branchHeight>height;
+   });
+   if(nodes.length===snapshot.nodes.length)continue;
+   const trial=createMap(input,{compact:before.compact,tight:before.tight,nodes},{},0,{seed:variationSeed,localOnly:true});
+   if(acceptable(trial))return trial;
+  }
+ }
+ if(before.nodes.length>=80){
+  if(before.nodes.length>=compactThreshold){
+   // Compare complete routes after pruning. Only move major hubs for
+   // a measurable improvement, retaining the previous map on ties.
+   const area=m=>m.bounds.width*m.bounds.height;
+   const cost=m=>{
+    const {gaps,perimeter,total,longest}=packingMetrics(m);
+    return gaps*3+perimeter+total+longest**2;
+   };
+   const baseline=cost(before);
+   let best=null,score=Infinity;
+   const count=root.kids.length;
+   for(const variant of new Set([Math.ceil(count/2),0,1,Math.floor(count/2)])){
+    const trial=createMap(input,null,{},0,{variant});
+    if(!acceptable(trial)||span(trial)>span(before))continue;
+    const value=cost(trial);
+    if(value<score&&(value<baseline*.95||area(trial)<area(before)*.9)){
+     best=trial;score=value;
+    }
+   }
+   if(best)return best;
+  }
+  for(let attempt=0;attempt<4;attempt++){
+   const nearby=local((seed+Math.imul(attempt,0x9e3779b9))>>>0);
+   if(nearby)return nearby;
+  }
+ }
+ const fresh=before.nodes.length<compactThreshold?createMap(input,null,{},0,{seed,directions,localOnly:true}):null;
+ if(acceptable(fresh))return fresh;
+ if(before.nodes.length<80)return local(seed)||before;
+ // A completely packed neighborhood has no free cells. Sibling leaves can
+ // exchange positions while preserving every existing route and hub.
+ const byId=new Map(snapshot.nodes.map(n=>[n.id,n]));
+ for(const p of before.nodes){
+  const siblings=p.kids.filter(id=>!before.index.get(id).kids.length&&before.index.get(id).depth>1);
+  if(siblings.length<2)continue;
+  const step=1+((seed>>>0)%(siblings.length-1));
+  const cells=siblings.map(id=>byId.get(id));
+  siblings.forEach((id,i)=>byId.set(id,{...cells[(i+step)%cells.length],id}));
+ }
+ const swapped=createMap(input,{compact:before.compact,tight:before.tight,nodes:[...byId.values()]});
+ return acceptable(swapped)?swapped:before;
 }

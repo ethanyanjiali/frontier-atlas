@@ -107,3 +107,5 @@ User messages accept up to 100,000 characters. Pending messages share a 200,000-
 2026-12-10 — Composer spacing follows the pane width: narrow chats put model/effort on a separate footer row above actions. Empty discussion status/title rows collapse and the welcome prompt uses compact top spacing. Planning uses three layout rows after relocating controls. No conversation or provider behavior changes.
 
 2026-12-11 — Mention pickers share the pure row renderer `dist/mention-view.js` and `presentation/mentions.css`: leading type icon, single-line title and right-aligned readable type. @ inserts a query in the composer; typed mentions do not add a redundant search input. Catalogs, keyboard handling and saved references remain host-owned.
+
+The view uses presentation/activity.js pollView to pause refreshes while hidden and reduce polling on battery or in an unfocused window. This only affects display refreshes. Verify with modules/presentation/activity.test.mjs.

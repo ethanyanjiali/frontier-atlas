@@ -72,7 +72,8 @@
 
 .map-river{pointer-events:none}.river-bank,.river-bed,.river-ripple{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .river-bank{stroke:var(--ui-road-bank);stroke-width:10;opacity:.95}.river-bed{stroke:var(--ui-road-bed);stroke-width:6;opacity:.86}
-.river-ripple{stroke:var(--ui-road-ripple);stroke-width:1.4;stroke-dasharray:12 35;opacity:.65;animation:river-flow 3s linear infinite}
+.river-ripple{stroke:var(--ui-road-ripple);stroke-width:1.4;stroke-dasharray:12 35;opacity:.65;animation:river-flow 3s linear infinite;animation-play-state:paused}
+#graph.flowing .river-ripple{animation-play-state:running}
 .map-river.active .river-bed{stroke:var(--ui-info)}.active>.river-bank{stroke:var(--ui-line)}
 @keyframes river-flow{to{stroke-dashoffset:-47}}
 @media(prefers-reduced-motion:reduce){.river-ripple{animation:none;stroke-dasharray:none;opacity:.2}}

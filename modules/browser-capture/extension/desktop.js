@@ -29,7 +29,7 @@ export async function saveDesktopPage(chrome,tab,{request=message=>nativeRequest
  }
  const pdf=/\.pdf$/i.test(new URL(tab.url).pathname),google=googlePdfUrl(tab.url),browser=browserSource(tab.url);let result;
  if(!local&&!pdf&&!browser){const imported=await sourceProgress(chrome,tab,()=>request({action:'import-url',graphId,url:tab.url}));if(imported.id)return imported.id;if(!imported.unsupported)throw Error('Dedicated source import failed.');}
- if(!local&&!pdf&&!browser&&!google)await recordPublicationDate(chrome,tab,metadata.capture);
+ if(!local&&!pdf&&(!browser||browser==='voyager')&&!google)await recordPublicationDate(chrome,tab,metadata.capture);
  if(local){
   if(!current.active||current.status==='loading')throw Error('Keep the local HTML report open and selected until it finishes loading.');
   result=await printTab(chrome,tab.id);

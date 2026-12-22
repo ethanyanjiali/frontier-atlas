@@ -10,7 +10,7 @@ export function recentWork({ nodes, artifacts, threads, understandings = [] }, {
     return true;
   };
   const active = new Map(nodes.filter(isActive).map((n) => [n.id, n])), sources = new Map(artifacts.filter((a) => !a.deletedAt && a.inboxState !== "pending").map((a) => [a.id, a]));
-  const entries = [...sources.values()].filter(a=>!a.source?.note).map((a) => ({ id: "artifact:" + a.id, type: "artifact", artifactId: a.id, title: a.title, at: a.keptAt || a.createdAt, excerpt: a.summary || "", nodeIds: a.nodeIds.filter((id) => active.has(id)), owner: { type: "artifact", id: a.id } }));
+  const entries = [...sources.values()].filter(a=>!a.source?.note).map((a) => ({ id: "artifact:" + a.id, type: a.textEditedAt ? "text-edit" : "artifact", artifactId: a.id, title: a.title, at: a.textEditedAt || a.keptAt || a.createdAt, excerpt: a.summary || "", nodeIds: a.nodeIds.filter((id) => active.has(id)), owner: { type: "artifact", id: a.id } }));
   for(const a of sources.values())if(a.source?.note)for(const id of a.nodeIds)if(active.has(id))entries.push({id:'note:'+a.id,type:'notes',title:active.get(id).title,at:a.updatedAt,nodeIds:[id],owner:{type:'node',id}});
   for (const t of Object.values(threads)) {
     const messages = t.messages.filter((m) => ["user", "assistant"].includes(m.role));
