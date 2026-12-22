@@ -1,5 +1,53 @@
 [
   {
+    "tag_name": "v1.2.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.2.0",
+    "body": "# Atlas 1.2.0 — Compact maps, media transcripts and better book reading\n\n- Re-layout packs large tile maps into tighter clusters and compares gaps and road lengths. Undo restores your previous map and camera. Renaming a topic leaves its layout intact.\n- Transcribe saved audio and video in English or Mandarin. Review the estimated cost before sending audio to OpenAI. Transcription requires an API key and saves the transcript alongside the original.\n- Read long Calibre books in smaller sections and use the book’s own chapter structure. Atlas requests missing iCloud files when you link a book.\n- Use saved images with supported subscription clients and API models. Kept Inbox items now show the full artifact toolbar immediately.\n- The X button can fetch recent direct replies separately from the author’s post using X API credits. Reading PDFs can include static charts from supported Reflection articles when Chrome is installed.\n- Edited text artifacts move up in recent work. Background polling slows down when views are inactive.\n\nOn an Apple Silicon Mac, open Settings → App and choose Download, install and restart. Save to Atlas 0.7.5 is a separate Chrome extension update.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-1.2.0-mac-arm64.zip",
+        "size": 201267687,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.2.0/Atlas-1.2.0-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.2.0/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 1194,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.2.0/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.2.0/SHA256SUMS"
+      }
+    ]
+  },
+  {
+    "tag_name": "chrome-v0.7.5",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/chrome-v0.7.5",
+    "body": "# Save to Atlas 0.7.5 — Capture Voyager figures\n\nPreserve diagrams and charts from the Voyager article in the saved reading copy. Capture errors now explain when to update Atlas or when a media stream cannot be saved.\n\nExtract the ZIP, replace the files in your existing unpacked extension folder, then select Reload in chrome://extensions. No new permissions are required.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "atlas-chrome-capture-0.7.5.zip",
+        "size": 97313,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.5/atlas-chrome-capture-0.7.5.zip"
+      },
+      {
+        "name": "atlas-chrome-capture-0.7.5.zip.sha256",
+        "size": 97,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/chrome-v0.7.5/atlas-chrome-capture-0.7.5.zip.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.1.4",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.1.4",
     "body": "# Atlas 1.1.4 — Subscription sign-ins and more reliable capture\n\n- Choose Claude Code, Antigravity or Grok Build under Settings → LLM provider after signing in through the corresponding CLI. These adapters handle text, including Atlas discussions and summaries. They do not provide image input or native web search. Your CLI account limits and history settings apply.\n- Claude API requests handle empty turns and interrupted research more reliably.\n- Write formatted notes as artifacts or supplements. Collect supported X threads automatically or from the artifact toolbar.\n- Preserve publication dates supplied by Chrome Capture 0.7.4 when saving printed pages.\n\nUse Settings → App to update, or quit Atlas and replace the app with the unzipped Apple Silicon build. The Chrome extension is a separate download.\n",
