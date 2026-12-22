@@ -26,7 +26,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  };
  handler=createApplication({port,handlers:[compatibility,projectRoutes({ready:Promise.resolve(service)})],assets,readAsset:file=>file==='index.html'?wrapper:readFile(new URL('../dist/'+file,import.meta.url))});
  win=new BrowserWindow({show:false,width:1360,height:950,webPreferences:{sandbox:true,contextIsolation:true}});await win.loadURL('http://127.0.0.1:'+port);const run=s=>win.webContents.executeJavaScript(s);
- const wait=async(expression)=>{for(let i=0;i<120;i++){if(await run(expression))return;await new Promise(r=>setTimeout(r,25));}throw Error('Timed out: '+expression);};
+ const wait=async(expression,attempts=120)=>{for(let i=0;i<attempts;i++){if(await run(expression))return;await new Promise(r=>setTimeout(r,25));}throw Error('Timed out: '+expression);};
  await wait('!!document.getElementById("launch")');await run('document.getElementById("launch").click()');
  await wait('!!document.querySelector("iframe")?.contentDocument?.querySelector(".project-row")');
  const d='document.querySelector("iframe").contentDocument';await wait(`${d}.querySelectorAll('#context-list .source-card').length===2`);
@@ -80,7 +80,8 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  assert.ok(await run(`${d}.querySelector('.check-error time').getAttribute('datetime')`));
  let completeAsk;service.sessions.ask=(...args)=>new Promise(resolve=>{completeAsk=()=>resolve(originalAsk(...args));});
  await run(`${d}.getElementById('retry-progress').click()`);await wait(`${d}.querySelector('.current-state p')?.textContent==='Checking progress…'`);assert.equal(await run(`${d}.querySelector('#detail .check-error')`),null);completeAsk();
- await wait(`${d}.querySelector('.progress-entry')?.textContent.includes('Drafted impact stories')`);service.sessions.ask=originalAsk;assert.equal((await service.store.get(p.id)).progress.at(-1).evidence.client,'codex');
+ // An unfocused Electron window polls running jobs every six seconds.
+ await wait(`${d}.querySelector('.progress-entry')?.textContent.includes('Drafted impact stories')`,360);service.sessions.ask=originalAsk;assert.equal((await service.store.get(p.id)).progress.at(-1).evidence.client,'codex');
 
  // Background completion is visible immediately on reopening, without Refresh.
  await run(`${d}.getElementById('close').click()`);await wait('!document.querySelector(".projects-host").open');
