@@ -56,7 +56,10 @@ app.whenReady().then(async()=>{app.dock?.hide();let w;try{
  assert.equal(await run('getComputedStyle(document.querySelector(".nav-expand")).outlineStyle'),'none');
  const labels=await run('[...document.querySelectorAll(".graph-library-actions>button")].map(b=>b.textContent.trim())');assert.ok(labels.includes('Settings'));assert.ok(labels.includes('Refresh'));assert.ok(labels.every(Boolean),'Every expanded control has a label');
  await writeFile(join(tmpdir(),'atlas-navigation-expanded.png'),(await w.webContents.capturePage()).toPNG());
- w.webContents.focus();w.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'});await run('document.querySelector(".nav-expand").focus()');assert.notEqual(await run('getComputedStyle(document.querySelector(".nav-expand")).outlineStyle'),'none','Keyboard focus remains visible');
+ // Give the hidden test document keyboard focus without activating the user's desktop.
+ w.webContents.debugger.attach();
+ await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+ w.webContents.focus();w.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'});await delay(100);await run('document.querySelector(".nav-expand").focus()');assert.notEqual(await run('getComputedStyle(document.querySelector(".nav-expand")).outlineStyle'),'none','Keyboard focus remains visible');
  assert.equal(await run('document.querySelector(".nav-expand").getAttribute("aria-expanded")'),'true');
  await run('document.dispatchEvent(new CustomEvent("atlas:projects-open"))');await wait('document.querySelector(".projects-host iframe")?.contentDocument?.documentElement?.dataset.appearance==="dark"');
  const frame='document.querySelector(".projects-host iframe").contentDocument';

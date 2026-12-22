@@ -65,7 +65,10 @@ app.whenReady().then(async()=>{app.dock?.hide();try{
  const visual='<style>.layers{display:grid;gap:14px}article{background:#e6efdf;padding:18px;border-radius:12px}h2{color:#355a43}</style><section class="layers"><h2>Inference pipeline</h2><article>Request → Batch scheduler</article><article>GPU execution <pre>launch(kernel, stream);</pre></article><article>Token stream → Client</article></section><script>window.executed=true</script>';
  const markdown='```atlas-html\n'+visual+'\n```';
  await js(w,`import('/discussions/message-view.js').then(({messageHtml})=>{const el=document.createElement('div');el.id='visual-fixture';el.style='position:fixed;right:20px;top:20px;width:600px;background:white;z-index:100';el.innerHTML=messageHtml(${JSON.stringify(markdown)});document.body.append(el);})`);await delay(300);
- const frame=w.webContents.mainFrame.frames.find(f=>f.url==='about:srcdoc');assert.ok(frame);await assert.rejects(frame.executeJavaScript('window.executed'),/Script not run/);assert.equal(await js(w,"document.querySelector('#visual-fixture iframe').contentDocument"),null);assert.equal(await js(w,'window.executed'),undefined);
+ const frame=w.webContents.mainFrame.frames.find(f=>f.url==='about:srcdoc');assert.ok(frame);// The trusted resize script runs under a nonce. The fixture script must stay blocked.
+ assert.equal(await js(w,"document.querySelector('#visual-fixture iframe').getAttribute('sandbox')"),'allow-scripts');
+ assert.equal(await frame.executeJavaScript("document.body.textContent.includes('Batch scheduler')"),true);
+ assert.equal(await frame.executeJavaScript('typeof window.executed'),'undefined');assert.equal(await js(w,"document.querySelector('#visual-fixture iframe').contentDocument"),null);assert.equal(await js(w,'window.executed'),undefined);
  if(process.env.ATLAS_SMOKE_SCREENSHOTS==='1')await writeFile(join(tmpdir(),'atlas-chat-html.png'),(await w.webContents.capturePage()).toPNG());
  console.log('PASS: page reload keeps UI/backend paired; Refresh loads new UI/API and deletes only the supplement; node URL/camera/data preserved, shell edits detected, HTML sandbox isolated.');
  app.once('will-quit',()=>void rm(root,{recursive:true,force:true}));app.quit();
