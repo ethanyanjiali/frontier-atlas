@@ -33,7 +33,7 @@ export async function buildSnapshot({root,dataDirectory=join(root,'.local'),outp
     if(item.pdf?.status==='ready'){const pdf=await readFile(join(artifactRoot,'objects',item.pdf.key));if(pdf.length!==item.pdf.size||createHash('sha256').update(pdf).digest('hex')!==item.pdf.sha256)throw Error('Reading PDF integrity check failed.');total+=pdf.length;if(includeFiles&&total>20*1024*1024)throw Error('Snapshot artifacts exceed 20 MB.');if(includeFiles)objects[item.id+':pdf']=pdf.toString('base64');}
     if(includeFiles&&bytes.length<=2*1024*1024&&/^(text\/|application\/(json|xml|javascript))/.test(item.mimeType)){
       const html=item.mimeType==='text/html',raw=bytes.toString('utf8');
-      previews[item.id]={text:html||['x-oembed','x-api','youtube'].includes(item.source.captureMethod)?sourceContent(raw,item.mimeType).text:raw,format:html?'html-text':'text',limited:html};
+      previews[item.id]={text:html||['x-oembed','x-api','youtube'].includes(item.source.captureMethod)?sourceContent(raw,item.mimeType,item.source?.readingPlan).text:raw,format:html?'html-text':'text',limited:html};
     }
   }
   const publicAssets={};

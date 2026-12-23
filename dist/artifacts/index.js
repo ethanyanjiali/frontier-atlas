@@ -157,6 +157,34 @@ export function mountArtifactStore({button,api=artifactApi}){
       catch(error){if(selected===id)paintSummary(item);status(error.message,true);}finally{control.disabled=false;control.removeAttribute('aria-busy');}
     });
     const refresh=$('[data-refetch]');
+    const plan=item.source.readingPlan;
+    if(plan?.status&&plan.status!=='checked'&&$('.artifact-source')){
+      const label=document.createElement('span');
+      label.textContent=plan.status==='recovered'
+        ?'Recovered '+plan.ids.length+' sections · '+plan.before.characters.toLocaleString()+' → '+plan.after.characters.toLocaleString()+' characters'
+        :plan.status==='disabled'?'Automatic recovery off':plan.status==='unavailable'?'AI recovery unavailable · original extraction retained':'No additional sections confirmed';
+      if(plan.remaining)label.textContent+=' · '+plan.remaining+' possible sections excluded';
+      $('.artifact-source').append(' · ',label);
+    }
+    if(refresh&&item.filesAvailable!==false&&item.source.type==='url'&&item.mimeType==='text/html'&&!item.source.captureMethod&&item.size<=5*1024*1024){
+      const repair=document.createElement('button');
+      repair.type='button';repair.className='artifact-button';repair.dataset.editControl='';
+      repair.ariaLabel='Repair capture';repair.title='Repair capture from saved HTML';
+      repair.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M14 2H5v20h14v-8M14 2v6h6l-6-6M8 13h4m-4 4h3m3 1 6-7 2 2-6 7-3 1z"/></svg>';
+      refresh.after(repair);
+      repair.onclick=async()=>{
+        if(!confirm('Repair capture from saved HTML? Atlas may send the title, short headings and layout counts to your configured AI provider. The original source and summary stay unchanged.'))return;
+        repair.disabled=refresh.disabled=true;repair.setAttribute('aria-busy','true');
+        status('Checking sections and rebuilding the reading PDF…');
+        try{
+          const updated=await api.repairCapture(id);
+          artifacts=artifacts.map(a=>a.id===id?updated:a);renderList();
+          document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id}}));
+          if(selected===id){await showArtifact(id);status(updated.pdf.partial?'Reading PDF rebuilt. Some content may still be missing.':'Reading PDF rebuilt. Previous copy retained.');}
+        }catch(error){if(selected===id)status(error.message,true);}
+        finally{repair.disabled=refresh.disabled=false;repair.removeAttribute('aria-busy');}
+      };
+    }
     if(refresh&&['x-oembed','x-api'].includes(item.source.captureMethod)&&item.filesAvailable!==false){
       const {threadSize,threadExpected,commentCount}=item.source;
       const action=document.createElement('button');
@@ -190,7 +218,7 @@ export function mountArtifactStore({button,api=artifactApi}){
     if(item.source.editableText)preview.classList.add('atlas-prose','artifact-writing-preview');
     if(item.source?.codeviz_url){const open=document.createElement('button');open.className='artifact-button';open.textContent='Open in Codeviz';open.onclick=async()=>{open.disabled=true;try{await api.openCodeviz(item.id); }catch(error){status(error.message);}finally{open.disabled=false;}};preview.before(open);}
     if(item.filesAvailable===false){preview.textContent='Loading saved text…';api.preview(id).then(data=>{if(token!==previewToken)return;preview.innerHTML='<p class="artifact-help"></p><pre></pre>';preview.querySelector('p').textContent=(data.notice||'Text-only published copy.')+(data.limited?' This is a partial text excerpt.':'');if(item.mimeType==='text/markdown')preview.innerHTML=renderMarkdown(data.text);else preview.querySelector('pre').textContent=data.text;}).catch(error=>{if(token===previewToken)preview.textContent=error.message;});}
-    else if(item.pdf?.status==='ready'){const incomplete=item.pdf.missingImages||item.pdf.unsupportedEmbeds||item.pdf.missingStylesheets;preview.innerHTML=`<p class="artifact-help">${item.pdf.method==='publisher-original'?'Original publisher PDF saved locally.':item.pdf.method==='arxiv-original'?'Original arXiv PDF saved locally.':'Saved reading PDF · article layout reformatted · '+item.pdf.images+' images embedded.'}${incomplete?' Some images, diagram styles or interactive content could not be captured.':''}</p><iframe src="${api.pdf(id)}#navpanes=0" title="Saved reading PDF"></iframe>`;}
+    else if(item.pdf?.status==='ready'){const incomplete=item.pdf.partial||item.pdf.missingImages||item.pdf.unsupportedEmbeds||item.pdf.missingStylesheets;preview.innerHTML=`<p class="artifact-help">${item.pdf.method==='publisher-original'?'Original publisher PDF saved locally.':item.pdf.method==='arxiv-original'?'Original arXiv PDF saved locally.':'Saved reading PDF · article layout reformatted · '+item.pdf.images+' images embedded.'}${incomplete?' Some sections, images or interactive content may be missing.':''}${item.source.readingPlan?.needsBrowser?' For live diagrams or videos, open the original page. To save the loaded view, use Save to Atlas in Chrome.':''}</p><iframe src="${api.pdf(id)}#navpanes=0" title="Saved reading PDF"></iframe>`;}
     else if(/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(item.mimeType))preview.innerHTML=`<img src="${api.content(id)}" alt="${escape(item.title)}">`;
     else if(item.mimeType==='application/pdf'){
       const frame=document.createElement('iframe'),url=api.content(id);

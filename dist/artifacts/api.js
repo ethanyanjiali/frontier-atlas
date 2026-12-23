@@ -16,6 +16,7 @@ return {
   restore:async id=>(await request('/api/artifacts/'+encodeURIComponent(id)+'/restore',{method:'POST'})).artifact,
   get:async id=>(await request('/api/artifacts/'+encodeURIComponent(id))).artifact,
   estimateDate:async id=>(await request('/api/artifacts/'+encodeURIComponent(id)+'/estimate-date',{method:'POST'})).artifact,
+  repairCapture:async id=>(await request('/api/artifacts/'+encodeURIComponent(id)+'/repair-capture',{method:'POST'})).artifact,
   refetch:async(id,thread=false)=>(await request('/api/artifacts/'+encodeURIComponent(id)+(thread?'/x-thread':'/refetch'),{method:'POST'})).artifact,
   analyze:async id=>(await request('/api/artifacts/'+encodeURIComponent(id)+'/analyze',{method:'POST'})).artifact,
   suggestLinks:async(id,excludeNodeIds=[],initial=false)=>request('/api/artifacts/'+encodeURIComponent(id)+'/suggestions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({excludeNodeIds,initial})}),

@@ -34,7 +34,7 @@ export function readingPdf({capture=captureUrl,fontPath='/Library/Fonts/Arial Un
  if(arxiv){const response=await capture(arxiv),bytes=await boundedBytes(response.stream,40*1024*1024);if(bytes.subarray(0,5).toString()!=='%PDF-')throw Error('arXiv did not return a PDF.');return {bytes,method:'arxiv-original',sourceUrl:response.finalUrl||arxiv,images:null,missingImages:0};}
  if(item.mimeType!=='text/html'||item.size>5*1024*1024)throw Error('Reading PDF supports saved HTML pages up to 5 MB.');
  const html=await readFile(path,'utf8'),styleCapture=await articleStylesheets(html,item.source.finalUrl||item.source.originalUrl,{capture,readBytes:boundedBytes});
- const article=articleContent(html,{stylesheets:styleCapture.stylesheets});if(article.text.length<80)throw Error('Not enough article text to create a reading PDF.');
+ const article=articleContent(html,{stylesheets:styleCapture.stylesheets,plan:item.source.readingPlan});if(article.text.length<80)throw Error('Not enough article text to create a reading PDF.');
  const images=new Map(),missing=[],base=item.source.finalUrl||item.source.originalUrl;
  const imageBlocks=article.blocks.filter(b=>b.type==='image');let total=0;
  // Bounded per-page work; every image/redirect uses the existing pinned public-address capture.

@@ -27,9 +27,9 @@ function articleLayout(article,body,start){
  }
  return {start,end:start+body.length,tables,bold};
 }
-export function sourceContent(raw,mimeType){
+export function sourceContent(raw,mimeType,plan){
   if(mimeType==='text/html'){
-    return articleContent(raw);
+    return articleContent(raw,{plan});
   }
   if(mimeType==='application/json'){
     try{

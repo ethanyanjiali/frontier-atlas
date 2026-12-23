@@ -47,3 +47,14 @@ test('automatic X thread search is opt-in, validated and retained across unrelat
  await writeFile(join(dir,'settings.json'),JSON.stringify(prepareProviderSettings({provider:'codex',autoFetchXThreads:false},next,{},[])));
  assert.equal(await config.autoFetchXThreads(),false);
 });
+
+test('automatic article recovery defaults on and respects opt-out across unrelated settings changes',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-recovery-settings-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const config=integrationSettings(dir);
+ assert.equal(await config.autoRecover(),true);
+ const off=prepareProviderSettings({provider:'codex',autoRecover:false},{},{},[]);
+ const saved=prepareProviderSettings({provider:'codex'},off,{},[]);
+ await writeFile(join(dir,'settings.json'),JSON.stringify(saved));
+ assert.equal(await config.autoRecover(),false);
+ assert.throws(()=>prepareProviderSettings({provider:'codex',autoRecover:1},off,{},[]),/automatic capture/);
+});

@@ -1,3 +1,5 @@
+import {repairCapture} from './repair-capture.mjs';
+import {canRecover} from './capture-recovery.mjs';
 import {reviseText,validateText} from './text-content.mjs';
 import {objectFile} from './object-file.mjs';
 import {rednotePostIdentity} from './source-date.mjs';
@@ -31,7 +33,7 @@ function threadInfo(result){
 }
 
 export class ArtifactStore {
-  constructor(directory,{capture=captureArtifactUrl,titles=null,makePdf=null,suggestLinks=null}={}){this.directory=directory;this.capture=capture;this.titles=titles;this.makePdf=makePdf;this.pdfJobs=new Set();this.dateJobs=new Set();this.queue=Promise.resolve();this.jobs=new Set();this.activeJobs=new Set();this.data=null;this.suggestionTasks=suggestionJobs({suggest:suggestLinks,get:id=>this.get(id),commit:change=>this.commit(change),objectPath:id=>this.objectPath(id),jobs:this.jobs});this.suggestLinks=suggestLinks;}
+  constructor(directory,{capture=captureArtifactUrl,titles=null,makePdf=null,recover=null,suggestLinks=null}={}){this.directory=directory;this.capture=capture;this.titles=titles;this.makePdf=makePdf;this.recover=recover;this.pdfJobs=new Set();this.dateJobs=new Set();this.queue=Promise.resolve();this.jobs=new Set();this.activeJobs=new Set();this.data=null;this.suggestionTasks=suggestionJobs({suggest:suggestLinks,get:id=>this.get(id),commit:change=>this.commit(change),objectPath:id=>this.objectPath(id),jobs:this.jobs});this.suggestLinks=suggestLinks;}
   has(id){return !!this.data?.artifacts[id];}
   async inspect(id){await this.queue;return structuredClone(this.data.artifacts[id]);}
   copyFrom(source,id,transform){return copyRecord(source,this,id,transform);}
@@ -122,6 +124,10 @@ export class ArtifactStore {
       captured=await saveCapturedAttachments(this.directory,attachments);if(captured.length)source={...source,attachments:[...(source.attachments||[]),...captured]};
       const now=new Date().toISOString(),item={id,...fields,filename:String(filename).slice(0,300),mimeType:String(mimeType).split(';')[0].toLowerCase(),size,sha256:hash.digest('hex'),source,createdAt:now,updatedAt:now};
       if(sourceEventDate!==undefined)try{const date=eventDate(sourceEventDate);if(date)item.eventDate={...date,method:'source',estimated:false};}catch{}
+      if(this.recover&&canRecover(item)){
+        try{item.source={...source,readingPlan:await this.recover(await readFile(path,'utf8'))};}
+        catch{item.source={...source,readingPlan:{status:'unavailable'}};}
+      }
       if(stageInbox)item.inboxState='pending';
       const automatic=input.autoTitle===true&&!input.title?.trim();
       if(automatic){item.title=(await artifactContext(item,path)).fallback;item.titleGeneration={status:'pending',method:'source'};}
@@ -185,6 +191,10 @@ export class ArtifactStore {
     let result;try{result=await this.capture(input.url,{readerOnly});}catch(e){throw captureFailure(e);}
     return this.put(result.stream,{...input,...(!input.kind&&result.captureMethod?{kind:['x-oembed','x-api'].includes(result.captureMethod)?'online post':result.captureMethod==='youtube'?'video reference':'document'}:{})},{mimeType:result.mimeType,filename:result.filename,source:{type:'url',originalUrl:result.originalUrl,finalUrl:result.finalUrl,...threadInfo(result),...(intakeId?{intakeIds:[intakeId],intakeUrls:{[intakeId]:input.url}}:{}),...(result.captureMethod?{captureMethod:result.captureMethod}:{}),...(result.sourceMetadata?{documentMetadata:result.sourceMetadata}:{}),...(result.coverage?{coverage:result.coverage}:{})},limit:100*1024*1024,stageInbox,attachments:result.attachments});
   }
+  repairCapture(id){
+    const job=repairCapture(this,id);
+    this.jobs.add(job);job.finally(()=>this.jobs.delete(job)).catch(()=>{});return job;
+  }
   async createPdf(id){
     const item=await this.get(id);if(item.mimeType==='application/pdf'||item.pdf?.status==='ready')return item;
     if(!this.makePdf)throw new HttpError('PDF capture is unavailable.',503);
@@ -221,11 +231,15 @@ export class ArtifactStore {
     if(!size)throw new HttpError('Source returned empty content. Previous capture retained.');
     const body=Buffer.concat(chunks),contentKey=randomUUID(),path=join(this.directory,'objects',contentKey);
     await writeFile(path,body,{flag:'wx',mode:0o600});
+    let readingPlan;
+    if(this.recover&&canRecover({mimeType:result.mimeType,size,source:{type:'url',captureMethod:result.captureMethod}})){
+      try{readingPlan=await this.recover(body.toString('utf8'));}catch{readingPlan={status:'unavailable'};}
+    }
     let captured=[],item;try{captured=await saveCapturedAttachments(this.directory,result.attachments);item=await this.commit(items=>{const current=items[id];if(!current||current.deletedAt||(current.contentKey||id)!==(original.contentKey||id)||current.sha256!==original.sha256||this.activeJobs.has(id)||this.dateJobs.has(id)||this.pdfJobs.has(id))throw new HttpError('Artifact changed; retry.',409);
       current.contentHistory=[...(current.contentHistory||[]),{key:current.contentKey||id,size:current.size,sha256:current.sha256,source:current.source,mimeType:current.mimeType,filename:current.filename,pdf:current.pdf}];
       const source={...current.source};
       delete source.threadExpected;
-      Object.assign(current,{contentKey,size,sha256:createHash('sha256').update(body).digest('hex'),mimeType:result.mimeType,filename:result.filename,source:{...source,type:'url',finalUrl:result.finalUrl||original.source.originalUrl,captureMethod:result.captureMethod,documentMetadata:result.sourceMetadata,coverage:result.coverage,...threadInfo(result),refetchedAt:new Date().toISOString()},summaryGeneration:{status:'pending'},updatedAt:new Date().toISOString()});
+      Object.assign(current,{contentKey,size,sha256:createHash('sha256').update(body).digest('hex'),mimeType:result.mimeType,filename:result.filename,source:{...source,readingPlan,type:'url',finalUrl:result.finalUrl||original.source.originalUrl,captureMethod:result.captureMethod,documentMetadata:result.sourceMetadata,coverage:result.coverage,...threadInfo(result),refetchedAt:new Date().toISOString()},summaryGeneration:{status:'pending'},updatedAt:new Date().toISOString()});
       current.source.attachments=[...(current.source.attachments||[]).filter(a=>a.supplemental||a.calibreEdition),...captured];delete current.pdf;delete current.summary;
       if(this.makePdf&&current.mimeType==='text/html')current.pdf={status:'pending'};
       if(!current.eventDateManual&&current.eventDate?.method!=='manual'){delete current.eventDate;current.eventDateGeneration={status:'pending'};}

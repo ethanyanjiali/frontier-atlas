@@ -72,6 +72,6 @@ export async function extractSingle(item,path,{pageStart=1,includeImages=true}={
   if(!/^(text\/|application\/(json|xml|javascript))/.test(item.mimeType))return {text:'',basis:'none',reason:'unsupported-format'};
   const file=await open(path,'r');let raw;
   try{const buffer=Buffer.alloc(Math.min(item.size,2*1024*1024));const {bytesRead}=await file.read(buffer,0,buffer.length,0);raw=buffer.subarray(0,bytesRead).toString('utf8');}finally{await file.close();}
-  const content=sourceContent(raw,item.mimeType);
+  const content=sourceContent(raw,item.mimeType,item.source?.readingPlan);
   return {...content,basis:content.basis||'text',partial:!!content.partial||['github-api','slack-api'].includes(item.source?.captureMethod)||item.size>2*1024*1024,reason:content.text.trim()?(item.size>2*1024*1024?'text-extraction-byte-limit':content.partial?'saved-source-partial':''):content.basis==='metadata-only'?'transcript-unavailable':'no-readable-text'};
 }
