@@ -36,7 +36,7 @@ async function replaceContext(contextFile,markdown,contextRoot){
  await write(markdown);
  return async()=>previous===null?rm(contextFile,{force:true}):write(previous);
 }
-export function terminalLauncher({readConfig,runner,resolveBinary,sessionReference=s=>s.reference,env,platform=process.platform,createThread=createCodexThread,createAntigravity=createAntigravitySession,now=Date.now,profile={},contextRoot=defaultContextRoot()}){
+export function terminalLauncher({custom,readConfig,runner,resolveBinary,sessionReference=s=>s.reference,env,platform=process.platform,createThread=createCodexThread,createAntigravity=createAntigravitySession,now=Date.now,profile={},contextRoot=defaultContextRoot()}){
  const starting=new Map(),contexts=new Map();
  const profileIdentity=()=>({processNames:profile.executable?[basename(profile.executable)]:[],prefixArgs:profile.args||[]});
  // A manually attached conversation may have been launched by a different project.
@@ -44,10 +44,11 @@ export function terminalLauncher({readConfig,runner,resolveBinary,sessionReferen
   const saved=session.contextFile?[session.contextFile]:[];
   return session.pinned?saved:contexts.get(session.client+':'+sessionReference(session))||saved;
  };
- async function executable(client){const config=await readConfig();if(config.provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');if(!['codex','claude-code','grok','antigravity'].includes(client))throw Error('Terminal launch is available for Codex, Claude Code, Grok Build and Antigravity.');const binary=profile.executable?await resolveBinary(profile.executable):client==='codex'&&config.codexBinary&&config.codexBinary!=='codex'?config.codexBinary:await resolveBinary(client==='codex'?'codex':client==='grok'?'grok':client==='antigravity'?'agy':'claude');if(!isAbsolute(binary))throw Error('Install '+(client==='codex'?'Codex':client==='grok'?'Grok Build':client==='antigravity'?'Antigravity CLI (agy)':'Claude Code')+' on this Mac first.');try{await access(binary,constants.X_OK);}catch{throw Error('The selected agent executable is unavailable.');}return binary;}
+ async function executable(client){const config=await readConfig();if(config.provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');if(custom)return null;if(!['codex','claude-code','grok','antigravity'].includes(client))throw Error('Terminal launch is available for Codex, Claude Code, Grok Build and Antigravity.');const binary=profile.executable?await resolveBinary(profile.executable):client==='codex'&&config.codexBinary&&config.codexBinary!=='codex'?config.codexBinary:await resolveBinary(client==='codex'?'codex':client==='grok'?'grok':client==='antigravity'?'agy':'claude');if(!isAbsolute(binary))throw Error('Install '+(client==='codex'?'Codex':client==='grok'?'Grok Build':client==='antigravity'?'Antigravity CLI (agy)':'Claude Code')+' on this Mac first.');try{await access(binary,constants.X_OK);}catch{throw Error('The selected agent executable is unavailable.');}return binary;}
  return {
   async isRunning(session){
    if(platform!=='darwin'||(await readConfig()).provider==='debug-disabled')return null;
+   if(custom)return custom.running(session);
    const reference=sessionReference(session),opening=starting.get(session.client+':'+reference);
    const processes=await runningAgentTerminals({client:session.client,reference,...profileIdentity()},runner);
    return processes.some(p=>p.tty!==null)||!!(opening&&now()-opening.at<5000);
@@ -55,6 +56,7 @@ export function terminalLauncher({readConfig,runner,resolveBinary,sessionReferen
   async focus(session){
    if((await readConfig()).provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');
    if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');
+   if(custom)return custom.focus(session);
    const reference=sessionReference(session),key=session.client+':'+reference,opening=starting.get(key);
    if(opening&&now()-opening.at>=5000)starting.delete(key);
    return focusRunningTerminal({client:session.client,reference,...profileIdentity()},runner,{startingTTY:starting.get(key)?.tty,onFound:processes=>{const paths=processes.map(p=>p.contextFile).filter(Boolean);if(paths.length&&!session.pinned)contexts.set(key,paths);}});
@@ -71,12 +73,14 @@ export function terminalLauncher({readConfig,runner,resolveBinary,sessionReferen
    if(!directory){const picked=await runner('/usr/bin/osascript',['-e',chooser,'Choose a working folder for '+name],{timeout:180000});if(picked.code!==0)throw Error('Could not choose the project working folder.');directory=picked.stdout.replace(/\r?\n$/,'');if(!directory)return null;}
    if(!isAbsolute(directory))throw Error('Choose an absolute working folder.');directory=await realpath(directory);if(!(await stat(directory)).isDirectory())throw Error('The project working folder is unavailable.');return {client,binary,directory,reference};
   },
-  async create(prepared,name){const options={cwd:prepared.directory,name,env,prefixArgs:profile.args||[]};return prepared.client==='codex'?createThread(prepared.binary,options):prepared.client==='antigravity'?createAntigravity(prepared.binary,options):randomUUID();},
+  async create(prepared,name){if(custom)return custom.create(prepared.directory,name);const options={cwd:prepared.directory,name,env,prefixArgs:profile.args||[]};return prepared.client==='codex'?createThread(prepared.binary,options):prepared.client==='antigravity'?createAntigravity(prepared.binary,options):randomUUID();},
   async open(prepared,session,{markdown,fresh=false}){
    const remembered=contextPaths(session)[0],directory=remembered?dirname(remembered):await mkdtemp(join(await privateRoot(contextRoot),'atlas-agent-context-'));
    if(!remembered)await chmod(directory,0o700);
    const contextFile=remembered||join(directory,'CONTEXT.md');let restore;
-   try{restore=await replaceContext(contextFile,markdown,contextRoot);const command=terminalCommand({...prepared,reference:session.reference,contextFile,fresh,prefixArgs:profile.args||[]});const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});if(result.code!==0)throw Error('Could not open Terminal. Allow Atlas to control Terminal in macOS Automation settings, then retry.');const key=session.client+':'+session.reference;if(!session.pinned)contexts.set(key,[contextFile]);const tty=result.stdout?.trim();if(/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty||''))starting.set(key,{tty,at:now()});return {opened:true,contextFile};}
+   try{restore=await replaceContext(contextFile,markdown,contextRoot);
+    if(custom){await custom.open(session,contextFile,fresh);return {opened:true,contextFile};}
+    const command=terminalCommand({...prepared,reference:session.reference,contextFile,fresh,prefixArgs:profile.args||[]});const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});if(result.code!==0)throw Error('Could not open Terminal. Allow Atlas to control Terminal in macOS Automation settings, then retry.');const key=session.client+':'+session.reference;if(!session.pinned)contexts.set(key,[contextFile]);const tty=result.stdout?.trim();if(/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty||''))starting.set(key,{tty,at:now()});return {opened:true,contextFile};}
    catch(error){if(restore)await restore();if(!remembered)await rm(directory,{recursive:true,force:true});throw error;}
   },
   // Projects replaces live credentials with an offline notice before closing.

@@ -25,3 +25,9 @@ The Graph-owned `dist/graph-codeviz-icon.png` is copied unchanged from [Codeviz]
 2026-12-10: isolated button-theme fixture checks production styles across six surfaces in light/dark and hover states, including Workspace-hosted discussion send/attach controls. Host color rules must be scoped to host-owned buttons; filled controls retain paired foreground/background tokens.
 
 dist/presentation/activity.js exports animateRoads(graph) and pollView(callback, interval, {active, busy}). Roads stop on blur, hide or inactivity. Polling returns a cleanup function and stops while hidden. Inactive panels skip requests. Focused busy panels keep the normal cadence. Older shells without battery information use battery intervals. See activity.test.mjs.
+
+### Full-window views
+
+Mark a full-window surface that covers the graph with `data-full-view` on the dialog or section directly under the shell body. The shell derives coverage from native dialog open state or the section’s hidden attribute. While any covering view remains open, it hides the underlying workspace and removes the SVG scene from painting and animation. The measured SVG stays in place to preserve camera dimensions. The shared shell stylesheet supplies opaque dialog, backdrop and iframe surfaces. Contain overscroll on each view’s primary scroll panes. Leave partial dialogs unmarked so that the map remains visible around them.
+
+The presentation smoke test scrolls Projects, Planning, Workspace and Dashboard, checks stacked Planning over Workspace, and verifies map restoration.

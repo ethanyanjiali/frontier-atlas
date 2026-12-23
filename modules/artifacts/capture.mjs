@@ -30,14 +30,14 @@ export async function resolvePublicUrl(input,resolver=lookup){
   return {url,addresses};
 }
 
-export async function captureUrl(input,{resolver=lookup,openRequest}={}){
+export async function captureUrl(input,{resolver=lookup,openRequest,signal,exact=false}={}){
   let current=input;
   for(let hop=0;hop<6;hop++){
     const {url,addresses}=await resolvePublicUrl(current,resolver);
     const response=await (openRequest?openRequest(url,addresses):new Promise((resolve,reject)=>{
       const transport=url.protocol==='https:'?https:http;
       const req=transport.get(url,{
-        signal:AbortSignal.timeout(45000),
+        signal:signal?AbortSignal.any([signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000),
         headers:{'User-Agent':'FrontierAtlas/1.0 (personal archival capture)','Accept-Encoding':'identity'},
         lookup:(host,options,callback)=>options.all?callback(null,addresses):callback(null,addresses[0].address,addresses[0].family)
       },resolve);
@@ -45,6 +45,7 @@ export async function captureUrl(input,{resolver=lookup,openRequest}={}){
     }));
     if([301,302,303,307,308].includes(response.statusCode)){
       response.resume();
+      if(exact)throw new HttpError('The requested source redirected.',502);
       if(!response.headers.location)throw new HttpError('The source returned a redirect without a destination.',502);
       current=new URL(response.headers.location,url).href;continue;
     }
@@ -80,7 +81,12 @@ export async function dedicatedCapture(input){
  const {youtubeVideoId}=await import('./youtube.mjs');return !!youtubeVideoId(input);
 }
 
-export async function captureArtifactUrl(input,{capture=captureUrl,readXToken=async()=>'',readSourceTokens=async()=>({}),sourceFetch,xFetch,pluginFetch,thread=false,savedThreadSize,autoFetchXThreads=async()=>false}={}){
+export async function captureArtifactUrl(input,{capture=captureUrl,readXToken=async()=>'',readSourceTokens=async()=>({}),sourceFetch,xFetch,pluginFetch,readerOnly=false,thread=false,savedThreadSize,autoFetchXThreads=async()=>false}={}){
+  if(readerOnly){
+    const result=await pluginFetch?.(input);
+    if(!result)throw new HttpError('Source reader unavailable. Saved copy unchanged.',409);
+    return result;
+  }
   let url;try{url=new URL(input);}catch{return capture(input);}
   if(!['http:','https:'].includes(url.protocol)||url.username||url.password)return capture(input);
   const post=['x.com','www.x.com','twitter.com','www.twitter.com','mobile.twitter.com'].includes(url.hostname)&&url.pathname.match(/\/(?:[^/]+\/status|i\/web\/status)\/(\d+)/);
@@ -91,8 +97,8 @@ export async function captureArtifactUrl(input,{capture=captureUrl,readXToken=as
     const {captureXPost}=await import('./x-api.mjs');
     return captureXPost(input,post[1],token,{fetcher:xFetch,captureMedia:capture,thread:true,savedThreadSize});
   }
-  if(isHuggingFaceSpace(input))return captureSpace(input,capture);
   if(pluginFetch){const result=await pluginFetch(input);if(result)return result;}
+  if(isHuggingFaceSpace(input))return captureSpace(input,capture);
   const work=workSource(input);if(work){const tokens=await readSourceTokens();return work.service==='github'?captureGitHub(input,work,tokens.github,{fetcher:sourceFetch}):captureSlack(input,work,tokens.slack,{fetcher:sourceFetch});}
   if(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtu.be','www.youtube-nocookie.com'].includes(url.hostname)){
     const {youtubeVideoId,captureYouTube}=await import('./youtube.mjs');

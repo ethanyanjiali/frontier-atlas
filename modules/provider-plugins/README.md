@@ -72,7 +72,7 @@ API v1 is unchanged. See [the current capability matrix](../../docs/COMPATIBILIT
 
 API v1 accepts `agent:{protocol:'codex'|'claude-code'|'grok'|'antigravity',executable:string,args?:string[],auth?:'chatgpt'|'native',modelProvider?:string}`. Executable is a command name or absolute path, arguments are literal bounded strings; no shell templates or credentials. The last two fields apply only to Codex. A standalone launcher uses `kind:'plugin'`, `capabilities:{models:false,webSearch:false}` and `createPlugin(){return {}}`, without capture hosts or model adapters. Existing model/source plugins may add the same optional block. Changed manifests still require integrity reapproval.
 
-The loader returns a declarative `agent` definition only after validation/approval. Desktop composition includes enabled definitions independently of the selected LLM. They appear in Projects as `plugin:<id>`. Settings lists/enables/uninstalls them through the existing plugin controls. Unavailable plugins cannot silently substitute public clients. Compatible native session behavior remains owned by agent-sessions; the provider loader neither launches agents nor reads sessions. The [exported launcher example](../../examples/private-provider/agent-launcher/README.md) explains wrapper contracts and private authentication. Custom unrelated session protocols/GUI launchers are not implemented by this additive contract.
+The loader returns a declarative `agent` definition only after validation/approval. Desktop composition includes enabled definitions independently of the selected LLM. They appear in Projects as `plugin:<id>`. Settings lists/enables/uninstalls them through the existing plugin controls. Unavailable plugins cannot silently substitute public clients. Compatible native session behavior remains owned by agent-sessions; the provider loader neither launches agents nor reads sessions. The [exported launcher example](../../examples/private-provider/agent-launcher/README.md) explains wrapper contracts and private authentication. Use the custom adapter below for unrelated protocols.
 
 ## Pre-release contract review — 2026-12-06
 
@@ -85,3 +85,7 @@ API v1 is unchanged. Capture wrappers classify known `code`, HTTP `status`/`stat
 2026-12-08: Added the `antigravity` launcher protocol. It shares the native ACP/Terminal adapter, including exact conversation identity and silent resume. It advertises no progress-check capability yet; adding a launcher does not grant model-provider capabilities or reuse model API keys. Manifest integrity and reapproval rules are unchanged.
 
 1.1.4 reserves claude-code, antigravity and grok-build for the built-in providers.
+
+Planning completion overrides normal conversation capabilities. The host fetches the exact links through capture before synthesis. Honor cancellation and toolAccess none. See the private provider kit and feature-compatibility.test.mjs.
+
+Custom Projects protocol — An approved agent manifest with `{"protocol":"custom"}` requires createSession and openSession on the returned agent adapter. Optional status, focus and read-only progress callbacks use a scoped plugin configuration and a cancellation signal. See [the custom CLI kit](../../examples/private-provider/custom-agent/README.md) and custom-agent.test.mjs for the executable fixture and exact-session checks.

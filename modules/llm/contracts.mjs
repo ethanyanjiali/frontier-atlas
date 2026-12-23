@@ -1,6 +1,7 @@
 // A stable feature contract. Transport-specific model names, secrets and SDK options never belong here.
 export const featureContracts=Object.freeze({
  'projects.progress-question':{role:'generation',modelClass:'economy',output:'question; status-only question for the exact linked agent session'},
+ 'projects.final-analysis':{role:'generation',modelClass:'economy',output:'outcome, decisions, followUp based on saved project evidence'},
  'projects.progress-summary':{role:'generation',modelClass:'economy',output:'summary, delta, hasChanges, blockers, nextStep; current state and significant changes grounded in the actual agent-session reply'},
  'planning.priorityLinks':{role:'conversation',output:'taskIds; advisory matching of supplied active tasks to a priority'},
  'planning.closure':{role:'conversation',output:'summary, situation, note, readUrls; closed-task outcome grounded in supplied links'},

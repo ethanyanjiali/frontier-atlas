@@ -38,6 +38,7 @@ All features use `generateText(request)`. The `purpose` identifies the job; `jso
 | Purpose | Service | Output / behavior |
 | --- | --- | --- |
 | `projects.progress-question` | generation | status-only question for the exact connected agent session |
+| `projects.final-analysis` | generation | outcome, decisions, followUp from saved project evidence |
 | `projects.progress-summary` | generation | summary, delta, hasChanges, blockers, nextStep grounded in that session’s reply |
 | `planning.priorityLinks` | conversation | taskIds; advisory matching of supplied active tasks to a priority |
 | `planning.closure` | conversation | summary, situation, note, readUrls; closed-task outcome grounded in supplied links |
@@ -83,7 +84,7 @@ Optional manifest fields (compatible with API v1):
 ```json
 {"version":"1.0.0","capabilities":{"webSearch":true},"conversation":{"internalTools":true,"instructions":"Use the configured internal knowledge search for company questions; use public search for public facts."}}
 ```
-Atlas appends these trusted instructions and supplies `request.agentPolicy` with `webSearch`, `internalTools`, `toolAccess:'all-available'`, and `instructions`. Only the conversation adapter receives enabled capabilities; generation always receives both false and `toolAccess:'none'`. Conversation internalTools is true by default; the legacy manifest flag is retained for compatibility, not as a whitelist. The plugin implements its own native tool loop/transport and internal tool authentication, including any provider-specific agent settings. It must still return Atlas's requested JSON schema. This is configuration, not an automatic search engine: declare capabilities only after implementing them. The example now sends Responses `web_search` when enabled and forwards actual activity. Adapt for the provider's API; if it lacks search, integrate a documented search service inside this plugin or choose a web-capable provider. No implicit vendor fallback.
+For ordinary chat, Atlas appends these trusted instructions and supplies `request.agentPolicy` with `webSearch`, `internalTools`, `toolAccess:'all-available'`, and `instructions`. Only the conversation adapter receives enabled capabilities; generation always receives both false and `toolAccess:'none'`. Conversation internalTools is true by default; the legacy manifest flag is retained for compatibility, not as a whitelist. The plugin implements its own native tool loop/transport and internal tool authentication, including any provider-specific agent settings. It must still return Atlas's requested JSON schema. This is configuration, not an automatic search engine: declare capabilities only after implementing them. The example now sends Responses `web_search` when enabled and forwards actual activity. Adapt for the provider's API; if it lacks search, integrate a documented search service inside this plugin or choose a web-capable provider. No implicit vendor fallback.
 
 ## Upgrade, downgrade and uninstall
 Use App → Developer integrations to view installed versions or uninstall; Save applies the change. Install another approved `provider.json` with the same ID to replace a version. Credentials are retained for reinstall (remove them in the credential section first if unwanted); source files and library data are never deleted. Package each version with its dependencies in a separate folder. Atlas keys entry-module loading by approved digest, but imported dependencies have Node's normal cache semantics. Legacy plugins without `version` remain supported.
@@ -159,7 +160,7 @@ Podcast supplements use `artifact.find-podcast-transcript` on the conversation r
 
 ## Projects agent launchers
 
-The optional `agent` manifest field adds a compatible external client independently of the LLM provider. See [agent-launcher/README.md](agent-launcher/README.md) and its ready-to-adapt `plugin.json` for a private Codex executable/prefix, native authentication and protocol requirements. Standalone launchers need no generation/conversation adapters; existing model-provider manifests may expose both.
+For a CLI with its own protocol, start with [custom-agent](custom-agent/README.md). Use [agent-launcher](agent-launcher/README.md) for a wrapper around a built-in protocol. Both support standalone agents or an agent alongside a chat provider.
 
 `study.images` uses the generation adapter's existing `images` and schema contract. It uses the configured main/default model and medium effort when supported, and matches up to four saved image inputs to supplied paragraph indices; `after: -1` means unmatched. Preserve the request's image ordering and return one result per image. It needs no native tools or library access.
 
@@ -174,3 +175,17 @@ Dashboard retrieval (`dashboard.research`, `dashboard.table-data`) requests the 
 ### Follow-ups during an active conversation
 
 Optional `request.getFollowUps()` returns waiting user messages (text, images and reference metadata) without consuming them. When your native conversation client accepts these messages at a safe tool boundary, await `request.acknowledgeFollowUps(ids)` for those exact IDs. Do not acknowledge merely on reading the queue or after a rejected delivery. Serialize delivery attempts so messages are not injected twice. If your client cannot steer an active turn, ignore these callbacks: Atlas keeps the messages queued and includes them on its next application-loop generation, suppressing an outdated final answer. No provider switch or extra permission is implied.
+
+## Planning completion notes (`planning.closure`)
+
+Atlas closes the task and saves the user's note before calling the conversation adapter. Use the requested model and effort. The deadline is 600 seconds for the entire job including reads. Honor `request.signal` and the 5,000 output token budget. No web search, native tools, application tools or writes are permitted (`agentPolicy.toolAccess = "none"`), even when normal chat enables them.
+
+Parse `request.input` as JSON with `date`, `graphId`, `item` (id, title, status, summary, situation and the last 12 timeline entries), `completionNote` and `sources`. Atlas resolves up to 12 exact HTTP(S) links through the matching authenticated capture adapter or the public reader. Each has a 30-second read budget. Capture adapters must honor the supplied URL and signal, and reject sign-in pages. Each source carries a URL, title and up to 24,000 characters of untrusted text. A partial result has `partial: true`. Treat `unavailable: true` as missing evidence.
+
+Return JSON in result.text matching request.jsonSchema with exactly four fields. Use nonempty summary and situation strings of up to 1,200 characters each, a timeline note of up to 8,000 characters and a readUrls array of exact verified URLs used. For example
+
+```json
+{"summary":"Review delivered","situation":"Waiting for feedback","note":"Delivery confirmed by the message. The attachment was unavailable.","readUrls":["https://example.invalid/message"]}
+```
+
+With no readable links, use the note and existing context alone and return an empty readUrls array. Never infer missing contents. Atlas can save partial context and retry unresolved sources. Invalid output or provider failure leaves the note saved. Keep logs free of URLs, payloads and raw errors.

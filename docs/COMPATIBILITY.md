@@ -41,7 +41,7 @@ Every purpose and role is enumerated in [the exported provider kit](../examples/
 | Google Drive example | Source kit with CLI/bridge and normalized metadata/comments | An example implementation, not proof every account/document/permission works |
 | Inbox producer | Atomic version-1 link envelope in configured intake folder | Does not create saved artifacts; Atlas must be running to collect/review |
 | Optional sidecar | Approved launcher, authenticated health probe, owned lifecycle | Does not inherit another app's login session or allow arbitrary model shell execution |
-| Compatible agent launcher | Optional `agent` manifest block; Codex, Claude Code or Grok protocol with executable/literal arguments | Independent of selected Atlas model; not a generic shell template or support for an arbitrary session protocol |
+| Project agent plugin | Custom CLI protocol or Codex, Claude Code, Grok and Antigravity compatibility | Independent of chat settings. Custom progress checks require checkProgress. |
 
 Plugins are trusted local Node code, not sandboxed extensions. Entry/manifest/launcher integrity checks require reapproval after changes; dependency imports have separate caching/integrity limitations. Keep versioned dependency folders. Credentials stay machine-local and namespaced. Source-only capture and model selection remain independent.
 

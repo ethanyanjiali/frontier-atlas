@@ -1,5 +1,5 @@
 import {lexMarkdown,lexInlineMarkdown} from '../discussions/vendor/markdown.js';
-import {sourceTableParts} from './source-tables.js';
+import {sourceTableParts,sourceTableMarkup} from './source-tables.js';
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slice=(v,start,end=v.text.length)=>({text:v.text.slice(start,end),ranges:v.ranges.slice(start,end)});
 function view(text,offset){
@@ -51,15 +51,50 @@ export function markdownPassages(text,offset=0){
  if(start<offset+text.length)parts.push({text:text.slice(start-offset),start,end:offset+text.length,markdown:true});return parts;
 }
 
+export function articlePassages(text,start,layout){
+ const parts=[],tables=new Map(layout.tables.map(t=>[t.at,t.text]));
+ for(const chunk of sourceTableParts(text,start)){
+  if(chunk.table){parts.push({...chunk,markdown:true});continue;}
+  for(const line of chunk.text.matchAll(/[^\n]+\n?|\n/g)){
+   const at=chunk.start+line.index,value=line[0].replace(/\r?\n$/,'');
+   const table=tables.get(at);
+   if(!table&&!value.trim()){
+    if(parts.length)parts.at(-1).end=at+line[0].length;
+    continue;
+   }
+   parts.push({start:at,end:at+line[0].length,text:value,markdown:true,detachedTable:table,
+    bold:layout.bold.filter(b=>b.start<at+value.length&&b.end>at)});
+  }
+ }
+ return parts;
+}
+
 export function renderSourceMarkdown(block,annotations=[],links={}){
+ // Detached cells have no offsets in the saved snapshot. Do not let a
+ // selection inside them create a highlight over unrelated prose.
+ if(block.detachedTable){
+  const parts=sourceTableParts(block.detachedTable);
+  if(parts.length!==1||!parts[0].table)return '<pre>'+escape(block.detachedTable)+'</pre>';
+  return '<div class="source-markdown detached-table">'+sourceTableMarkup(parts[0],c=>escape(c.text),false)+'</div>';
+ }
  const root=view(block.text,block.start);
  const highlights=annotations.filter(a=>a.highlighted===true&&a.start<block.start+block.text.length&&a.end>block.start);
  function leaf(v,soft=false){
   if(!v.text)return '';const text=soft?v.text.replace(/\n/g,' '):v.text;
   const linear=v.ranges.every(([start,end],i)=>start===v.ranges[0][0]+i&&end===start+1);
   let body='',last=null,buffer='';const flush=()=>{if(buffer)body+=last?`<mark data-annotation="${escape(last)}" title="Open annotation">${escape(buffer)}</mark>`:escape(buffer);buffer='';};
-  if(!highlights.length)body=escape(text);
-  else{for(let i=0;i<text.length;i++){const [start,end]=v.ranges[i],id=highlights.find(a=>a.start<end&&a.end>start)?.id||null;if(id!==last){flush();last=id;}buffer+=text[i];}flush();}
+  if(!block.bold?.length&&!highlights.length)body=escape(text);
+  else{
+   let active=false;
+   for(let i=0;i<text.length;i++){
+    const [start,end]=v.ranges[i],bold=!!block.bold?.some(b=>b.start<end&&b.end>start);
+    if(bold!==active){flush();body+=bold?'<strong>':'</strong>';active=bold;}
+    const id=highlights.find(a=>a.start<end&&a.end>start)?.id||null;
+    if(id!==last){flush();last=id;}
+    buffer+=text[i];
+   }
+   flush();if(active)body+='</strong>';
+  }
   return `<span class="source-block" data-start="${v.ranges[0][0]}"${linear?'':` data-source-map="${escape(JSON.stringify(v.ranges))}"`}>${body}</span>`;
  }
  const group=(tag,body,extra='')=>`<${tag} class="source-search-block"${extra}>${body}</${tag}>`;

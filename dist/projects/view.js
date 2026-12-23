@@ -5,4 +5,16 @@ const paths={artifact:'M4 3h11l5 5v13H4ZM14 3v6h6M8 13h8M8 17h6',edit:'m16 3 5 5
 export const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 export const iconButton=(id,name,title,attrs='')=>`<button id="${id}" class="icon" title="${title}" aria-label="${title}" ${attrs}>${icon(name)}</button>`;
 export const badge=status=>`<span class="project-status ${esc(status)}" title="${label(status)}"><span aria-hidden="true"></span>${label(status)}</span>`;
-export function timeline(project){return project.progress.slice(-40).reverse().map(e=>`<li class="progress-entry"><time datetime="${esc(e.at)}">${esc(date(e.at))}</time><div class="progress-text">${e.kind==='closure'?`<strong class="closure-outcome ${esc(e.outcome)}">${esc(label(e.outcome))}</strong>`:''}${messageHtml(e.text)}</div>${e.kind==='closure'?`<div class="output-pills">${(e.artifacts||[]).map(a=>`<a class="output-pill" data-output-artifact="${esc(a.id)}" href="/artifact/${encodeURIComponent(a.id)}">${icon('artifact')}<span>${esc(a.title)}</span></a>`).join('')}</div>`:''}</li>`).join('');}
+export function timeline(project){
+ const current=['completed','abandoned'].includes(project.status)?project.progress.findLast(e=>e.kind==='closure'):null;
+ return project.progress.slice(-40).reverse().map(e=>`<li class="progress-entry"><time datetime="${esc(e.at)}">${esc(date(e.at))}</time><div class="progress-text">${e.kind==='closure'?`<strong class="closure-outcome ${esc(e.outcome)}">${esc(label(e.outcome))}</strong>`:''}${messageHtml(e.text)}</div>${e.kind==='closure'?`<div class="output-pills">${(e.artifacts||[]).map(a=>`<a class="output-pill" data-output-artifact="${esc(a.id)}" href="/artifact/${encodeURIComponent(a.id)}">${icon('artifact')}<span>${esc(a.title)}</span></a>`).join('')}</div>`:''}${e.analysis&&e!==current?`<details><summary>Previous analysis</summary>${finalAnalysis(e,'idle',false)}</details>`:''}</li>`).join('');}
+
+export function finalAnalysis(entry,status,canWrite){
+ if(!entry)return '';
+ const a=entry.analysis,running=status==='running';
+ const message=running?'Analyzing project…':status==='error'?'Analysis failed. Your project and any previous analysis are saved.':a&&a.outputCount!==entry.artifacts.length?'Outputs have changed since this analysis.':'';
+ const action=status==='error'?'Retry analysis':a?'Refresh analysis':'Generate analysis';
+ return `<section class="final-analysis" aria-label="Final analysis"><div class="heading"><h3>Final analysis</h3>${canWrite&&!running?`<button id="analyze-project">${action}</button>`:''}</div>
+ ${message?`<p role="status" class="meta">${message}</p>`:''}
+ ${a?`<p>${esc(a.outcome)}</p><h4>Decisions & lessons</h4><p>${esc(a.decisions)}</p><h4>Follow-up</h4><p>${esc(a.followUp)}</p><small class="meta">${esc(a.model||'Atlas')} · ${esc(date(a.at))}</small>`:''}</section>`;
+}

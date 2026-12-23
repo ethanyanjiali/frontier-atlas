@@ -8,6 +8,8 @@ test('conversation permits all available tools, generation remains restricted, r
   const entry=join(dir,'provider.mjs');await writeFile(entry,"export function createProvider(){const a={models:()=>[],generateText:async(c,r)=>({text:JSON.stringify({version:1,policy:r.agentPolicy,instructions:r.instructions})})};return {generation:a,conversation:a};}");
   const first=await loadPlugin(await inspectPlugin(file));
   const g=JSON.parse((await first.generation.generateText({},{})).text),c=JSON.parse((await first.conversation.generateText({},{})).text);
+  const closure=JSON.parse((await first.conversation.generateText({},{purpose:'planning.closure'})).text);
+  assert.deepEqual(closure.policy,g.policy);assert.doesNotMatch(closure.instructions,/all its available/);
   assert.deepEqual(g.policy,{webSearch:false,internalTools:false,toolAccess:'none',instructions:''});assert.equal(c.policy.internalTools,true);assert.equal(c.policy.toolAccess,'all-available');assert.equal(c.policy.webSearch,true);assert.match(c.instructions,/internal catalog/);assert.match(c.instructions,/user-only Understanding approval/);
   await writeFile(entry,(await readFile(entry,'utf8')).replace('version:1','version:2'));
   const second=await loadPlugin(await inspectPlugin(file));assert.equal(JSON.parse((await second.conversation.generateText({},{})).text).version,2);

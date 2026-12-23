@@ -10,3 +10,11 @@ test('automatic RedNote media capture transfers observed media URL and context w
  const request=async m=>{messages.push(m);return m.action==='capabilities'?{version:2,maxBytes:32*1024*1024,graphId:'11111111-1111-4111-8111-111111111111'}:{id:'22222222-2222-4222-8222-222222222222'};};
  await saveDesktopPage(chrome,tab,{request});assert.equal(messages.at(-1).mode,'rednote-media');assert.equal(messages.at(-1).text,'Post publication label: Nov 6 湖北\nPost published time (note.time): 2026-11-06T09:49:17.000Z\n\nDescription');assert.equal(messages.some(m=>m.action==='upload'||m.action==='import-url'),false);
 });
+
+test('automatic authenticated page capture checks the connected body reader before printing',async()=>{
+ const page={...tab,url:'https://mail.google.com/mail/u/0/#inbox/example'},messages=[];
+ const saved=await saveDesktopPage({tabs:{get:async()=>page}},page,{request:async m=>{
+  messages.push(m);return m.action==='capabilities'?{version:2,graphId,bodyReader:true,maxBytes:32000000}:{id};
+ }});
+ assert.equal(saved,id);assert.deepEqual(messages[1],{action:'import-url',graphId,url:page.url,readerOnly:true});
+});

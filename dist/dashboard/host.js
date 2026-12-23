@@ -5,7 +5,7 @@ export function mountDashboard({document:doc=document,window:win=window}={}){
  function close(){if(dialog?.open)dialog.close();}
  function open(){
   if(dialog?.open){frame.focus();return;}
-  if(!dialog){dialog=doc.createElement('dialog');dialog.className='dashboard-host';dialog.setAttribute('aria-label','Dashboard');
+  if(!dialog){dialog=doc.createElement('dialog');dialog.setAttribute('data-full-view','');dialog.className='dashboard-host';dialog.setAttribute('aria-label','Dashboard');
    frame=doc.createElement('iframe');frame.title='Dashboard';frame.src='/dashboard.html?embedded=1';dialog.append(frame);doc.body.append(dialog);
    frame.addEventListener('load',()=>setActive(dialog.open));
    dialog.addEventListener('close',()=>{setActive(false);doc.title=previousTitle;opener?.focus();});

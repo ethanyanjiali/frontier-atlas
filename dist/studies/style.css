@@ -112,3 +112,5 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column;he
 
 #reader .book-pages{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--ui-line);padding:18px 0;font:14px var(--ui-font);color:var(--ui-secondary)}
 #reader .book-pages button{font:inherit;padding:8px 14px}
+.detached-table .source-table{font:15px/1.6 var(--ui-font);overflow-wrap:normal}
+.detached-table .source-table :is(th,td){min-width:7rem;white-space:pre-wrap}

@@ -143,7 +143,6 @@ async function open() {
   refreshTimer = pollView(refreshFeed, 5000);
   const version = ++epoch;
   root.hidden = false;
-  document.body.classList.add("recent-workspace-open");
   if (mobile.matches) return;
   try {
     const response = await fetch("/api/recent-work");
@@ -185,7 +184,6 @@ function close() {
   emit("atlas:discussion-default-host",{});
   root.hidden = true;
   feedObserver?.disconnect();feedObserver=null;
-  document.body.classList.remove("recent-workspace-open");
 }
 function returnToGraph(){
   close();

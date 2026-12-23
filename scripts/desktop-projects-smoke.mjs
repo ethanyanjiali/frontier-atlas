@@ -7,11 +7,12 @@ import {tmpdir} from 'node:os';import {join} from 'node:path';import assert from
 import {sendJson} from '../lib/http.mjs';
 import {assets} from '../lib/assets.mjs';import {createApplication} from '../lib/application.mjs';
 import {PresentationStore,validatePreferences,presentationRoutes} from '../modules/library/state.mjs';
+import {agentAdapters} from '../modules/projects/adapters.mjs';
 import {Projects} from '../modules/projects/service.mjs';import {projectRoutes} from '../modules/projects/routes.mjs';
 const root=await mkdtemp(join(tmpdir(),'atlas-projects-smoke-'));app.setPath('userData',join(root,'profile'));app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  const catalog={nodes:[{id:'career',title:'Career',summary:'Professional growth',parentId:null}],artifacts:[{id:'review',title:'2026 self-review and team highlights',summary:'Led the inference platform migration, reduced tail latency and mentored two engineers.',summaryStatus:'ready',nodeIds:['career'],topicPaths:['Career'],createdAt:'2026-12-01',coverage:'Saved document',files:[{key:'original',name:'self-review.pdf'},{key:'notes',name:'team-highlights.txt'}]}]};
- service=await new Projects({directory:join(root,'Projects'),graphId:'fixture',generation:{generateText:async r=>({text:JSON.stringify(r.purpose==='projects.progress-question'?{question:'What changed?'}:{summary:'Impact stories are drafted; evidence review is next.',delta:'Drafted impact stories.',hasChanges:true,blockers:'None reported',nextStep:'Review the evidence.'}),model:'fixture-model'})},sessions:{supports:()=>true,ask:async session=>({text:'Drafted impact stories, awaiting evidence review.',client:session.client,sessionId:session.reference})},knowledge:{catalog:async()=>structuredClone(catalog),read:async()=>({text:'Saved fixture source'})}}).init();
+ service=await new Projects({directory:join(root,'Projects'),graphId:'fixture',generation:{generateText:async r=>({text:JSON.stringify(r.purpose==='projects.final-analysis'?{outcome:'Fixture delivered.',decisions:'Check the evidence.',followUp:'Review the result.'}:r.purpose==='projects.progress-question'?{question:'What changed?'}:{summary:'Impact stories are drafted; evidence review is next.',delta:'Drafted impact stories.',hasChanges:true,blockers:'None reported',nextStep:'Review the evidence.'}),model:'fixture-model'})},sessions:{list:()=>[...agentAdapters,{...agentAdapters[0],id:'plugin:local-1234567890abcdef1234567890abcdef',label:'Private agent'}],supports:()=>true,ask:async session=>({text:'Drafted impact stories, awaiting evidence review.',client:session.client,sessionId:session.reference})},knowledge:{catalog:async()=>structuredClone(catalog),read:async()=>({text:'Saved fixture source'})}}).init();
  let planned=await service.create({name:'Planned blog',objective:'Write from selected evidence'});planned=await service.update(planned.id,{version:planned.version,scope:[{type:'node',id:'career',descendants:true}]});
  let p=await service.create({name:'Prepare my next resume',objective:'Turn my reviews and project highlights into a focused engineering resume.'});p=await service.update(p.id,{version:p.version,status:'active',scope:[{type:'node',id:'career',descendants:true}]});p=await service.addSession(p.id,{version:p.version,client:'codex',label:'Resume draft',reference:'11111111-2222-4333-8444-555555555555'});await service.progress(p.id,{text:'Collected the core sources. Next: select the strongest impact stories.'});
  let handler;server=createServer((req,res)=>handler(req,res));await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;
@@ -86,7 +87,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  // Background completion is visible immediately on reopening, without Refresh.
  await run(`${d}.getElementById('close').click()`);await wait('!document.querySelector(".projects-host").open');
  const originalGeneration=service.checks.generation.generateText;
- service.checks.generation.generateText=async r=>({text:JSON.stringify(r.purpose==='projects.progress-question'?{question:'Recent progress?'}:{summary:'Automatic check finished while Projects was hidden.',delta:'Published the new fixture revision.',hasChanges:true,blockers:'',nextStep:'Review'})});
+ service.checks.generation.generateText=async r=>({text:JSON.stringify(r.purpose==='projects.final-analysis'?{outcome:'Fixture delivered.',decisions:'Check the evidence.',followUp:'Review the result.'}:r.purpose==='projects.progress-question'?{question:'Recent progress?'}:{summary:'Automatic check finished while Projects was hidden.',delta:'Published the new fixture revision.',hasChanges:true,blockers:'',nextStep:'Review'})});
  await service.checks.start(p.id,{automatic:true});await service.checks.close();
  await run('document.getElementById("launch").click()');await wait(`${d}.querySelector('.current-state p')?.textContent==='Automatic check finished while Projects was hidden.'`);
  assert.match(await run(`${d}.querySelector('.progress-timeline').textContent`),/Published the new fixture revision/);
@@ -116,7 +117,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  let preparedCount=0,createdCount=0,openedCount=0,focusedCount=0,running=false,failLaunch=false;const terminalCalls=[];
  service.sessions.terminal={isRunning:async()=>running,focus:async()=>{if(running)focusedCount++;return running;},prepare:async input=>{preparedCount++;return {client:input.client,directory:'/fixture/project',reference:input.session?.reference};},create:async()=>{createdCount++;return '22222222-3333-4444-8555-666666666666';},open:async(prepared,session,handoff)=>{if(failLaunch)throw Error('Fixture Terminal could not open');openedCount++;terminalCalls.push({prepared,session,handoff});},close:async()=>{}};
  await run(`${d}.querySelector('[data-id="${planned.id}"]').click()`);await wait(`${d}.querySelector('.title-line h2')?.textContent==='Planned blog'`);await run(`${d}.getElementById('agent-tab').click()`);
- for(const choice of ['claude-code','grok','antigravity']){
+ for(const choice of ['claude-code','grok','antigravity','plugin:local-1234567890abcdef1234567890abcdef']){
   await run(`${d}.querySelector('[data-agent="${choice}"]').click()`);
   await wait(`(async()=>{const r=await fetch('/api/presentation/workspace');return (await r.json()).value['atlas.workspace.project-agent.${planned.id}']==='${choice}'})()`);
   assert.equal((await new PresentationStore(workspace.file,{validate:validatePreferences}).init().then(s=>s.read())).value['atlas.workspace.project-agent.'+planned.id],choice);
@@ -172,9 +173,18 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  await run(`${d}.getElementById('closure-note').value='Final résumé and handoff are ready.'`);
  if(process.env.ATLAS_SMOKE_SCREENSHOTS==='1'){await new Promise(r=>setTimeout(r,100));await writeFile('/private/tmp/atlas-projects-close-dialog.png',(await win.webContents.capturePage()).toPNG());}
  await run(`${d}.getElementById('closure-submit').click()`);await wait(`${d}.querySelector('.project-status.completed')!==null`);
+ await wait(`${d}.querySelector('.final-analysis')?.textContent.includes('Fixture delivered.')`);
  const closed=await service.store.get(p.id);assert.equal(closed.progress.length,beforeClose.progress.length+1);assert.deepEqual(closed.scope,beforeClose.scope);assert.deepEqual(closed.progress.at(-1).artifacts.map(a=>a.id),['resume','handoff']);
  assert.equal(await run(`${d}.querySelectorAll('.output-pill').length`),2);assert.equal(await run(`${d}.getElementById('timeline-panel').hidden`),false);assert.equal(await run(`${d}.getElementById('check-progress').disabled`),true);assert.equal(await run(`${d}.querySelector('[data-output-artifact="resume"]').getAttribute('href')`),'/artifact/resume');
  if(process.env.ATLAS_SMOKE_SCREENSHOTS==='1'){await new Promise(r=>setTimeout(r,100));await writeFile('/private/tmp/atlas-projects-closed-timeline.png',(await win.webContents.capturePage()).toPNG());}
+ await run(`${d}.getElementById('add-outputs').click()`);await wait(`${d}.querySelector('[data-output="review"]')!==null`);
+ assert.equal(await run(`${d}.querySelector('#closure-note,[data-output="resume"]')===null && ${d}.getElementById('closure-submit').disabled`),true);
+ assert.ok(await run(`${d}.querySelector('#add-outputs svg').getBoundingClientRect().width<=21`));
+ await run(`${d}.querySelector('[data-output="review"]').click();${d}.getElementById('closure-submit').click()`);
+ await wait(`${d}.querySelectorAll('.output-pill').length===3`);
+ await service.analyses.settled();
+ const appended=await service.store.get(p.id);assert.equal(appended.status,'completed');assert.deepEqual(appended.scope,closed.scope);
+ assert.equal(appended.progress.at(-1).analysis.outputCount,3);assert.deepEqual(appended.progress.at(-1),{...closed.progress.at(-1),analysis:appended.progress.at(-1).analysis,artifacts:[...closed.progress.at(-1).artifacts,{id:'review',title:catalog.artifacts[0].title}]});
  await run(`${d}.querySelector('[data-output-artifact="resume"]').click()`);await wait('window.openedArtifact==="resume" && !document.querySelector(".projects-host").open');
  console.log('Projects smoke passed: live context, graph picker, status/timeline/progress, saved output selection/closure/navigation, scoped handoff, and direct start/resume with visible failures.');
  }catch(error){console.error(error);process.exitCode=1;}finally{win?.destroy();await service?.close();if(server)await new Promise(r=>server.close(r));await rm(root,{recursive:true,force:true});app.exit(process.exitCode||0);}});

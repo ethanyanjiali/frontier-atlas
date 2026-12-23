@@ -55,3 +55,11 @@ test('OpenAI preserves image order and automatically selects detail in both role
   assert.deepEqual(body.input[0].content.slice(1),images.map(image_url=>({type:'input_image',image_url,detail:'auto'})));
  }
 });
+
+test('completion notes use the configured text-only transport while ordinary planning keeps search',async()=>{
+ const {createConversationClient}=await import('./index.mjs');
+ const stub=text=>({requiresKey:false,generateText:async()=>({text})});
+ const runtime=createConversationClient({readConfig:async()=>({provider:'openai'}),providers:{openai:stub('search')},restrictedProviders:{openai:stub('text')}});
+ assert.equal((await runtime.generateText({purpose:'planning.closure'})).text,'text');
+ assert.equal((await runtime.generateText({purpose:'planning.turn'})).text,'search');
+});

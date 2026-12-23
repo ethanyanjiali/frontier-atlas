@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "internal-cli",
+  "label": "Internal CLI",
+  "kind": "integration",
+  "version": "1.0.0",
+  "entry": "plugin.mjs",
+  "fields": [{"key":"binary","type":"text","label":"Absolute path to CLI executable"}],
+  "capabilities": {"models":false,"webSearch":false},
+  "agent": {"protocol":"custom"}
+}

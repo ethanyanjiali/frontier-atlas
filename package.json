@@ -22,6 +22,7 @@
     "dompurify": "^3.4.18",
     "fflate": "0.8.3",
     "highlight.js": "^11.12.0",
+    "katex": "0.18.10",
     "marked": "^18.2.0",
     "mermaid": "^12.3.0",
     "pdfkit": "^0.20.2",
@@ -48,7 +49,7 @@
     "prosemirror-state": "1.4.4",
     "prosemirror-view": "1.44.4"
   },
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Atlas personal knowledge library",
   "author": "Atlas",
   "main": "desktop/main.mjs",
@@ -58,7 +59,9 @@
     "directories": {
       "output": "desktop-release"
     },
-    "extraResources": ["LICENSE"],
+    "extraResources": [
+      "LICENSE"
+    ],
     "files": [
       "desktop/**/*",
       "modules/**/*.mjs",

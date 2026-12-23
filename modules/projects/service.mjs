@@ -1,6 +1,7 @@
+import {FinalAnalyses} from './final-analysis.mjs';
 import {AutomaticProgress} from './automatic.mjs';
 import {planningProjectSources} from './planning-sources.mjs';
-import {closureEntry,closureStatuses,outputIds} from './closure.mjs';
+import {closureEntry,closureStatuses,outputIds,outputReferences} from './closure.mjs';
 import {ProgressChecks} from './progress.mjs';
 import {agentAdapters} from './adapters.mjs';
 import {randomUUID} from 'node:crypto';
@@ -9,7 +10,7 @@ import {resolveContext,sourcePage,contextMarkdown} from './context.mjs';
 import {ProjectBridge} from './bridge.mjs';
 import {HttpError} from '../../lib/http.mjs';
 export class Projects{
- constructor({directory,graphId,knowledge,generation,sessions,automatic=false,now=Date.now,canWrite=async()=>true}){Object.assign(this,{graphId,knowledge,canWrite,automatic,sessions});this.launches=new Map();this.store=new ProjectStore(directory);this.planning=planningProjectSources({store:this.store,graphId});this.bridge=new ProjectBridge(this);this.checks=new ProgressChecks({store:this.store,generation,sessions,canWrite,now});this.auto=new AutomaticProgress({store:this.store,checks:this.checks,canWrite,now});}
+ constructor({directory,graphId,knowledge,generation,sessions,automatic=false,now=Date.now,canWrite=async()=>true}){Object.assign(this,{graphId,knowledge,canWrite,automatic,sessions});this.launches=new Map();this.store=new ProjectStore(directory);this.analyses=new FinalAnalyses({store:this.store,knowledge,generation,canWrite});this.planning=planningProjectSources({store:this.store,graphId});this.bridge=new ProjectBridge(this);this.checks=new ProgressChecks({store:this.store,generation,sessions,canWrite,now});this.auto=new AutomaticProgress({store:this.store,checks:this.checks,canWrite,now});}
  async init(){await this.store.init();for(const p of await this.store.all())if(p.progressCheck?.status==='running')await this.store.change(p.id,undefined,d=>{d.progressCheck={...d.progressCheck,status:'error',error:'Atlas restarted before the check finished. Try again.',finishedAt:new Date().toISOString()};});await this.restoreConnections();if(this.automatic)this.auto.start();return this;}
  async restoreConnections(){
   if(!this.sessions?.terminal?.refreshContext||!await this.canWrite())return;
@@ -45,7 +46,26 @@ export class Projects{
  if(!closing&&(input.artifactIds!==undefined||input.note!==undefined))throw new HttpError('Output artifacts belong to a project closure.');
  const ids=closing?outputIds(input.artifactIds):[];
  const entry=closing?closureEntry(patch.status,text(input.note??'',12000),ids,ids.length?await this.knowledge.catalog():{artifacts:[]}):null;
- return this.store.change(id,input.version,p=>{if(entry){if(closureStatuses.includes(p.status))throw new HttpError('This project is already closed. Reopen it before closing again.',409);if(p.progress.length>=5000)throw new HttpError('Progress history limit reached.',413);p.progress.push(entry);}Object.assign(p,patch);return p;});}
+ const saved=await this.store.change(id,input.version,p=>{if(entry){if(closureStatuses.includes(p.status))throw new HttpError('This project is already closed. Reopen it before closing again.',409);if(p.progress.length>=5000)throw new HttpError('Progress history limit reached.',413);p.progress.push(entry);}Object.assign(p,patch);return p;});
+ if(entry)this.analyses.start(saved);
+ return saved;}
+ async addOutputs(id,input){
+  await this.writable();
+  if(!Number.isSafeInteger(input.version))throw new HttpError('Reload the project before saving.',409);
+  const ids=outputIds(input.artifactIds);
+  if(!ids.length)throw new HttpError('Choose at least one output artifact.');
+  const additions=outputReferences(ids,await this.knowledge.catalog());
+  const saved=await this.store.change(id,input.version,p=>{
+   const entry=p.progress.findLast(e=>e.kind==='closure');
+   if(p.status!=='completed'||entry?.outcome!=='completed')throw new HttpError('Select a completed project with a completion entry.',409);
+   const existing=new Set(entry.artifacts.map(a=>a.id));
+   if(ids.some(id=>existing.has(id)))throw new HttpError('An artifact is already attached to this completion.',409);
+   if(existing.size+ids.length>50)throw new HttpError('A project completion can have up to 50 artifacts.');
+   entry.artifacts.push(...additions);
+   return p;
+  });
+  this.analyses.start(saved);return saved;
+ }
  async closeProject(id,input){if(!closureStatuses.includes(input.status))throw new HttpError('Choose Complete or Abandon.');return this.update(id,{version:input.version,status:input.status,note:input.note,artifactIds:input.artifactIds});}
  async addSession(id,input){await this.writable();if(this.checks.jobs.has(id)||this.launches.has(id))throw new HttpError('Wait for the agent operation to finish.',409);const value=session(input);if(!Number.isSafeInteger(input.version))throw new HttpError('Reload the project before saving.',409);const updated=await this.store.change(id,input.version,p=>{if(p.sessions.length>=100)throw new HttpError('Session limit reached.',413);const s={...value,id:randomUUID(),createdAt:new Date().toISOString()};p.sessions.push(s);p.currentSessionId=s.id;delete p.contextRevoked;delete p.progressCheck;delete p.activityBaseline;return p;});this.bridge.revoke(id);return updated;}
  async changeSession(id,input){
@@ -131,7 +151,7 @@ export class Projects{
    if(existing&&(existing.reference||existing.url)){existing.reference=prepared.reference;existing.directory=prepared.directory;return d;}
    if(!existing&&d.sessions.length>=100)throw new HttpError('Session history limit reached.',413);
    const reference=await terminal.create(prepared,d.name);
-   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference))throw new HttpError('The agent returned an invalid session ID.',502);
+   if(!this.sessions.customProtocol?.(client)&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference))throw new HttpError('The agent returned an invalid session ID.',502);
    const value={id:existing?.id||randomUUID(),client,label:d.name,reference,url:'',directory:prepared.directory,launchState:'prepared',createdAt:new Date().toISOString()};
    if(existing)Object.assign(existing,value);else d.sessions.push(value);d.currentSessionId=value.id;return d;
   });
@@ -144,6 +164,6 @@ export class Projects{
   }catch(error){this.bridge.tokens.delete(connection.token);throw error;}
   return {opened:true,sessionId:connected.id};
  }
- async busy(){return this.launches.size>0||this.checks.busy();}
- async close(){await this.auto.close();await Promise.allSettled([...this.launches.values()]);await this.checks.close();await this.bridge.close();for(const p of await this.store.all())if(!p.contextRevoked)try{await this.connectionNotice(p,'Atlas is offline. Its local context and progress endpoints are unavailable until Atlas reopens. Existing project work and files can continue independently. Unsynced progress must be submitted after reconnection.');}catch{}await this.sessions?.terminal?.close();await this.store.queue;}
+ async busy(){return this.analyses.jobs.size>0||this.launches.size>0||this.checks.busy();}
+ async close(){await this.auto.close();await Promise.allSettled([...this.launches.values()]);await this.checks.close();await this.analyses.settled();await this.bridge.close();for(const p of await this.store.all())if(!p.contextRevoked)try{await this.connectionNotice(p,'Atlas is offline. Its local context and progress endpoints are unavailable until Atlas reopens. Existing project work and files can continue independently. Unsynced progress must be submitted after reconnection.');}catch{}await this.sessions?.terminal?.close();await this.store.queue;}
 }

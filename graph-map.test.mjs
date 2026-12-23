@@ -344,3 +344,41 @@ test('dense Re-layout cannot trade longer roads and interior gaps for a smaller 
  verifyTerritories(input,next);
  assert.deepEqual(placementSnapshot(createMap(input,placementSnapshot(next))),placementSnapshot(next));
 });
+
+test('Tiles animate only clipped strokes reaching the viewport, including crossings and rounded corners',async()=>{
+ const {riverMarkup}=await import('./dist/graph-map-render.js');
+ function draw(coords,keep=false,x=0,scale=1){
+  const road=coords.map(([x,y])=>({x,y})),card={width:20,height:20};
+  return riverMarkup([{...card,...road[0],id:'p',title:'Parent'},{...card,...road.at(-1),parent:'p',id:'c',title:'Child',road}],scale,null,()=>keep,null,{width:100,height:100,pan:{x,y:0}});
+ }
+ const padded=draw([[10,50],[-200,50]],true);
+ assert.match(padded,/river-bed/);
+ assert.doesNotMatch(padded,/river-ripple/,'the card trims the only visible part of the road');
+ assert.match(draw([[-100,50],[200,50]]),/river-ripple/,'both endpoints are offscreen');
+ assert.equal(draw([[-100,75],[75,-100]]),'','diagonal outside corner');
+ assert.match(draw([[-100,-4],[200,-4]]),/river-bank/);
+ assert.doesNotMatch(draw([[-100,-4],[200,-4]]),/river-ripple/);
+ assert.match(draw([[10,-150],[10,10],[-150,10]]),/river-ripple/,'rounded bend enters the corner');
+ assert.doesNotMatch(draw([[-100,0],[0,0],[0,-100]],true),/river-ripple/,'rounded bend misses the corner');
+ const route=[[100,25],[300,25]];
+ assert.equal(draw(route,false,0,2),'');
+ assert.match(draw(route,false,-350,2),/river-ripple/);
+ assert.equal(draw(route,false,-650,2),'');
+});
+
+test('dense rotated Tiles limit animated paths to the current camera',async()=>{
+ const {riverMarkup}=await import('./dist/graph-map-render.js');
+ const map=createMap(crowdedTree(7,19)),scale=2,visible=mapView(map,scale,60);
+ const draw=n=>riverMarkup(visible,scale,null,()=>true,null,{
+  width:1100,height:750,pan:{x:550-n.x*scale,y:375-n.y*scale}
+ });
+ const before=placementSnapshot(map);
+ const first=draw(visible[0]),last=draw(visible.at(-1));
+ for(const html of [first,last]){
+  const ripples=html.match(/class="river-ripple"/g)?.length||0;
+  assert.ok(ripples>0&&ripples<visible.length/4);
+ }
+ const paths=html=>html.match(/class="river-ripple" d="[^"]+"/g);
+ assert.notDeepEqual(paths(first),paths(last));
+ assert.deepEqual(placementSnapshot(map),before);
+});

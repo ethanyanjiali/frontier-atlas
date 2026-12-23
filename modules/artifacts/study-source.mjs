@@ -54,7 +54,9 @@ export function artifactStudySources({ready}){
     ...(key?{sourceKey:key,filename:file.filename}:{}),
     pdfPages:file.mimeType==='application/pdf'?(content.pageRanges||[]).map(p=>({...p,url:pageBase+p.page+'?source='+file.sha256})):[],
     images:key?[]:(item.source?.attachments||[]).filter(a=>a.mediaKey).map(a=>({url:'/api/artifacts/'+id+'/attachment/'+a.key,alt:a.alt,placement:a.placement,key:a.key,sha256:a.sha256})),
+    ...(content.xArticle?{xArticle:content.xArticle}:{}),
     text:content.text,textFormat:content.textFormat||(/^text\/(?:x-)?markdown$/i.test(file.mimeType)||/\.(?:md|markdown|mdown)$/i.test(file.filename)?'markdown':undefined),chapters:content.chapters,chapterSource:content.chapterSource,
+    ...(content.sourceCoverage?{sourceCoverage:content.sourceCoverage,pagesRead:content.pagesRead,totalPages:content.pages}:{}),
     partial:!!content.partial||content.basis==='metadata-only',basis:content.basis,
     artifactId:id,contentKey:key||item.contentKey||id,sha256:file.sha256,nodeIds:item.nodeIds,
     url:file.sourceUrl||item.source?.originalUrl||'',capturedAt:key?file.createdAt:item.source?.refetchedAt||item.createdAt

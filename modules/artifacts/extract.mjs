@@ -37,7 +37,15 @@ export async function extractArtifact(item,path,{maxImages=4,includeImages=true}
   combined.basis='transcript';delete combined.reason;
  }
  // Chapter offsets belong to the original text, not the prefixed/combined document.
- if(documents.length){delete combined.chapters;delete combined.chapterSource;delete combined.pageRanges;}
+ if(documents.length){
+  if(result.xArticle){
+   const shift=('Original: '+item.filename+'\n').length;
+   const {start,end,tables,bold}=result.xArticle;
+   combined.xArticle={start:start+shift,end:Math.min(end,budget)+shift,
+    tables:tables.filter(t=>t.at<budget).map(t=>({...t,at:t.at+shift})),
+    bold:bold.filter(b=>b.end<=budget).map(b=>({start:b.start+shift,end:b.end+shift}))};
+  }
+  delete combined.chapters;delete combined.chapterSource;delete combined.pageRanges;}
  return combined;
 }
 export async function extractSingle(item,path,{pageStart=1,includeImages=true}={}){
@@ -54,7 +62,7 @@ export async function extractSingle(item,path,{pageStart=1,includeImages=true}={
   }
   if(item.mimeType==='application/pdf'){
     if(item.size>256*1024*1024)return {text:'',basis:'none',reason:'pdf-too-large'};
-    try{const data=await pdfText(path,pageStart);return {...data,basis:'document',reason:data.text.trim()?'':'no-readable-text'};}catch(e){return {text:'',basis:'none',reason:e.message};}
+    try{const data=await pdfText(path,pageStart);return {...data,...(item.source?.captureMethod==='chrome-print'?{sourceCoverage:'Snapshot of loaded printable content only. Original coverage unverified.'}:{}),basis:'document',reason:data.text.trim()?'':'no-readable-text'};}catch(e){return {text:'',basis:'none',reason:e.message};}
   }
   if(/^image\/(png|jpeg|webp)$/.test(item.mimeType)){
     if(!includeImages)return {text:'',basis:'image'};

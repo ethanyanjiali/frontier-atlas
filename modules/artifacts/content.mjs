@@ -3,6 +3,30 @@ import {decodeEntities} from '../../lib/text-entities.mjs';
 import {youtubeTranscript} from './youtube-chapters.mjs';
 export {decodeEntities} from '../../lib/text-entities.mjs';
 export function htmlText(html){return decodeEntities(html.replace(/<!--[\s\S]*?-->/g,'').replace(/<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<(?:br\b[^>]*|\/(?:p|div|h[1-6]|li|section|article))>/gi,'\n').replace(/<[^>]+>/g,' ')).replace(/[ \t]+/g,' ').trim();}
+// X Article exports put tables in ordered code entities and leave a single
+// space on its own line in plain_text. Never guess between ambiguous slots.
+function articleLayout(article,body,start){
+ const slots=[...body.matchAll(/^ (?=\r?$)/gm)];
+ const code=article.entities?.code;
+ const tables=[];
+ if(Array.isArray(code)&&slots.length===code.length){
+  code.forEach((entry,i)=>{
+   const value=entry?.content;
+   if(typeof value==='string'&&/^[^\n]*\|[^\n]*\n[ |:-]+\r?$/m.test(value))
+    tables.push({at:start+slots[i].index,text:value.trim()});
+  });
+ }
+ const bold=[],tags=article.richtext?.richtext_tags;
+ if(Array.isArray(tags)){
+  const offset=article.plain_text.length-article.plain_text.trimStart().length;
+  for(const tag of tags){
+   const a=tag?.from_index,b=tag?.to_index;
+   if(Array.isArray(tag?.richtext_types)&&tag.richtext_types.includes('Bold')&&Number.isInteger(a)&&Number.isInteger(b)&&a>=offset&&a<b&&b<=offset+body.length)
+    bold.push({start:start+a-offset,end:start+b-offset});
+  }
+ }
+ return {start,end:start+body.length,tables,bold};
+}
 export function sourceContent(raw,mimeType){
   if(mimeType==='text/html'){
     return articleContent(raw);
@@ -21,8 +45,11 @@ export function sourceContent(raw,mimeType){
         const body=typeof article?.plain_text==='string'?article.plain_text.trim():'';
         const articleLink=post.entities?.urls?.some(link=>{try{const u=new URL(link.expanded_url);return ['x.com','twitter.com'].includes(u.hostname)&&/^\/i\/article\/\d+/.test(u.pathname);}catch{return false;}});
         const hasArticle=!!article||!!articleLink;
-        return {title:(article?.title||teaser.split('\n')[0]).slice(0,120),text:[author?`${author.name} (@${author.username})`:'',post.created_at||'',article?.title||'',body||teaser,
-          ...comments].filter(Boolean).join('\n\n'),basis:hasArticle?(body?'article':'article-preview'):'post',partial:hasArticle&&!body};
+        const prefix=[author?`${author.name} (@${author.username})`:'',post.created_at,article?.title].filter(Boolean).join('\n\n');
+        return {title:(article?.title||teaser.split('\n')[0]).slice(0,120),
+          text:[prefix,body||teaser,...comments].filter(Boolean).join('\n\n'),
+          ...(body?{xArticle:articleLayout(article,body,prefix?prefix.length+2:0)}:{}),
+          basis:hasArticle?(body?'article':'article-preview'):'post',partial:hasArticle&&!body};
       }
       if(value.schema==='atlas.youtube.v1'){
         const transcript=youtubeTranscript(value);

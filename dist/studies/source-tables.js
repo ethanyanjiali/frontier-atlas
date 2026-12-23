@@ -42,8 +42,8 @@ export function sourceTableParts(text,offset=0){
  plain(offset+text.length);return parts;
 }
 
-export function sourceTableMarkup(block,markup){
- const span=b=>`<div class="source-block" data-block="b${b.start}" data-start="${b.start}">${markup(b)}</div>`;
+export function sourceTableMarkup(block,markup,anchored=true){
+ const span=b=>!anchored?markup(b):`<div class="source-block" data-block="b${b.start}" data-start="${b.start}">${markup(b)}</div>`;
  return sourceTableParts(block.text,block.start).map(part=>{
   if(!part.table)return part.text.trim()?span({...block,...part}):'';
   const {header,rows,align}=part.table;

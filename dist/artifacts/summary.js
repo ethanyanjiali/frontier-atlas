@@ -7,7 +7,7 @@ export function summaryLabel(item){
   if(info?.basis==='article')return 'X article text'+(info.partial?' · partial source':'');
   if(info?.basis==='metadata-only')return 'Description only · transcript unavailable';
   const basis=info?.basis==='transcript'?'Transcript':info?.basis==='image'?'Image':info?.basis==='document'?'Document text':'Source text';
-  return basis+(info?.partial?' · partial source':'');
+  return basis+(info?.partial?' · partial input':'');
 }
 const reasons={
   credit_balance_exhausted:'The API account has no available credits. Add credits, then retry.',
@@ -28,9 +28,18 @@ const reasons={
   'image-too-large':'The image is saved, but exceeds the current 32 MB analysis limit.',
   'image-reading-failed':'The selected model could not read the saved images. Your source and previous summary are kept; retry with a model that supports images.'
 };
+export function coverageView(item){
+  const info=item.summaryGeneration,source=item.source||{};
+  const rows=[];
+  if(source.captureMethod==='chrome-print')rows.push('Source · Snapshot of loaded, printable content. The original page may contain more.');
+  else if(source.coverage||source.captureMethod==='provider-plugin')rows.push('Source · '+(source.captureMethod==='provider-plugin'?'Connected reader · ':'')+(source.coverage||'Coverage unknown'));
+  if(Number.isInteger(info?.totalPages)&&Number.isInteger(info.pagesRead))rows.push('PDF extraction · '+info.pagesRead+' of '+info.totalPages+' saved pages processed');
+  if(Number.isInteger(info?.inputChars)&&info.inputChars>0)rows.push('Summary text '+(info.status==='ready'?'input':'prepared')+' · '+info.inputChars.toLocaleString('en-US')+' characters'+(info.inputLimit?' (limit '+info.inputLimit.toLocaleString('en-US')+')':'')+(info.inputTruncated?' · text shortened':''));
+  return rows.length?'<div class="artifact-help">'+rows.map(escape).join('<br>')+'</div>':'';
+}
 export function summaryView(item){
   const info=item.summaryGeneration;
-  let html='';
+  let html=coverageView(item);
   if(item.processing?.length)html+=`<p class="artifact-working" role="status"><span class="artifact-spinner" aria-hidden="true"></span>${escape(item.processing.map(task=>({summary:'Generating summary',date:'Estimating date',topics:'Finding topics'}[task]||task)).join(' · '))}</p>`;
   if(item.source?.calibre&&!item.summary&&!info){
     const description=item.source.calibre.description;

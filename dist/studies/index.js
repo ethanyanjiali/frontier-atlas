@@ -15,7 +15,7 @@ async function setupDeveloperRefresh(){
 void setupDeveloperRefresh().catch(()=>{});
 // Catch module-load failures too: a development backend may still serve the old asset map.
 async function startStudy(){
-const [{sourceSelection,sourceOffset},{mountPdfReader,normalizePdfZoom,isPdfPageUrl},{readingSections,sectionTree,textMatches,bookSections,bookPageAt},{transcriptTurns},{preferences,preferencesReady},{storedMessageHtml},{readingImages,passageImages},{sourceTableMarkup,sourceTableParts},{isMarkdownSource,renderSourceMarkdown,markdownPassages,markdownLinks},{modelOptions,effortOptions}]=await Promise.all([
+const [{sourceSelection,sourceOffset},{mountPdfReader,normalizePdfZoom,isPdfPageUrl},{readingSections,sectionTree,textMatches,bookSections,bookPageAt},{transcriptTurns},{preferences,preferencesReady},{storedMessageHtml},{readingImages,passageImages},{sourceTableMarkup,sourceTableParts},{isMarkdownSource,renderSourceMarkdown,markdownPassages,articlePassages,markdownLinks},{modelOptions,effortOptions}]=await Promise.all([
  import('./selection.js'),import('./pdf-reader.js'),import('./outline.js'),import('./transcript.js'),import('../portable-state.js'),import('../discussions/message-view.js'),import('./source-images.js'),import('./source-tables.js'),import('./source-markdown.js'),import('../discussions/model-controls.js')
 ]);
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -59,7 +59,7 @@ function draw(){if(!study)return;document.title=study.title+' — Study';$('h1')
  const working=study.structure.status==='running',failed=study.structure.status==='error',waiting=!isBook()&&!pdfMode&&study.structure.status!=='ready';
  $('#pdf-zoom').hidden=!pdfMode;drawPdfZoom();$('#reader-mode').hidden=!study.source.pdfPages?.length;$('#mode-pdf').setAttribute('aria-pressed',String(pdfMode));$('#mode-structured').setAttribute('aria-pressed',String(!pdfMode));$('.layout').classList.toggle('pdf-mode',pdfMode);for(const name of ['organize','regroup','expand','plain'])$('#'+name).hidden=pdfMode;$('.outline-controls').hidden=pdfMode;
  $('#preparing').hidden=!waiting;$('.layout').hidden=waiting;$('header nav').hidden=waiting;$('#status').hidden=waiting;$('.study-spinner').hidden=failed;$('#retry-organize').hidden=!failed;$('#preparing-title').textContent=failed?'Could not organize this source':'Organizing your reading outline…';$('#preparing-message').textContent=failed?study.structure.error:'Preparing topics and short summaries. This only runs when you first open Study, or explicitly reorganize it.';$('#regroup').hidden=pdfMode||study.structure.method==='creator-chapters';$('#organize').disabled=working;$('#organize').setAttribute('aria-busy',String(working));
- notice(study.structure.error?study.structure.error:working?`Organizing topics · ${study.structure.completed||0} / ${study.blocks.length} passages. Original content remains readable.`:(study.source.partial?'Partial extraction — some original content could not be extracted. ':'')+(study.structure.method==='creator-chapters'?'Creator chapters · ':'Saved source snapshot · ')+new Date(study.createdAt).toLocaleDateString()+' · '+study.source.text.length.toLocaleString()+' characters.');
+ notice(study.structure.error?study.structure.error:working?`Organizing topics · ${study.structure.completed||0} / ${study.blocks.length} passages. Original content remains readable.`:(study.source.partial?'Partial extraction — some original content could not be extracted. ':'')+(study.source.sourceCoverage?study.source.sourceCoverage+' '+study.source.pagesRead+' of '+study.source.totalPages+' saved pages processed · ':study.structure.method==='creator-chapters'?'Creator chapters · ':'Saved source snapshot · ')+new Date(study.createdAt).toLocaleDateString()+' · '+study.source.text.length.toLocaleString()+' characters.');
  pages=isBook()&&!pdfMode?bookSections(study):null;
  if(isBook()){
   $('#expand').hidden=$('#organize').hidden=$('#regroup').hidden=$('.outline-controls').hidden=true;
@@ -79,7 +79,7 @@ function draw(){if(!study)return;document.title=study.title+' — Study';$('h1')
  $('#granularity').value=granularity==='overview'?'0':'1';$('#granularity').disabled=plain;
  $('#granularity-value').textContent=granularity==='overview'?'Broad topics':'Detailed sections';
 
- const book=!plain&&study.source.basis==='epub',markdown=!book&&!plain&&isMarkdownSource(study.source),links=markdown?markdownLinks(study.source.text):{},sourceImages=readingImages(study.source,study.imageLayout).filter(image=>{
+ const book=!plain&&study.source.basis==='epub',article=!plain&&study.source.xArticle,markdown=article||(!book&&!plain&&isMarkdownSource(study.source)),links=markdown?markdownLinks(study.source.text):{},sourceImages=readingImages(study.source,study.imageLayout).filter(image=>{
   if(!pages)return true;
   if(!Number.isInteger(image.at))return pageIndex===0;
   const section=pages[pageIndex];
@@ -88,7 +88,7 @@ function draw(){if(!study)return;document.title=study.title+' — Study';$('h1')
  const imageMarkup=image=>`<figure class="source-image" ${image.method==='contextual'?'title="Image placement matched to this passage by AI"':''}><img loading="lazy" src="${esc(image.url)}" alt="${esc(image.alt||'Source image')}">${image.alt?`<figcaption>${esc(image.alt)}</figcaption>`:''}</figure>`;
  const rendered=sections.map((s,i)=>pages&&i!==pageIndex?'':`<details id="section-${i}" ${plain||pages||open.has('section-'+i)?'open':''}><summary>${esc(s.title)}<small>${esc(s.summary||'')}</small></summary>${s.ranges.flatMap(range=>{
   const start=study.blocks[range.start].start,end=study.blocks[range.end].end;
-  return (pages?study.blocks.slice(range.start,range.end+1):plain?[{start,end,text:study.source.text.slice(start,end)}]:markdown?markdownPassages(study.source.text.slice(start,end),start):sourceTableParts(study.source.text.slice(start,end),start).flatMap(b=>b.table?[b]:transcriptTurns(b.text,b.start,{namedSpeakers:!study.source.basis||study.source.basis==='transcript'}))).flatMap(b=>passageImages(b,sourceImages,book?study.source.text.length:undefined));
+  return (pages?study.blocks.slice(range.start,range.end+1):plain?[{start,end,text:study.source.text.slice(start,end)}]:article?articlePassages(study.source.text.slice(start,end),start,article):markdown?markdownPassages(study.source.text.slice(start,end),start):sourceTableParts(study.source.text.slice(start,end),start).flatMap(b=>b.table?[b]:transcriptTurns(b.text,b.start,{namedSpeakers:!study.source.basis||study.source.basis==='transcript'}))).flatMap(b=>passageImages(b,sourceImages,book?study.source.text.length:undefined));
  }).map(b=>{
   if(b.image){usedImages.add(b.image.url);return imageMarkup(b.image);}
   const annotations=study.annotations.filter(a=>(a.highlighted||a.messages.length||a.run||a.insertions.length)&&(a.end>b.start&&a.end<=b.end||a.end===0&&b.start===0));

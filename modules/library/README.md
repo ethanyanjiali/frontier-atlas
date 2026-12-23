@@ -154,3 +154,5 @@ Local intake catalog (2026-12-10): `intake-catalog.mjs` reads graph names and pe
 ### Reader and intake fixes — 2026-12-10
 
 Planning source projection resolves canonical or legacy .pdf object filenames, lists associated files, and supports fileKey, offset/limit and pageStart for originals and supplements. Responses supply continuation and explicit partial-coverage notices rather than silently clipping at 24k characters. It remains read-only and graph-scoped.
+
+Planning artifact reads expose sourceCoverage, pagesRead and totalPages separately from text continuation limits when available. Existing library files need no migration.

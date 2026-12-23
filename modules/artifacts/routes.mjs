@@ -30,8 +30,8 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
   if(path==='/api/artifacts/browser-capture/custom'&&req.method==='POST'){sendJson(res,201,{artifact:await customCapture(store,await readJson(req,46*1024*1024))});return true;}
   if(path==='/api/artifacts/browser-capture/url'&&req.method==='POST'){
     const input=await readJson(req);const duplicate=await store.findByUrl(input.url);if(duplicate){sendJson(res,409,{duplicate:true,artifactId:duplicate.id,error:'This source is already saved.'});return true;}if(typeof input.url!=='string'||input.url.length>8192)throw new HttpError('Enter a valid URL.');
-    if(!await pluginSupports(input.url)&&!await dedicatedCapture(input.url)){sendJson(res,200,{supported:false});return true;}
-    sendJson(res,201,{supported:true,artifact:await store.url({url:input.url,autoTitle:true,autoSummary:true,nodeIds:[]})});return true;
+    if(!await pluginSupports(input.url)&&(input.readerOnly===true||!await dedicatedCapture(input.url))){sendJson(res,200,{supported:false});return true;}
+    sendJson(res,201,{supported:true,artifact:await store.url({url:input.url,autoTitle:true,autoSummary:true,nodeIds:[]},{readerOnly:input.readerOnly===true})});return true;
   }
   if(path==='/api/artifacts/trash'&&req.method==='GET'){sendJson(res,200,{artifacts:(await store.all({deleted:true})).filter(a=>!a.source.note)});return true;}
   if(path==='/api/artifacts'&&req.method==='GET'){sendJson(res,200,{artifacts:(await store.all()).filter(a=>!a.source.note)});return true;}

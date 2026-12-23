@@ -117,3 +117,7 @@ providers/subscription.mjs owns claude-code, antigravity and grok-build. Install
 Claude Code receives a user message with ordered base64 image blocks via stream-json on stdin. Both stream directions and verbose mode are required. Read only the terminal result. Antigravity and Grok Build use providers/image-session.mjs for one ACP prompt with inline image blocks. Check image capability and model before sending, deny client requests and reject tool calls. No prompt or image bytes in command arguments. CLI session history remains governed by the provider. Text-only requests retain the existing print paths.
 
 OpenAI Responses uses automatic detail for screenshots. Muse, Claude, Gemini and OpenRouter use their existing native image formats. Model support varies. Never automatically route an image to another provider or replace a visual reading with caption-only success. Test with node --test modules/llm/*.test.mjs modules/conversation-runtime/*.test.mjs.
+
+`projects.final-analysis` uses the configured economy generation model with a strict outcome, decisions and followUp schema. It receives bounded saved project evidence and linked output summaries, with no tools or agent session access.
+
+The shared plugin types include an optional ProjectAgent independent of model adapters. Its custom session methods are used by Projects only. The same types ship in the integration kit.

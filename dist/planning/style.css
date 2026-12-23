@@ -52,3 +52,5 @@ h1{font-size:28px;letter-spacing:-.6px;font-weight:650}
 .compose-actions .chat-model-controls{gap:12px;min-width:0}
 .compose-actions .chat-model-controls select{font-size:12px!important;max-width:100%;padding:8px 12px!important;border:0!important;background:transparent!important}
 @container(max-width:460px){.compose-actions .chat-model-controls{grid-column:1/-1;grid-row:1;padding-bottom:8px;border-bottom:1px solid var(--line)}.compose-actions #add-source{grid-column:1;grid-row:2}.compose-actions #send{grid-column:3;grid-row:2}}
+
+html,body,main,#priorities,#tasks,#context,#messages,#archive-list{overscroll-behavior:none}

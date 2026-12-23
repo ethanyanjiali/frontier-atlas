@@ -57,13 +57,13 @@ test('failed link reads retain completion, record unavailable evidence, and retr
  let available=false,calls=0;
  const {service}=await fixture(t,{readUrl:async url=>{calls++;if(url.endsWith('/private')&&!available)throw Error('private credentials or response body');return {text:'Read '+url};}});
  const item=await add(service);await complete(service,item,'Results: https://example.com/public and https://example.com/private');await settled(service);
- let updated=(await service.state()).items[0];assert.equal(updated.status,'completed');assert.equal(updated.enrichment.status,'error');assert.match(updated.enrichment.error,/links could not be read/);assert.equal(updated.timeline.at(-1).sources[1].unavailable,true);assert.doesNotMatch(JSON.stringify(updated),/private credentials/);
- assert.equal(calls,2);available=true;await service.enrich(item.id);await settled(service);updated=(await service.state()).items[0];assert.equal(updated.enrichment.status,'complete');assert.equal(updated.timeline.at(-1).sources[1].text,'Read https://example.com/private');assert.equal((await service.state()).items.length,1);assert.equal(calls,4);
+ let updated=(await service.state()).items[0];assert.equal(updated.status,'completed');assert.equal(updated.enrichment.status,'partial');assert.match(updated.enrichment.error,/Context saved.*links could not be read/);assert.equal(updated.timeline.at(-1).sources[1].unavailable,true);assert.doesNotMatch(JSON.stringify(updated),/private credentials/);
+ assert.equal(calls,2);available=true;await service.enrich(item.id);await settled(service);updated=(await service.state()).items[0];assert.equal(updated.enrichment.status,'complete');assert.equal(updated.timeline.at(-1).sources[1].text,'Read https://example.com/private');assert.equal((await service.state()).items.length,1);assert.equal(calls,3);
 });
 
-test('native custom-provider URL access is retained when the source reader cannot read an internal page',async t=>{
+test('provider claims cannot turn missing evidence into a verified read',async t=>{
  const {service}=await fixture(t,{readUrl:async()=>{throw Error('Unavailable to source reader');},conversation:{generateText:async r=>{const {sources}=JSON.parse(r.input);assert.equal(sources[0].unavailable,true);assert.match(r.instructions,/native tools/);return output(r,{readUrls:[sources[0].url],note:'Provider read the internal result using its connected tools.'});}}});
- const item=await add(service);await complete(service,item);await settled(service);const updated=(await service.state()).items[0];assert.equal(updated.enrichment.status,'complete');assert.equal(updated.timeline.at(-1).sources[0].provenance,'provider-reported');assert.equal(updated.timeline.at(-1).sources[0].providerReportedRead,true);
+ const item=await add(service);await complete(service,item);await settled(service);const updated=(await service.state()).items[0];assert.equal(updated.enrichment.status,'partial');assert.equal(updated.timeline.at(-1).sources[0].verified,false);
 });
 
 test('reopening and closing again prevents an earlier result from changing the new completion',async t=>{
@@ -122,4 +122,12 @@ test('closing with no note or deleting an item does not start enrichment',async 
  const {service}=await fixture(t,{readUrl:assert.fail,conversation:{generateText:assert.fail}}),a=await add(service),b=await add(service);
  await complete(service,a,'');await service.action({action:'close',id:b.id,status:'deleted',note:'https://example.com/result',revision:(await service.state()).revision});await settled(service);
  assert.equal((await service.state()).items[0].enrichment,undefined);
+});
+
+test('without a reader, completion uses the saved note with provider tools disabled',async t=>{
+ let input,policy;
+ const {service}=await fixture(t,{readUrl:null,conversation:{generateText:async r=>{policy=r.agentPolicy;input=JSON.parse(r.input);return output(r);}}});
+ const item=await add(service);await complete(service,item);await settled(service);
+ assert.equal(policy.toolAccess,'none');assert.match(input.completionNote,/Done/);assert.equal(input.sources[0].unavailable,true);
+ const updated=(await service.state()).items[0];assert.equal(updated.summary,'Completed result');assert.equal(updated.enrichment.status,'partial');
 });

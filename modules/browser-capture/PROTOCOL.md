@@ -2,8 +2,8 @@
 
 Chrome calls native host `local.atlas.capture` with `{version:2,action,...}`. Host registration allows only extension `cckbedhfglioiafefpnioniepbpdaefn`; credentials never enter the extension. Messages use uint32 little-endian byte length plus UTF-8 JSON; input is capped at 46 MiB (32 MiB PDF base64 plus metadata), replies are small. The local socket is mode 0600 within the app profile. The desktop retains its authenticated ephemeral HTTP backend; native IPC is a narrow adapter, not a general HTTP proxy.
 
-- `capabilities` returns `{version:2,graphId,graphName,maxBytes}` for the selected graph, or an error if locked/unconfigured.
-- `import-url` accepts `{graphId,url}`, uses the fixed dedicated importer API and returns `{id}` or `{unsupported:true}`. Only unsupported sources fall back to printing.
+- `capabilities` returns `{version:2,graphId,graphName,maxBytes,bodyReader:true}` for the selected graph, or an error if locked/unconfigured.
+- `import-url` accepts `{graphId,url,readerOnly?}`. With bodyReader support, readerOnly restricts the request to a configured source reader. The bridge uses the fixed dedicated importer API and returns `{id}` or `{unsupported:true}`. Only unsupported sources fall back to printing.
 - `upload` accepts `{graphId,data,metadata}` where data is base64 PDF and metadata retains capture v1 provenance. The desktop forces unlinked intake and automatic enrichment. Returns `{id}` after save and opens that artifact in the desktop app.
 - All failures return `{error}`. No credentials, arbitrary local paths, arbitrary backend endpoints or executable commands can be requested. Caller-supplied graph IDs are validated against the selected library by the normal catalog resolver.
 

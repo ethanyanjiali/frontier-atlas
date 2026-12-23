@@ -159,6 +159,7 @@ async function boot(){
   // Only manifests independently inspected/confirmed above can be persisted.
   const plugins=input.plugins||old.plugins||[];for(const plugin of plugins){if(approvedPlugins.get(plugin.manifestFile)!==plugin.digest)throw Error('Install and approve this plugin first.');const inspected=await inspectPlugin(plugin.manifestFile);if(inspected.digest!==plugin.digest||plugin.id!==inspected.manifest.id)throw Error('Provider changed; install it again.');}
   const next=prepareProviderSettings({...input,library},old,await settingsStore.secrets(),plugins);
+  if(old.projectLaunchers)next.projectLaunchers=old.projectLaunchers;
   await settingsStore.save(next,input.secrets||{});await restartAll(old.library?.path!==next.library.path);return {ok:true};
  });
  Menu.setApplicationMenu(Menu.buildFromTemplate([

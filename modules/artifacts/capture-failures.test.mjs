@@ -52,3 +52,18 @@ test('Google source diagnostics survive plugin, store, desktop and Chrome withou
  invalid=true;await assert.rejects(store.url({url}),error=>error.code==='CAPTURE_FORMAT');
  assert.equal(calls,9);assert.deepEqual(await store.all({deleted:true}),[]);assert.deepEqual(await readdir(join(dir,'objects')),[]);
 });
+
+test('authenticated body keeps a deferred ending and failed refresh cannot downgrade to a snapshot',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-body-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const url='https://mail.google.com/mail/u/0/#inbox/example';
+ let available=true;
+ const store=await new ArtifactStore(dir,{capture:(input,options)=>captureArtifactUrl(input,{...options,capture:assert.fail,pluginFetch:async target=>{
+  assert.equal(target,url);if(!available)return null;
+  return {originalUrl:url,finalUrl:url,mimeType:'text/plain',filename:'message',captureMethod:'provider-plugin',stream:Readable.from((async function*(){yield 'First section';await Promise.resolve();yield ' FINAL_MARKER';})())};
+ }})}).init();
+ const item=await store.url({url},{readerOnly:true});await store.settled();available=false;
+ await assert.rejects(store.refetch(item.id));assert.match(await readFile(store.objectPath(item.id),'utf8'),/FINAL_MARKER$/);
+ const {coverageView}=await import('../../dist/artifacts/summary.js');
+ const view=coverageView({source:{captureMethod:'chrome-print'},summaryGeneration:{status:'ready',totalPages:4,pagesRead:4,inputChars:48000,inputLimit:48000,inputTruncated:true}});
+ assert.match(view,/Snapshot/);assert.match(view,/4 of 4/);assert.match(view,/48,000.*text shortened/);
+});

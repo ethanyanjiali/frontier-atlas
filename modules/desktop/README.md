@@ -127,3 +127,7 @@ Settings → Integrations → X posts saves the installation-wide boolean `autoF
 1.1.4 adds subscription choices with no credential fields. Desktop main queries the CLIs for account readiness and models (stable aliases for Claude Code). Existing model profiles and economy overrides remain per provider.
 
 The trusted renderer can query onBattery() and subscribe to onPowerChanged(callback) through preload. Electron powerMonitor supplies the power state. Display optimizations do not suspend backend jobs.
+
+The native capture bridge advertises bodyReader and forwards readerOnly on automatic URL imports so authenticated pages can use configured readers before browser printing.
+
+Settings → App → Install plugin registers approved custom agent adapters independently of the chat provider. The desktop backend passes each adapter its own settings and credentials. Debug mode skips external agents. Existing local launcher records remain readable.

@@ -61,10 +61,53 @@ app.whenReady().then(async()=>{app.dock?.hide();let w;try{
  await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
  w.webContents.focus();w.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'});await delay(100);await run('document.querySelector(".nav-expand").focus()');assert.notEqual(await run('getComputedStyle(document.querySelector(".nav-expand")).outlineStyle'),'none','Keyboard focus remains visible');
  assert.equal(await run('document.querySelector(".nav-expand").getAttribute("aria-expanded")'),'true');
+ const mapTransform=await run('document.querySelector("#scene").getAttribute("transform")');
  await run('document.dispatchEvent(new CustomEvent("atlas:projects-open"))');await wait('document.querySelector(".projects-host iframe")?.contentDocument?.documentElement?.dataset.appearance==="dark"');
  const frame='document.querySelector(".projects-host iframe").contentDocument';
+ // Scroll the real shell's full-window surfaces with a tile map underneath.
+ const sceneDisplay='getComputedStyle(document.querySelector("#scene")).display';
+ async function checkPane(doc,pane){
+  await wait(`${doc}.querySelector('${pane}')?.clientHeight>0`);
+  const result=await run(`(async()=>{const doc=${doc},el=doc.querySelector("${pane}"),filler=doc.createElement('style');
+   filler.textContent='${pane}::after{content:"";display:block;height:4000px;min-height:4000px;flex:none}';doc.head.append(filler);
+   el.scrollTop=800;await new Promise(resolve=>setTimeout(resolve,40));
+   const moved=el.scrollTop>0;el.scrollTop=el.scrollHeight;
+   const style=doc.defaultView.getComputedStyle(el);filler.remove();
+   return [moved,style.overscrollBehaviorY,${sceneDisplay}];})()`);
+  assert.deepEqual(result,[true,'none','none'],pane+' scrolls with map suspended');
+ }
+ async function checkHost(title,panes){
+  const host=`document.querySelector('dialog[open][aria-label="${title}"]')`;
+  const doc=host+'.querySelector("iframe").contentDocument';
+  await wait(`${doc}?.readyState==="complete" && ${doc}.querySelector('${panes[0]}')`);
+  assert.ok(await run(`getComputedStyle(${host},"::backdrop").backgroundColor===getComputedStyle(${host}).backgroundColor && getComputedStyle(${host}).backgroundColor!=="rgba(0, 0, 0, 0)"`));
+  for(const pane of panes)await checkPane(doc,pane);
+ }
+ await checkHost('Projects',['article','aside']);
  await run(`atlasDesktop.setAppearance('light')`);await wait(`${frame}.documentElement.dataset.appearance==='light'`);
  assert.equal(await run(`${frame}.querySelector('h1').textContent`),'Projects');await run('document.querySelector(".projects-host").close()');
+ assert.notEqual(await run('getComputedStyle(document.querySelector("#scene")).display'),'none');
+ assert.equal(await run('document.querySelector("#scene").getAttribute("transform")'),mapTransform);
+ await run('document.dispatchEvent(new CustomEvent("atlas:planning-open"))');
+ await wait('document.querySelector("iframe[title=Planning]")?.contentDocument?.querySelector("#tasks .group")');
+ await checkHost('Planning',['#priorities','#tasks','#context']);
+ await run('document.querySelector("dialog[open][aria-label=Planning]").close()');
+ assert.notEqual(await run(sceneDisplay),'none');
+ await run('document.querySelector("#workspace-button").click()');
+ await wait('document.querySelector("#recent-workspace [data-feed]").childNodes.length>0');
+ await checkPane('document','#recent-workspace [data-feed]');
+ await run('document.dispatchEvent(new CustomEvent("atlas:planning-open"))');
+ await wait('document.querySelector("iframe[title=Planning]")?.contentDocument?.querySelector("#tasks .group")');
+ await checkHost('Planning',['#tasks']);
+ await run('document.querySelector("dialog[open][aria-label=Planning]").close()');
+ assert.equal(await run(sceneDisplay),'none','Workspace still covers the map after Planning closes');
+ await run('document.querySelector("[data-workspace-exit]").click()');
+ await wait(`${sceneDisplay}!=="none"`);
+ await run('document.querySelector("[aria-label=\\"Open Dashboard\\"]").click()');
+ await checkHost('Dashboard',['.dashboard-content']);
+ await run('document.querySelector("dialog[open][aria-label=Dashboard]").close()');
+ assert.notEqual(await run(sceneDisplay),'none');
+ assert.equal(await run('document.querySelector("#scene").getAttribute("transform")'),mapTransform);
  await reload();await wait('document.documentElement.dataset.appearance==="light" && !!document.querySelector(".nav-expand")');assert.equal(await run('document.querySelector(".nav-expand").getAttribute("aria-expanded")'),'true');
  await run('document.querySelector(".nav-expand").click()');
  for(const width of [900,500]){w.setSize(width,850);await delay(240);await checkSearchPosition();assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'),'Shell must not overflow horizontally');await writeFile(join(tmpdir(),'atlas-refresh-compact-'+width+'.png'),(await w.webContents.capturePage()).toPNG());}
@@ -80,6 +123,6 @@ app.whenReady().then(async()=>{app.dock?.hide();let w;try{
  await checkDarkAppearance(w,'settings');await delay(240);await writeFile(join(tmpdir(),'atlas-refresh-settings-dark.png'),(await w.webContents.capturePage()).toPNG());
  await run('document.querySelector("[data-appearance-choice=system]").click()');await wait('document.documentElement.dataset.appearance==="system"');assert.equal(nativeTheme.themeSource,'system');
  await run('document.getElementById("provider-tab").click();document.getElementById("provider").focus()');await escape();await wait('!!document.querySelector("#graph") && !!document.querySelector(".nav-appearance")');
- assert.deepEqual(errors,[],'Native theme/navigation must not leave detached-frame errors');console.log('PASS: real shell theme persistence, Settings picker, embedded Projects synchronization, SVG shade resolution unchanged tile geometry, and native Escape for Settings, Appearance, Artifact Store, graph pane and selection.');app.quit();
+ assert.deepEqual(errors,[],'Native theme/navigation must not leave detached-frame errors');console.log('PASS: full-window scroll isolation, nested Planning over Workspace, camera restoration, real shell theme persistence, Settings picker, embedded Projects synchronization, SVG shade resolution unchanged tile geometry, and native Escape for Settings, Appearance, Artifact Store, graph pane and selection.');app.quit();
  }catch(error){console.error(error);app.exit(1);}
 });

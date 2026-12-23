@@ -1,8 +1,9 @@
+import {math} from './math.js';
 import {htmlFigure} from '../../dist/html-visual.js';
 import {Marked} from 'marked';
 import hljs from 'highlight.js/lib/common';
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const parser=new Marked({gfm:true,breaks:false,async:false,renderer:{
+const parser=new Marked({extensions:[math],gfm:true,breaks:false,async:false,renderer:{
   html:token=>escape(token.text),
   image:token=>escape(token.text),
   link(token){

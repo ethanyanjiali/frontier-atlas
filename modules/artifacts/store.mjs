@@ -161,7 +161,7 @@ export class ArtifactStore {
     const target=key(input);if(!target)return null;
     return (await this.all()).find(item=>key(item.source.originalUrl)===target)||null;
   }
-  async url(input,{intakeId,stageInbox=false}={}){
+  async url(input,{intakeId,stageInbox=false,readerOnly=false}={}){
     if(intakeId!==undefined){if(typeof intakeId!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(intakeId))throw new HttpError('Invalid intake ID.');await this.queue;const prior=Object.values(this.data.artifacts).find(a=>a.source.intakeIds?.includes(intakeId));if(prior){if((prior.source.intakeUrls?.[intakeId]||prior.source.originalUrl)!==input.url)throw new HttpError('Intake ID was reused for another URL.');return structuredClone(prior);}}
     if(typeof input.url!=='string'||input.url.length>8192)throw new HttpError('Enter a valid URL.');
     metadata(input,'Captured URL');
@@ -182,7 +182,7 @@ export class ArtifactStore {
         return linked;
       }
     }
-    let result;try{result=await this.capture(input.url);}catch(e){throw captureFailure(e);}
+    let result;try{result=await this.capture(input.url,{readerOnly});}catch(e){throw captureFailure(e);}
     return this.put(result.stream,{...input,...(!input.kind&&result.captureMethod?{kind:['x-oembed','x-api'].includes(result.captureMethod)?'online post':result.captureMethod==='youtube'?'video reference':'document'}:{})},{mimeType:result.mimeType,filename:result.filename,source:{type:'url',originalUrl:result.originalUrl,finalUrl:result.finalUrl,...threadInfo(result),...(intakeId?{intakeIds:[intakeId],intakeUrls:{[intakeId]:input.url}}:{}),...(result.captureMethod?{captureMethod:result.captureMethod}:{}),...(result.sourceMetadata?{documentMetadata:result.sourceMetadata}:{}),...(result.coverage?{coverage:result.coverage}:{})},limit:100*1024*1024,stageInbox,attachments:result.attachments});
   }
   async createPdf(id){
@@ -213,7 +213,7 @@ export class ArtifactStore {
     thread=thread||!!original.source.threadSize||!!original.source.commentCount;
     if((thread||requireX)&&!['x-oembed','x-api'].includes(original.source.captureMethod))throw new HttpError('This action supports saved X posts only.');
     if(this.activeJobs.has(id)||this.dateJobs.has(id)||this.pdfJobs.has(id))throw new HttpError('Wait for current analysis or PDF capture to finish.',409);
-    let result;try{result=await this.capture(original.source.originalUrl,{thread,savedThreadSize});}catch(error){throw captureFailure(error);}
+    let result;try{result=await this.capture(original.source.originalUrl,{thread,savedThreadSize,readerOnly:original.source.captureMethod==='provider-plugin'});}catch(error){throw captureFailure(error);}
     if(original.source.commentCount&&!(result.commentCount>=original.source.commentCount)){result.stream.destroy();throw new HttpError('Fewer replies available. Saved copy unchanged.',409);}
     if(thread&&(original.source.threadSize||!result.commentCount)&&!(result.threadSize>=(original.source.threadSize||2))){result.stream.destroy();throw new HttpError('Could not verify the full thread. Saved copy unchanged.',409);}
     if((requireX||original.source.captureMethod==='x-api')&&result.captureMethod!=='x-api'){result.stream.destroy();throw new HttpError('Configure X_BEARER_TOKEN before fetching full content.');}

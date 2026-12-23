@@ -37,7 +37,7 @@ test('background enrichment bounds parallel model work without losing queued art
 test('summary rendering preserves evidence coverage and escapes model/source markup',()=>{
   const view=summaryView({id:'fixture',summary:'<script>unsafe()</script>',summaryGeneration:{status:'ready',basis:'metadata-only',partial:true}});
   assert.ok(!view.includes('<script>'));assert.ok(view.includes('&lt;script&gt;'));assert.match(view,/transcript unavailable/);
-  const partial=summaryView({id:'fixture',summary:'Excerpt summary',summaryGeneration:{status:'ready',basis:'document',partial:true}});assert.match(partial,/partial source/);
+  const partial=summaryView({id:'fixture',summary:'Excerpt summary',summaryGeneration:{status:'ready',basis:'document',partial:true}});assert.match(partial,/partial input/);
 });
 
 test('unavailable extraction offers a summary retry',()=>{

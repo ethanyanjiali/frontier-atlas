@@ -4,6 +4,7 @@ import {isAbsolute} from 'node:path';
 // source context, credentials or feature-specific code enter the manifest.
 export function validateAgent(agent){
  if(agent===undefined)return;
+ if(agent?.protocol==='custom'&&Object.keys(agent).length===1)return;
  if(!agent||typeof agent!=='object'||Array.isArray(agent)||Object.keys(agent).some(k=>!['protocol','executable','args','auth','modelProvider'].includes(k))||!['codex','claude-code','grok','antigravity'].includes(agent.protocol))throw Error('Choose a supported agent protocol.');
  const command=agent.executable;
  if(typeof command!=='string'||!command||command.length>4096||/[\0\r\n]/.test(command)||(!isAbsolute(command)&&!/^[-\w.]+$/.test(command)))throw Error('Agent executable must be an absolute path or command name, not a shell command.');
@@ -11,4 +12,14 @@ export function validateAgent(agent){
  if(agent.auth!==undefined&&(!['chatgpt','native'].includes(agent.auth)||agent.protocol!=='codex'))throw Error('Agent auth overrides are supported only for Codex.');
  if(agent.modelProvider!==undefined&&(agent.protocol!=='codex'||!/^[-\w]{1,80}$/.test(agent.modelProvider)))throw Error('Invalid native Codex model provider.');
 }
-export function pluginAgent(manifest){validateAgent(manifest.agent);return manifest.agent?{id:'plugin:'+manifest.id,label:manifest.label,...manifest.agent}:null;}
+export function pluginAgent(manifest,adapter){
+ validateAgent(manifest.agent);
+ if(!manifest.agent)return null;
+ const profile={id:'plugin:'+manifest.id,label:manifest.label,...manifest.agent};
+ if(profile.protocol!=='custom')return profile;
+ for(const method of ['createSession','openSession','checkProgress','isRunning','focusSession']){
+  if(adapter?.[method]===undefined&&!['createSession','openSession'].includes(method))continue;
+  if(typeof adapter?.[method]!=='function')throw Error('Custom project agent requires agent.'+method+'().');
+ }
+ return {...profile,driver:adapter};
+}

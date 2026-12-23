@@ -16,7 +16,7 @@ test('all registered feature purposes cross the approved plugin and real role cl
    const request={purpose,jsonSchema:schema,input:'Synthetic evidence',instructions:'Fixture',maxOutputTokens:321,...(contract.modelClass?{modelClass:contract.modelClass}:{})};
    assert.deepEqual(JSON.parse((await clients[contract.role].generateText(request)).text),{ok:true},purpose);
    const sent=calls.at(-1);assert.deepEqual(sent.text.format.schema,schema,purpose);assert.equal(sent.model,contract.modelClass==='economy'?'fixture-small':'fixture-main',purpose);assert.equal(sent.max_output_tokens,321);
-   assert.equal(Boolean(sent.tools),contract.role==='conversation',purpose+' tool isolation');
+   assert.equal(Boolean(sent.tools),contract.role==='conversation'&&purpose!=='planning.closure',purpose+' tool isolation');
    const before=calls.length;await assert.rejects(clients[contract.role==='generation'?'conversation':'generation'].generateText(request),/wrong service role/);assert.equal(calls.length,before,'wrong role must fail before transport');
   }
   for(const [role,purpose] of [['generation','artifact.enrich'],['conversation','discussion.turn']]){

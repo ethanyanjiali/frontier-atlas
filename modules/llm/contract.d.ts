@@ -1,5 +1,5 @@
 /** Atlas provider API v1: feature modules depend on this service, never a vendor SDK. */
-export type Purpose = 'projects.progress-question' | 'projects.progress-summary' | 'planning.closure' | 'planning.turn' | 'planning.priorityLinks' | 'import.title' | 'import.extract' | 'import.cleanup' | 'import.correct' | 'dashboard.table-plan' | 'dashboard.table-data' | 'dashboard.research-plan' | 'dashboard.research' | 'dashboard.render' | 'dashboard.icon' | 'dashboard.routine' | 'study.images' | 'study.structure' | 'study.turn' | 'artifact.enrich' | 'artifact.read-images' | 'artifact.suggest-topics' | 'artifact.research-date' | 'artifact.find-podcast-transcript' | 'artifact.verify-podcast-transcript' | 'journal.title' | 'discussion.title' | 'discussion.turn' | 'graph.icon' | 'understanding.revise' | 'understanding.diagram';
+export type Purpose = 'projects.progress-question' | 'projects.progress-summary' | 'projects.final-analysis' | 'planning.closure' | 'planning.turn' | 'planning.priorityLinks' | 'import.title' | 'import.extract' | 'import.cleanup' | 'import.correct' | 'dashboard.table-plan' | 'dashboard.table-data' | 'dashboard.research-plan' | 'dashboard.research' | 'dashboard.render' | 'dashboard.icon' | 'dashboard.routine' | 'study.images' | 'study.structure' | 'study.turn' | 'artifact.enrich' | 'artifact.read-images' | 'artifact.suggest-topics' | 'artifact.research-date' | 'artifact.find-podcast-transcript' | 'artifact.verify-podcast-transcript' | 'journal.title' | 'discussion.title' | 'discussion.turn' | 'graph.icon' | 'understanding.revise' | 'understanding.diagram';
 export interface Model { id:string; label?:string; efforts?:string[]; costTier?:'economy' }
 export interface Activity { id:string; tool:'web_search'|'open_page'|'internal_search'|'internal_read'; status:'running'|'complete'; query?:string; url?:string; sources?:{title:string;url:string}[] }
 export interface AgentPolicy { webSearch:boolean; internalTools:boolean; toolAccess:'all-available'|'none'; instructions:string }
@@ -17,7 +17,20 @@ export interface SourceComment {text:string;author?:string|SourcePerson;authorEm
 export interface CaptureResult {title:string;text:string;mimeType:'text/markdown'|'text/plain'|'text/html';metadata?:{resourceType?:'post'|'document';documentId?:string;author?:string;authorEmail?:string;authors?:SourcePerson[];owners?:SourcePerson[];contributors?:SourcePerson[];lastModifiedBy?:SourcePerson;createdAt?:string;modifiedAt?:string;publishedAt?:string};comments?:SourceComment[];coverage?:string}
 export interface CaptureAdapter { fetch(config:Config,request:{url:string;maxBytes:number;signal:AbortSignal}):Promise<CaptureResult> }
 export interface SourcePlugin {createPlugin(host:{apiVersion:1}):{capture:CaptureAdapter}|Promise<{capture:CaptureAdapter}>}
-export interface ProviderAdapters {generation:Adapter;conversation:Adapter;capture?:CaptureAdapter}
+export interface ProviderAdapters {generation:Adapter;conversation:Adapter;capture?:CaptureAdapter;agent?:ProjectAgent}
 
 /** Optional provider.json/plugin.json field; does not alter model adapters. */
 export interface AgentLauncher {protocol:'codex'|'claude-code'|'grok'|'antigravity';executable:string;args?:string[];auth?:'chatgpt'|'native';modelProvider?:string}
+
+export type ProjectAgentManifest = AgentLauncher | {protocol:'custom'};
+export interface ProjectAgentConfig {settings:Record<string,string>; credentials:Record<string,string>}
+export interface ProjectAgentRequest {directory:string; signal:AbortSignal}
+export interface ProjectSessionRequest extends ProjectAgentRequest {sessionId:string}
+export interface ProjectAgent {
+ createSession(config:ProjectAgentConfig, request:ProjectAgentRequest & {name:string}):Promise<{sessionId:string}>;
+ openSession(config:ProjectAgentConfig, request:ProjectSessionRequest & {contextFile:string;fresh:boolean}):Promise<{sessionId:string;opened:true}>;
+ checkProgress?(config:ProjectAgentConfig, request:ProjectSessionRequest & {question:string}):Promise<{sessionId:string;text:string}>;
+ isRunning?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<boolean>;
+ focusSession?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<boolean>;
+}
+export interface ProjectAgentPlugin {createPlugin(host:{apiVersion:1}):{agent:ProjectAgent}|Promise<{agent:ProjectAgent}>}

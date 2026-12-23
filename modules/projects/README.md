@@ -76,6 +76,7 @@ Writes are serialized and atomically renamed. Editing configuration/session sele
 - `GET /api/projects/:id/context-preview`: `{filename,revision,markdown,credentialsIncluded:false}`; read-only, no model, store write, bridge startup or credential rotation.
 - `GET /api/projects/:id/sources?q=&offset=&limit=`: paginated live context, at most 50 results.
 - `POST /api/projects/:id/branches {version,ids}`: atomically add/upgrade whole branches; reject unavailable/excluded/stale selections.
+- **Timeline → Add output artifacts** uses `POST /api/projects/:id/outputs {version,artifactIds}` to append saved artifacts to the latest completion entry. The project stays completed and keeps its original date, note and context. Existing links remain intact. The picker excludes current outputs and the service rejects duplicate or stale additions. Each completion supports up to 50 outputs.
 - `POST /api/projects/:id/close {version,status:'completed'|'abandoned',note?,artifactIds?}`: validates existing saved artifacts and atomically appends a final entry with status. Stale/duplicate closure rejects 409; unavailable artifacts leave project unchanged. Legacy PATCH terminal-status requests use the same path, without outputs by default.
 - `POST /api/projects/:id/check-progress {}`: accept a background check; poll project detail for state.
 - `GET /api/projects/:id/agent-status`: `{sessionId,running:boolean|null,reference?}` for the current session only. Read-only, unsupported and failed lookups return unknown, without a model call, focus or store write.
@@ -146,7 +147,7 @@ Running-state label (2026-12-05): the Agent tab probes status separately from pr
 
 The disconnect icon replaces the ambiguous Revoke label in the UI. It checks the project version and rejects a switch during launch/progress work, clears the current session and pending check/activity baseline, and revokes all live project capabilities. It does not close the external terminal, delete native histories/work files, or remove project progress/context. The next Start creates a distinct native session for the newly selected client. Historical sessions remain only for checkpoint attribution; the UI still presents one current session. The legacy `/revoke` API retains its access-only behavior.
 
-`sessions.list()` optionally provides public installed-client IDs, labels and capabilities; fixtures/older adapters use the built-in list. `plugin:<id>` references are portable identifiers. An unavailable plugin cannot fall back to a built-in client. Composition loads only approved enabled launcher definitions; Projects never reads plugin files or executable definitions. Custom launchers inherit one native protocol. See the [agent launcher kit](../../examples/private-provider/agent-launcher/README.md).
+`sessions.list()` optionally provides public installed-client IDs, labels and capabilities; fixtures/older adapters use the built-in list. `plugin:<id>` references are portable identifiers. An unavailable plugin cannot fall back to a built-in client. Composition loads only approved enabled launcher definitions; Projects never reads plugin files or executable definitions. Declarative launchers inherit one native protocol. Custom adapters own their session protocol. See the [agent launcher kit](../../examples/private-provider/agent-launcher/README.md).
 
 Progress summary states (2026-12-05): before any successful summary, show no-summary, checking, or failed according to the latest check. Once a summary exists, retain it through subsequent checks and failures. The renderer fixture verifies failure → retry → successful summary, replacing the ambiguous “Awaiting first update” placeholder.
 
@@ -209,3 +210,15 @@ The Agent tab can redirect a project to a different saved conversation without s
 `launch.test.mjs` covers version races, read-only/busy rejection, history, handoff revocation, persistence and silent resume. The isolated Projects smoke exercises cancel, invalid ID recovery and an exact switch using fixture activity.
 
 The view uses presentation/activity.js pollView to pause refreshes while hidden and reduce polling on battery or in an unfocused window. This only affects display refreshes. Verify with modules/presentation/activity.test.mjs.
+
+### Final analysis on closure
+
+Complete and Abandon save the status and closure first. A background job in `final-analysis.mjs` then uses the configured Atlas generation model to assess the outcome, decisions and follow-up. The input includes the objective, closing note, last progress summary, up to 30 recent timeline updates and linked output titles and summary excerpts. It omits raw agent replies, session credentials, unrelated context and original files. It does not launch or resume the project agent.
+
+The report belongs to that closure and leaves the author's note, timestamp and scope unchanged. Adding outputs requests a new report. Identical in-flight requests share a job. Reopening the project or replacing the closure prevents late results from attaching to a new completion. Past reports remain accessible on earlier timeline entries. Planning reads the report as separate AI analysis. Previously closed projects can use Generate analysis without reopening. Atlas does not automatically send historical projects on startup.
+
+`POST /api/projects/:id/analysis` takes the current project version. Project detail exposes `analysisStatus` for polling. Generation errors preserve any previous report and allow retry. If Atlas is interrupted, use Generate or Refresh analysis. Tests in `closure.test.mjs` use synthetic reports and temporary stores.
+
+While the full-window Projects dialog is open, the shell suppresses painting of the underlying map scene without resizing its SVG or changing the camera. The dialog backdrop and frame use the opaque canvas color. The list, detail pane and narrow layout contain scroll momentum. Closing Projects or entering branch selection restores the same map. The desktop presentation fixture checks scrolling and camera restoration.
+
+Projects accepts opaque session IDs for registered custom-protocol plugins and preserves the native UUID contract elsewhere. Agent choices wrap, and launch-only plugins have no automatic or manual progress checks. Disconnect explicitly to change clients.

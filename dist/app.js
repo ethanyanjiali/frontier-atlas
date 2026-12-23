@@ -70,7 +70,7 @@ function render(){
   const visible=displayedNodes.map(n=>drag?.moving&&drag.branch.has(n.id)?{...n,x:n.x+drag.dx/scale,y:n.y+drag.dy/scale}:n),index=new Map(visible.map(n=>[n.id,n]));
   const onScreen=n=>n.x*scale+pan.x+n.width/2>-30&&n.x*scale+pan.x-n.width/2<width+30&&n.y*scale+pan.y+n.height/2>-60&&n.y*scale+pan.y-n.height/2<height+60;
   if(!drag?.moving)document.querySelector('#territories').innerHTML=presentation==='tiles'?terrainMarkup(layout,displayedNodes,scale,{pan,width,height,selected:highlighted,rotation}):'';
-  document.querySelector('#edges').innerHTML=drag?.moving?'':presentation==='tiles'?riverMarkup(visible,scale,highlighted,onScreen,related):mindEdges(visible,scale,highlighted);
+  document.querySelector('#edges').innerHTML=drag?.moving?'':presentation==='tiles'?riverMarkup(visible,scale,highlighted,onScreen,related,{pan,width,height}):mindEdges(visible,scale,highlighted);
   document.querySelector('#nodes').innerHTML=visible.filter(onScreen).map(n=>(presentation==='tiles'?cityMarkup:graphNodeMarkup)(n,{scale,codebase:!readOnly&&!!preferences.getItem(codebasePreferenceKey(n.uuid)),selected:presentation==='tiles'?highlighted===n.id:highlighted,target:drag?.target===n.id,moving:drag?.moving&&drag.branch.has(n.id),color:mapColor(n,layout),icon:branchIcon(n,layout),dimmed:presentation==='tiles'&&related&&!related.has(n.id)})).join('');
   document.querySelectorAll('.node').forEach(el=>{
     let n=byId(el.dataset.id),picked=false;while(n){if(pickedIds.has(n.uuid||n.id)){picked=true;break;}n=byId(n.parent);}el.classList.toggle('context-picked',pickMode&&picked);el.setAttribute('aria-pressed',String(pickMode?picked:el.dataset.id===selected));

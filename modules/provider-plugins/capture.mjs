@@ -46,8 +46,8 @@ export function normalizeCapture(result){
 export function pluginCapture(manifest,adapter){
  const hosts=manifest.capture?.hosts||[];if(!hosts.length)return null;
  if(typeof adapter?.fetch!=='function')throw Error('capture.hosts requires capture.fetch(config, request).');
- return {supports(input){try{const u=new URL(input);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&hosts.includes(u.hostname);}catch{return false;}},async fetch(config,url){
-  const signal=AbortSignal.timeout(60000);let timer,invalidResult=false;
+ return {supports(input){try{const u=new URL(input);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&hosts.includes(u.hostname);}catch{return false;}},async fetch(config,url,parent){
+  const deadline=AbortSignal.timeout(60000),signal=parent?AbortSignal.any([parent,deadline]):deadline;let timer,invalidResult=false;
   try{const result=await Promise.race([adapter.fetch(config,{url,maxBytes:MAX,signal}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('Source integration timed out'),{code:'ETIMEDOUT'})),60000);})]);invalidResult=true;return normalizeCapture(result);}catch(error){throw captureFailure(error,{integration:true,invalidResult});}finally{clearTimeout(timer);}
  }};
 }

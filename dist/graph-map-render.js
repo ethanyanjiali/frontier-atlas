@@ -50,15 +50,65 @@ export function gatesMarkup(visible,scale,selected){
 }
 
 export function mapBreadcrumb(layout,id){return mapAncestry(layout,id).map(n=>`<button type="button" data-map-ancestor="${escape(n.id)}">${escape(n.title)}</button>`).join('<span aria-hidden="true">›</span>');}
-export function riverMarkup(visible,scale,selected,onScreen=()=>true,related=null){
- const index=new Map(visible.map(n=>[n.id,n]));
- const routes=visible.filter(n=>index.has(n.parent)&&(onScreen(n)||onScreen(index.get(n.parent)))).map(n=>{
-  const p=index.get(n.parent),points=clippedRoad(n.road||[],p,n,scale);if(points.length<2)return '';
-  let d=`M${points[0].x},${points[0].y}`;
-  for(let i=1;i<points.length-1;i++){const a=points[i-1],b=points[i],c=points[i+1],t=.18;d+=`L${b.x+(a.x-b.x)*t},${b.y+(a.y-b.y)*t}Q${b.x},${b.y} ${b.x+(c.x-b.x)*t},${b.y+(c.y-b.y)*t}`;}
-  d+=`L${points.at(-1).x},${points.at(-1).y}`;
-  return {d,dimmed:related&&!related.has(n.id),active:selected===n.id||selected===p.id,label:escape(p.title)+' → '+escape(n.title)};
- }).filter(Boolean);
+// mapView has already rotated the roads. Convert the viewport just once per
+// draw, allowing for the non-scaling SVG strokes in style.css.
+function roadBounds({pan,width,height},scale,pad){
+ return {left:(-pan.x-pad)/scale,right:(width-pan.x+pad)/scale,
+  top:(-pan.y-pad)/scale,bottom:(height-pan.y+pad)/scale};
+}
+function outside(p,r){
+ return (p.x<r.left?1:p.x>r.right?2:0)|(p.y<r.top?4:p.y>r.bottom?8:0);
+}
+function mayReach(points,r){
+ let common=15;
+ for(const point of points){common&=outside(point,r);if(!common)return true;}
+ return false;
+}
+function crosses(a,b,r){
+ const first=outside(a,r),last=outside(b,r);
+ if(!first||!last)return true;
+ if(first&last)return false;
+ // The projections on both axes overlap. Test the segment normal too
+ // so a diagonal passing outside a corner doesn't start an animation.
+ const dx=b.x-a.x,dy=b.y-a.y;
+ return Math.abs(dx*(r.top+r.bottom-2*a.y)-dy*(r.left+r.right-2*a.x))
+  <=Math.abs(dx)*(r.bottom-r.top)+Math.abs(dy)*(r.right-r.left);
+}
+const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+function bendCrosses(a,b,c,r,tolerance,depth=0){
+ const first=outside(a,r),last=outside(c,r);
+ if(!first||!last)return true;
+ if(first&last&outside(b,r))return false;
+ // Subdivide only at ambiguous corners, stopping at subpixel precision.
+ if(depth>=12||Math.max(Math.abs(a.x+c.x-2*b.x),Math.abs(a.y+c.y-2*b.y))<=tolerance)return crosses(a,c,r);
+ const ab=midpoint(a,b),bc=midpoint(b,c),mid=midpoint(ab,bc);
+ return bendCrosses(a,ab,mid,r,tolerance,depth+1)||bendCrosses(mid,bc,c,r,tolerance,depth+1);
+}
+export function riverMarkup(visible,scale,selected,onScreen=()=>true,related=null,viewport=null){
+ const index=new Map(visible.map(n=>[n.id,n])),routes=[];
+ const bank=viewport&&roadBounds(viewport,scale,5),ripple=viewport&&roadBounds(viewport,scale,.8);
+ for(const n of visible){
+  const p=index.get(n.parent);
+  if(!p||!n.road?.length)continue;
+  const keep=onScreen(n)||onScreen(p);
+  if(!keep&&(!bank||!mayReach(n.road,bank)))continue;
+  const points=clippedRoad(n.road,p,n,scale);
+  if(points.length<2)continue;
+  let from=points[0],d=`M${from.x},${from.y}`,flow=!ripple,paint=keep;
+  for(let i=1;i<points.length-1;i++){
+   const a=points[i-1],b=points[i],c=points[i+1],t=.18;
+   const enter={x:b.x+(a.x-b.x)*t,y:b.y+(a.y-b.y)*t},exit={x:b.x+(c.x-b.x)*t,y:b.y+(c.y-b.y)*t};
+   flow ||= crosses(from,enter,ripple)||bendCrosses(enter,b,exit,ripple,.4/scale);
+   paint ||= flow||crosses(from,enter,bank)||bendCrosses(enter,b,exit,bank,.4/scale);
+   d+=`L${enter.x},${enter.y}Q${b.x},${b.y} ${exit.x},${exit.y}`;
+   from=exit;
+  }
+  const end=points.at(-1);
+  flow ||= crosses(from,end,ripple);
+  if(!paint&&!flow&&!crosses(from,end,bank))continue;
+  d+=`L${end.x},${end.y}`;
+  routes.push({d,flow,dimmed:related&&!related.has(n.id),active:selected===n.id||selected===p.id,label:escape(p.title)+' → '+escape(n.title)});
+ }
  // Paint the network in layers: a later branch bank must never cover another road bed.
- return ['river-bank','river-bed','river-ripple'].map(layer=>routes.map(r=>`<g opacity="${r.dimmed?.15:1}" class="${layer==='river-bed'?'map-river ':''}${r.active?'active':''}" aria-label="${r.label}"><title>${r.label}</title><path class="${layer}" d="${r.d}" vector-effect="non-scaling-stroke"/></g>`).join('')).join('');
+ return ['river-bank','river-bed','river-ripple'].map(layer=>routes.map(r=>layer==='river-ripple'&&!r.flow?'':`<g opacity="${r.dimmed?.15:1}" class="${layer==='river-bed'?'map-river ':''}${r.active?'active':''}" aria-label="${r.label}"><title>${r.label}</title><path class="${layer}" d="${r.d}" vector-effect="non-scaling-stroke"/></g>`).join('')).join('');
 }

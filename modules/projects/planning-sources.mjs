@@ -32,7 +32,7 @@ export function planningProjectSources({store,graphId}){
    const p=await store.get(id),session=p.sessions.find(s=>s.id===p.currentSessionId),current=p.currentState,check=p.progressCheck;
    const entries=[];let size=0;
    for(const entry of [...p.progress].reverse().slice(offset,offset+limit)){
-    const value={id:entry.id,at:entry.at,text:entry.text,actor:entry.actor,kind:entry.kind||'progress',...(entry.outcome?{outcome:entry.outcome}:{}),...(entry.artifacts?{artifacts:entry.artifacts.map(a=>({id:a.id,title:a.title}))}:{})};
+    const value={id:entry.id,at:entry.at,text:entry.text,actor:entry.actor,kind:entry.kind||'progress',...(entry.analysis?{finalAnalysis:{outcome:entry.analysis.outcome,decisions:entry.analysis.decisions,followUp:entry.analysis.followUp,outputsChanged:entry.analysis.outputCount!==entry.artifacts.length}}:{}),...(entry.outcome?{outcome:entry.outcome}:{}),...(entry.artifacts?{artifacts:entry.artifacts.map(a=>({id:a.id,title:a.title}))}:{})};
     const length=JSON.stringify(value).length;if(entries.length&&size+length>24000)break;entries.push(value);size+=length;
    }
    const nextOffset=offset+entries.length<p.progress.length?offset+entries.length:null;

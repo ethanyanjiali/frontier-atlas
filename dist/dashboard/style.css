@@ -41,3 +41,5 @@ body>header{flex-shrink:0}.dashboard-layout{flex:1;min-height:0;height:0;overflo
 .tile h2{font-weight:600}
 .tile-tools button{border-radius:8px;color:var(--ui-muted)}
 .tile-tools button:hover{background:var(--ui-soft);color:var(--ui-accent)}
+
+html,body,.dashboard-content,.dashboard-bookmarks{overscroll-behavior:none}

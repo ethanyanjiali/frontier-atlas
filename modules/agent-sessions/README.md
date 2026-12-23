@@ -115,3 +115,7 @@ Validation: temporary subprocess tests cover exact identity, chunked Unicode, ex
 ### 2026-12-14 — Exact Claude Code session override
 
 An explicitly selected Claude Code connection with `pinned:true` uses its exact native UUID for status, focus, Open, activity, concurrency keys and progress reports. Unpinned sessions retain verified continuation discovery. `activity(session,{refresh:true})` bypasses both positive and negative caches for a new selection. This checks local file metadata only. It cannot confirm the contents, login state or availability of a future CLI resume. Pinned connections use only their own saved context path so a process or cached path from another connection cannot redirect a handoff. The continuation fixture verifies a pin when a longer descendant exists and a previously missing log has just appeared.
+
+### Independent CLI protocols
+
+custom.mjs dispatches approved plugins without native command flags, process matching or UUID parsing. The plugin owns creation and open/resume. Atlas keeps the working-folder picker and private CONTEXT.md lifecycle, including rollback on launch failure. IDs stay case-sensitive and are keyed by plugin. Only checkProgress enables automatic and manual review. The custom-agent fixture runs a synthetic CLI and verifies retry, resume and exact report identity.

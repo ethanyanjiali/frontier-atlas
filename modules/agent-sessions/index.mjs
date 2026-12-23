@@ -1,3 +1,4 @@
+import {customClient,customReference} from './custom.mjs';
 import {mkdtemp,rm,readFile,access,open} from 'node:fs/promises';
 import {tmpdir,homedir} from 'node:os';import {join,isAbsolute} from 'node:path';
 import {claudeReportError} from './report-error.mjs';
@@ -17,7 +18,9 @@ function nativeSessions({readConfig=async()=>({}),runner=runSession,env=process.
  const resolve=async session=>session.client==='claude-code'&&!session.pinned?{...session,reference:await continuation(sessionId(session))}:session;
  const environment=()=>{const value={...env};for(const k of ['OPENAI_API_KEY','CODEX_API_KEY','CODEX_ACCESS_TOKEN','ANTHROPIC_API_KEY','ANTHROPIC_AUTH_TOKEN','LLM_API_KEY','XAI_API_KEY','GROK_API_KEY','CLAUDECODE'])delete value[k];return value;};
  const binary=async name=>{name=profile.executable||name;if(isAbsolute(name))return name;for(const path of [join(home,'.local/bin',name),'/opt/homebrew/bin/'+name,'/usr/local/bin/'+name,...String(env.PATH||'').split(':').filter(isAbsolute).map(dir=>join(dir,name))]){try{await access(path);return path;}catch{}}return name;};
- const terminal=terminalLauncher({readConfig,runner,resolveBinary:binary,sessionReference:sessionId,env:environment(),profile,platform,createThread,createAntigravity,contextRoot:contextRoot||join(home,'Library','Application Support','frontier-atlas','agent-context')});
+ const custom=profile.protocol==='custom'?customClient(profile):null;
+ const terminal=terminalLauncher({custom,readConfig,runner,resolveBinary:binary,sessionReference:custom?s=>customReference(s.reference):sessionId,env:environment(),profile,platform,createThread,createAntigravity,contextRoot:contextRoot||join(home,'Library','Application Support','frontier-atlas','agent-context')});
+ if(custom)return {terminal,resolve:async s=>({...s,reference:customReference(s.reference)}),activity:async()=>null,ask:custom.ask};
  return {terminal,resolve,key:session=>session.client+':'+sessionId(session).toLowerCase(),supports:client=>['codex','claude-code','grok','antigravity'].includes(client),async activity(session,options){const resolved=await resolve(session),value=await activity(resolved.client,sessionId(resolved),options);if(!value)return null;const anchor=resolved.reference!==session.reference?await activity(session.client,sessionId(session)):value;return {...value,identity:anchor?.identity||value.identity,...(resolved.reference!==session.reference?{nativeSessionId:resolved.reference}:{})};},async ask(session,question,checkpoint=null){
  if(!['codex','claude-code','grok','antigravity'].includes(session.client))throw Error('Progress checks are not connected for this agent client yet.');const config=await readConfig();if(config.provider==='debug-disabled')throw Error('Agent calls are disabled in the debug library.');
  const sourceId=sessionId(session);session=await resolve(session);const id=sessionId(session);
@@ -59,16 +62,18 @@ export function agentSessions(options={}){
  const definitions=[...builtins,...(options.clients||[])],clients=new Map();
  for(const definition of definitions){
   const {id,label,protocol}=definition;
-  if(clients.has(id)||!['codex','claude-code','grok','antigravity'].includes(protocol)||typeof label!=='string'||!label.trim()||(!builtins.some(c=>c.id===id)&&!/^plugin:[-a-z0-9]{2,64}$/.test(id)))throw Error('Invalid agent client definition.');
+  if(clients.has(id)||(protocol==='custom'?!definition.driver:!['codex','claude-code','grok','antigravity'].includes(protocol))||typeof label!=='string'||!label.trim()||(!builtins.some(c=>c.id===id)&&!/^plugin:[-a-z0-9]{2,64}$/.test(id)))throw Error('Invalid agent client definition.');
   clients.set(id,{...definition,adapter:nativeSessions({...options,profile:definition})});
  }
+ const progress=c=>!!c&&(c.protocol!=='custom'||typeof c.driver.checkProgress==='function');
  const get=id=>{const client=clients.get(id);if(!client)throw Error('This agent plugin is unavailable. Reinstall it or disconnect to choose another agent.');return client;};
  const mapped=(value,definition)=>({...value,client:definition.protocol});
  const sessionCall=async(method,session,...args)=>{const definition=get(session.client);const original=mapped(session,definition),resolved=await definition.adapter.resolve(original);const result=await definition.adapter.terminal[method](resolved,...args);if(result===false&&['focus','isRunning'].includes(method)&&resolved.reference!==original.reference)return definition.adapter.terminal[method](original,...args);return result;};
  return {
-  list:()=>[...clients.values()].map(c=>({id:c.id,label:c.label,capabilities:{markdownHandoff:true,sessionLink:true,progressReports:true,progressCheck:true,terminalLaunch:true,automaticSessionInspection:false}})),
-  supports:id=>clients.has(id),
-  key:async session=>{const definition=get(session.client);return definition.protocol+':'+sessionId(await definition.adapter.resolve(mapped(session,definition))).toLowerCase();},
+  customProtocol:id=>clients.get(id)?.protocol==='custom',
+  list:()=>[...clients.values()].map(c=>({id:c.id,label:c.label,capabilities:{markdownHandoff:true,sessionLink:true,progressReports:true,progressCheck:progress(c),terminalLaunch:true,automaticSessionInspection:false}})),
+  supports:id=>progress(clients.get(id)),
+  key:async session=>{const definition=get(session.client);if(definition.protocol==='custom')return definition.id+':'+customReference(session.reference);return definition.protocol+':'+sessionId(await definition.adapter.resolve(mapped(session,definition))).toLowerCase();},
   resolve:async session=>{const definition=get(session.client);const value=await definition.adapter.resolve(mapped(session,definition));return {...value,client:session.client};},
   activity:(session,options)=>{const definition=get(session.client);return definition.adapter.activity(mapped(session,definition),options);},
   ask:async(session,question,checkpoint)=>{const definition=get(session.client),reply=await definition.adapter.ask(mapped(session,definition),question,checkpoint);return {...reply,client:session.client};},

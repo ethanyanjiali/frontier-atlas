@@ -320,10 +320,10 @@ export async function printableCopy(chrome,tab,{html:providedHtml}={}){
  }finally{if(temporary)await chrome.tabs.remove(temporary.id).catch(()=>{});}
 }
 // Fixed same-origin URL import. Provider credentials remain exclusively in Atlas.
-export async function importUrlInAtlas(url){
+export async function importUrlInAtlas(url,readerOnly=false){
  if(location.origin!=='http://127.0.0.1:4173')return {error:'Atlas tab navigated away; import cancelled.'};
  try{
-  const response=await fetch('/api/artifacts/browser-capture/url',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+  const response=await fetch('/api/artifacts/browser-capture/url',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,readerOnly})});
   const data=await response.json();if(!response.ok)throw Error(data.error||'Dedicated source import failed.');
   if(data.supported===false)return {unsupported:true};
   if(!/^[0-9a-f-]{36}$/.test(data.artifact?.id))throw Error('Atlas returned an invalid artifact ID.');
@@ -353,9 +353,9 @@ export async function savePage(chrome,tab,{fetcher=fetch,pdfFetcher=fetch}={}){
   result=await originalPdf(tab.url,limit,{fetcher:pdfFetcher});metadata.capture.method='chrome-pdf';
  }
  const kind=browserSource(tab.url),browser=kind==='voyager'||kind==='chatgpt-site'||kind==='claude-artifact';
- if(!pdf&&!browser&&capabilities.urlImportPath==='/api/artifacts/browser-capture/url'){
+ if(!pdf&&(!browser||capabilities.bodyReader)&&capabilities.urlImportPath==='/api/artifacts/browser-capture/url'){
   destination=await chrome.tabs.create({url:ATLAS+'/artifacts',active:false});await waitForTab(chrome,destination.id);
-  const outcomes=await chrome.scripting.executeScript({target:{tabId:destination.id},func:importUrlInAtlas,args:[tab.url]});
+  const outcomes=await chrome.scripting.executeScript({target:{tabId:destination.id},func:importUrlInAtlas,args:browser?[tab.url,true]:[tab.url]});
   const imported=outcomes[0]?.result;
   if(imported?.id){await chrome.tabs.update(destination.id,{url:ATLAS+'/artifact/'+imported.id,active:true});return imported.id;}
   if(!imported?.unsupported)throw Error(imported?.error||'Dedicated source import failed.');

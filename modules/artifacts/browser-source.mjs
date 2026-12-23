@@ -1,6 +1,6 @@
 import {eventDate} from './event-date.mjs';
 import {HttpError} from '../../lib/http.mjs';
-export const browserCaptureCapabilities={application:'frontier-atlas',protocolVersions:[1],uploadPath:'/api/artifacts/upload',maxBytes:32*1024*1024,originalPdfUpload:true,urlImportPath:'/api/artifacts/browser-capture/url'};
+export const browserCaptureCapabilities={application:'frontier-atlas',protocolVersions:[1],uploadPath:'/api/artifacts/upload',maxBytes:32*1024*1024,originalPdfUpload:true,bodyReader:true,urlImportPath:'/api/artifacts/browser-capture/url'};
 // Untrusted upload metadata. It records browser provenance, never triggers a fetch.
 export function browserUploadSource(input){
  if(input.capture===undefined)return {type:'upload'};

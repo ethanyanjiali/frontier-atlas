@@ -367,3 +367,7 @@ Fresh maps with at least 150 visible nodes pack whole branches first. Each rotat
 
 ### 2026-12-21 — Limit gaps and road lengths
 For large graphs, reserve ports for actual connections, retain first-level hubs and rotate child footprints independently of their approach roads. Favor shared boundaries and penalize long connections including shared road segments. Re-layout compares up to four root orders. A compact layout cannot be replaced by a candidate with more exposed hex edges, more empty cells touching at least three occupied neighbors, a longer maximum road, greater total road length, or larger bounding area. A material reduction in the combined gap and road score can also justify moving main hubs. Placement snapshots use the optional tight flag to distinguish actual-port sizing from earlier compact maps. Cached placements and Undo retain their original sizing policy.
+
+### Tiles road animation
+
+The desktop renderer passes pan and viewport dimensions to `riverMarkup` on each camera draw. After rotation and card clipping, straight sections and rounded bends determine which ripple paths enter the SVG viewport. The bank and ripple tests account for their different non-scaling stroke widths. Preserve roads at visible endpoints, crossings with both endpoints outside, and bank-before-bed layer order. The existing activity and reduced-motion controls still govern when visible paths animate. No layout cache or saved camera migration is needed.

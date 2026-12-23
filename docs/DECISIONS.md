@@ -595,3 +595,9 @@ Use textEditedAt as the activity time for a composed artifact across Store, topi
 - Pack fallback tiles as rotated subtrees around each capital. An acceptable aspect ratio alone could still leave all children on one side of the root. Recover old shelves without writing graph records.
 - Notify mounted details after Inbox promotion using the stable artifact ID. A list refresh alone leaves draft controls visible.
 - Separate recent X comments from verified author threads. Limit interactive chart rendering to isolated offline copies of recognized Reflection figures because the saved article markup includes captions but no chart pixels.
+
+## Capture scope, assistant math and Planning completion evidence
+
+A fully processed PDF proves only that the saved pages were processed. Prefer explicit authenticated readers during automatic capture, preserve the browser print option, and report capture, extraction and summary limits independently. A failed refresh must preserve the last saved copy. Apply math rendering only at presentation time so stored messages and Study anchors stay stable. Planning completion uses a host-controlled link reader and a tool-free synthesis step. This keeps partial saves retryable and prevents model claims alone from conferring verification.
+
+External agents and chat models have independent identities. An executable picker assumed a compatible CLI protocol. Replace it with a trusted plugin adapter that owns creation, launch and resume, plus optional inspection. Atlas retains scoped context files, access revocation and project history. A provider may implement both roles.

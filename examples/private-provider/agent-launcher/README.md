@@ -1,8 +1,10 @@
 # Private agent launcher
 
+For an unrelated CLI protocol use the [custom agent adapter](../custom-agent/README.md).
+
 This ready-to-adapt API v1 plugin adds a Projects agent without changing Atlas’s selected LLM provider. Edit `plugin.json` for the installed client, then use **Settings → App → Install plugin** and Save. The example executable is a placeholder; Atlas does not install or download an agent for you.
 
-`agent.protocol` is `codex`, `claude-code`, or `grok`. `agent.executable` is an absolute executable path or a command name. `agent.args` is an array of literal prefix arguments, for example `["codex", "--profile", "company"]` for a company launcher. Never place credentials or shell scripts in these fields. Arguments are quoted individually; command substitution and shell operators are not executed.
+`agent.protocol` is `codex`, `claude-code`, `antigravity`, or `grok`. `agent.executable` is an absolute executable path or a command name. `agent.args` is an array of literal prefix arguments, for example `["codex", "--profile", "company"]` for a company launcher. Never place credentials or shell scripts in these fields. Arguments are quoted individually; command substitution and shell operators are not executed.
 
 The same prefix is used for initialization, interactive start/resume and progress access. The wrapper must forward all protocol arguments unchanged, preserve the supplied UUID, and preferably `exec` the native client so Atlas can identify its Terminal TTY. Node wrappers may place their script path in `args`. Extra private flags that follow a subcommand require a wrapper which translates the native argument array. Custom session protocols or GUI launchers are not part of this contract.
 
