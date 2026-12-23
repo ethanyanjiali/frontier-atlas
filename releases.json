@@ -1,5 +1,34 @@
 [
   {
+    "tag_name": "v1.3.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.3.1",
+    "body": "# Atlas 1.3.1 — More complete article capture\n\n- Inbox and Artifact Store keep split article sections, video posters, captions, diagrams and tables together. Interactive content can still require the original page.\n- Automatic capture recovery checks for missing sections. For suspicious layouts it can send a title, short headings and layout counts to your configured AI provider. Disable this in Settings → Integrations → Web articles.\n- Use Repair capture beside Refetch on saved web articles up to 5 MB. It rebuilds the reading PDF from saved HTML and keeps the previous copy. Existing summaries and Study snapshots stay unchanged.\n\nInstall through Settings → App or download the Apple Silicon ZIP. No extension update is needed.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-1.3.1-mac-arm64.zip",
+        "size": 201627784,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.3.1/Atlas-1.3.1-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.3.1/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 742,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.3.1/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v1.3.1/SHA256SUMS"
+      }
+    ]
+  },
+  {
     "tag_name": "v1.3.0",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v1.3.0",
     "body": "# Atlas 1.3.0 — Custom project agents and progress reports\n\n- Connect an internal CLI through a trusted local plugin. Start and reopen sessions using the CLI’s own identifiers. Plugins can optionally support read-only progress checks. The developer kit includes an example adapter.\n- Reopen completed projects, attach finished work and review a final analysis when closing a project.\n- Render math in discussions and preserve more formatting in X articles in Study.\n- Distinguish browser snapshots from source coverage and PDF extraction. Pair with Save to Atlas 0.7.6 to use a configured body reader on supported pages.\n- Limit road animation to visible areas and prevent the map flashing behind other views.\n\nDownload the Apple Silicon ZIP or use Settings → App to update. Install only plugins you trust. They run local code with your account’s permissions.\n",
