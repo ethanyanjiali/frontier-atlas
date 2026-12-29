@@ -1,5 +1,34 @@
 [
   {
+    "tag_name": "v2.2.0",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v2.2.0",
+    "body": "# Atlas Desktop 2.2.0 — Custom project agents and Dream research\n\n## Connect an existing custom agent session\n\nChoose a supported agent in the project import preview to verify and link a conversation. Atlas checks the session again before attaching it. Your model selection for chat and memory stays separate. Atlas prepares the approved project agent bridge with that integration’s current settings.\n\nOpen focuses the linked Terminal tab or resumes the same session in its project folder. Atlas checks that the CLI is running in the expected tab before reporting success.\n\n**Plugin authors** should update their adapters before upgrading. For interactive opening, implement both `terminalSession` and `terminalStatus`. The previous `opened: true` response alone no longer enables Open. To support read-only import, add `inspectSession` and optionally `searchSessions`. See the [custom agent guide](https://github.com/ethanyanjiali/frontier-atlas/blob/v2.2.0/examples/private-provider/custom-agent/README.md). Built-in agents need no changes.\n\n## See where a Dream spends time\n\nOpen a step in Dream Flow to see elapsed time and token totals when the provider reports them. Parallel steps overlap. Researchers can reuse relevant cited excerpts from earlier steps. Unresolved historical checks can wait for a relevant message or changed file evidence. Clear duplicate groups can merge separately from broader proposals. Atlas still publishes once per Dream.\n\n## Choose how late a Dream can start\n\nOpen **Projects → Dream Flow → Scheduled**. With **Time** or **Delayed readiness**, set **Retry until** to choose when Atlas should give up on a missed start. For example, a 2 AM schedule defaults to 5 AM. If your Mac wakes after 5 AM, those messages stay unread for the next run. A Dream already running can finish.\n\nExisting schedules before 5 AM use 5 AM as the deadline. Other existing schedules keep their midnight cutoff. Set an earlier end time than the start to continue into the following day. Manual runs and readiness-only schedules are unchanged.\n\n## Know what quitting will interrupt\n\nThe quit dialog lists active work across graphs, including the project, Dream stage and provider when available. Choose **Quit when finished** to let those tasks finish.\n\nAt the next launch, Atlas asks about unfinished Dreams. Choose **Resume** to reuse eligible saved work, **Start again** when no checkpoint is available, or **Dismiss** to clear the reminder. **Decide later** keeps the reminder for next launch. Resume and Start again can use provider quota. Check Dream Flow if the project or provider has changed.\n\n## Keep valid work during Consolidation\n\nAtlas gives the model a list of valid claim and memory pairs. If the model returns a comparison outside that list, Atlas sends the affected claim for review and protects the existing memory. Other valid comparisons can still complete. If Atlas cannot identify the claim, it holds the claims compared on that page for review.\n\n## Keep completed extraction when switching providers\n\nIf a Dream fails after Extraction, switching providers now keeps that work for Resume. Atlas checks the draft against the same chat range, project memory revision and extraction settings. The new provider runs subsequent checks with its own permissions. Previously deleted drafts cannot be recovered. Unread messages stay available.\n\n## Reduce repeated file research\n\nFollow-up research turns prioritize newly requested excerpts, citations and examples for each question. Final assessments retain access to the full evidence. Expand the research turns in Dream Flow to see the input characters and excerpt count for each request. Codex memory requests now have up to ten minutes to finish, even at low reasoning effort. The Budget view counts tokens when Codex reports them. Atlas also recognizes Antigravity’s quota errors and explains when the usage limit has been reached.\n\n## Install\n\nDownload Atlas-2.2.0-mac-arm64.zip for Apple Silicon, or use **Settings → App** in a signed installation. Let active Dreams finish before updating.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-2.2.0-mac-arm64.zip",
+        "size": 201897212,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v2.2.0/Atlas-2.2.0-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v2.2.0/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 4084,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v2.2.0/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v2.2.0/SHA256SUMS"
+      }
+    ]
+  },
+  {
     "tag_name": "v2.1.1",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v2.1.1",
     "body": "# Atlas Desktop 2.1.1 — Faster graph startup and reliable Dream scheduling\n\n## Opening a library\n\n- Atlas can display your graph while Discussions, Understanding, Inbox and Studies are still loading. This helps when cloud storage takes time to make files available.\n- Chrome capture, local intake and scheduled Dreams can start even if the graph in the foreground takes too long to open.\n- Activity indicators stay responsive while another graph opens.\n\n## Scheduled Dreams\n\n- Atlas checks eligible schedules when a graph becomes available. An eligible Dream can catch up later on its scheduled day, subject to readiness, quiet time, power and usage limits.\n- Atlas can reconnect after an unexpected graph process exit. It asks before reloading an existing editor so you can save unsaved text.\n- A busy file or competing local writer gets one additional attempt. Repeated crashes, timeouts and other persistent startup errors pause automatic opening for that graph. Check that your library is available and open the graph again.\n- An interrupted paid request still requires review. The update does not automatically resubmit it.\n\n## Install\n\nDownload `Atlas-2.1.1-mac-arm64.zip` for Apple Silicon Macs, or use **Settings → App** in a signed installation. Let active Dreams finish before restarting. Your saved schedules and project memories stay in place.\n",
