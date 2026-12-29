@@ -1,5 +1,34 @@
 [
   {
+    "tag_name": "v2.1.1",
+    "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v2.1.1",
+    "body": "# Atlas Desktop 2.1.1 — Faster graph startup and reliable Dream scheduling\n\n## Opening a library\n\n- Atlas can display your graph while Discussions, Understanding, Inbox and Studies are still loading. This helps when cloud storage takes time to make files available.\n- Chrome capture, local intake and scheduled Dreams can start even if the graph in the foreground takes too long to open.\n- Activity indicators stay responsive while another graph opens.\n\n## Scheduled Dreams\n\n- Atlas checks eligible schedules when a graph becomes available. An eligible Dream can catch up later on its scheduled day, subject to readiness, quiet time, power and usage limits.\n- Atlas can reconnect after an unexpected graph process exit. It asks before reloading an existing editor so you can save unsaved text.\n- A busy file or competing local writer gets one additional attempt. Repeated crashes, timeouts and other persistent startup errors pause automatic opening for that graph. Check that your library is available and open the graph again.\n- An interrupted paid request still requires review. The update does not automatically resubmit it.\n\n## Install\n\nDownload `Atlas-2.1.1-mac-arm64.zip` for Apple Silicon Macs, or use **Settings → App** in a signed installation. Let active Dreams finish before restarting. Your saved schedules and project memories stay in place.\n",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "Atlas-2.1.1-mac-arm64.zip",
+        "size": 201889664,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v2.1.1/Atlas-2.1.1-mac-arm64.zip"
+      },
+      {
+        "name": "atlas-update.json",
+        "size": 324,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v2.1.1/atlas-update.json"
+      },
+      {
+        "name": "RELEASE.md",
+        "size": 1360,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v2.1.1/RELEASE.md"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 92,
+        "browser_download_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/download/v2.1.1/SHA256SUMS"
+      }
+    ]
+  },
+  {
     "tag_name": "v2.1.0",
     "html_url": "https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v2.1.0",
     "body": "# Atlas Desktop 2.1 — Agent handoffs and Dream research\n\n**December 29, 2026 · Apple Silicon · macOS 13 or later** · Changes since Desktop 2.0.0\n\n## Switch agents and keep your place\n\n- Start Codex or Antigravity in its desktop app or in Terminal on supported Macs. Atlas prepares the handoff in the background and shows progress in the project.\n- A project keeps its Dream schedule when you change agents or link a conversation. A switch saves the outgoing chat’s unread messages through the handoff. Later messages in that chat wait until you switch back.\n- **Pause project** takes a project out of Active and pauses its Dreams. Resume it with the same memory, conversations and schedule. A moon in the project list marks scheduled Dreams.\n- Open **Project memory → ?** for diagrams of working notes, project memory and handoffs. Dream now updates project status from the conversation. Older agents that received progress-report instructions may need a one-time reminder.\n\n## Check the evidence behind a memory\n\n- **Publishers** in Dream Flow lets you prefer or block sources for each project. Inspect the citations in Corroboration and Forgetting. Atlas can identify supported parts of a claim while keeping uncertain details open.\n- **Public research is on by default.** General search can send short public topic keywords to Bing. Publishers receive page requests. The memory provider can receive relevant passages. Choose **Only use listed publishers** to restrict sources or turn off public research in **Budget**.\n- File research stays available when switching between linked conversations in the same project with the same folder and memory provider. Project agent consultation has a separate control. Review **Budget** before running or scheduling a Dream. Provider usage may count against your plan.\n\n## Other fixes\n\nAtlas loads saved memory sooner at startup, handles provider changes more reliably and rechecks scheduled Dreams after ten quiet minutes. New chats with working notes no longer inherit another conversation’s progress-report warning.\n\n## Before upgrading\n\nExport a library backup first. Atlas removes obsolete agent-written progress reports when it opens a writable graph. Saved project summaries and memories remain. Use **Settings → App** to install the update or download the signed and notarized Apple Silicon ZIP. The Chrome extension and Mobile Reader have independent releases.\n\n[Feature guide](https://github.com/ethanyanjiali/frontier-atlas/blob/v2.1.0/docs/FEATURES.md) · [Compatibility](https://github.com/ethanyanjiali/frontier-atlas/blob/v2.1.0/docs/COMPATIBILITY.md)\n",
