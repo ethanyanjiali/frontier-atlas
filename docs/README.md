@@ -1,6 +1,6 @@
 # Atlas documentation map
 
-Current-behavior checkpoint: December 19, 2026. This documents the local working tree, not a newly published release. Desktop, Chrome capture and Mobile Reader have separate version/release lifecycles. Check the exact installed build before recording a demonstration.
+Updated December 28, 2026 for the desktop 2.0. Desktop, Chrome capture and Mobile Reader have separate version/release lifecycles. Check the exact installed build before recording a demonstration.
 
 ## For users, writers and video creators
 
@@ -14,7 +14,9 @@ Current-behavior checkpoint: December 19, 2026. This documents the local working
 - [Architecture](ARCHITECTURE.md): ownership, injected interfaces, public events and portable UI styling.
 - [Storage](STORAGE.md): canonical library layout, isolation, transfer and recovery.
 - [Testing](TESTING.md): commands and detailed regression coverage.
-- [Latest review](REVIEW-2026-12-19.md): findings, verification and outstanding work.
+- [Desktop 2.0 readiness](RELEASE-2.0-READINESS.md) and [release notes](releases/2.0.0.md).
+- [Memory retrospective](MEMORY-RETROSPECTIVE.md) tracks design iterations, failure cases and the acceptance process for future changes.
+- [Dream Flow](DREAM-FLOW-REVIEW.md) covers scheduling, research and publication.
 - [Provider plugin contract](../modules/provider-plugins/README.md) and [exportable developer kit](../examples/private-provider/README.md).
 - [Google Drive source kit](../examples/google-drive/README.md) and [Inbox producer kit](../examples/inbox-integration/README.md).
 - [Google Docs capture troubleshooting](GOOGLE-DOCS-TROUBLESHOOTING.md): separate browser export from source-plugin failures without sharing private documents.
@@ -23,6 +25,8 @@ Current-behavior checkpoint: December 19, 2026. This documents the local working
 Feature READMEs under `modules/` are the technical source of truth for their current APIs and schema. The feature guide links to their owners. `mobile/` owns the separate native reader.
 
 ## History versus plans
+
+For project continuity and the proposed central agent, start with the [six-phase memory plan](AGENT-MEMORY-PLAN.md). It compares the starting system with the first local implementation, lists remaining checks and keeps coordination and delegation pending discussion. The [research register](AGENT-MEMORY-RESEARCH.md) links primary sources to repeatable experiments and future review decisions.
 
 [Decisions](DECISIONS.md), dated `REVIEW-*` files, `releases/` and dated module revision sections explain why behavior changed. They are historical evidence, not a second current specification. Prefer the current guide and the latest explicitly superseding revision when an older design disagrees.
 

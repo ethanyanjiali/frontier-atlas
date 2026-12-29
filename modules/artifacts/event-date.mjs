@@ -1,4 +1,10 @@
 import {HttpError} from '../../lib/http.mjs';
+// Refetch starts a new source revision without a summary. Regeneration
+// retains the previous summary until a replacement is ready.
+export function needsInitialDate(item){
+  return !item.summary&&!item.eventDate&&!item.eventDateManual;
+}
+
 // Preserve source precision: a day/month/year is not an invented midnight timestamp.
 export function eventDate(value,{manual=false}={}){
   if(value==null||value==='')return null;

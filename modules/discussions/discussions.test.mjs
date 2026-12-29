@@ -161,3 +161,14 @@ test('node discussion reads six saved image pages in batches and forwards later 
  await assert.rejects(context.read({type:'artifact',id:item.id,fileKeys:['foreign-file']}),/inventory/);
  await assert.rejects(context.read({type:'artifact',id:item.id,fileKeys:['page0','page0']}),/distinct/);
 }));
+
+test('refresh waits for queued discussion changes and sees active replies',()=>fixture(async({store})=>{
+ const thread=await store.create(owner);
+ const start=store.update(thread.id,t=>{t.run={status:'running'};});
+ assert.equal(await store.hasActiveRun(),true);
+ await start;
+ const end=store.update(thread.id,t=>{t.run.status='complete';});
+ await store.settled();
+ assert.equal(await store.hasActiveRun(),false);
+ await end;
+}));

@@ -23,6 +23,11 @@ export class DiscussionStore{
   }
   async persist(data){await mkdir(dirname(this.file),{recursive:true});const temp=this.file+'.'+randomUUID()+'.tmp';await writeFile(temp,JSON.stringify(data,null,2),{mode:0o600});await rename(temp,this.file);}
   change(fn){const op=this.queue.then(async()=>{const next=structuredClone(this.data),result=fn(next);await this.persist(next);this.data=next;return structuredClone(result);});this.queue=op.catch(()=>{});return op;}
+  settled(){return this.queue;}
+  async hasActiveRun(){
+    await this.settled();
+    return Object.values(this.data.threads).some(item=>item.run?.status==='running');
+  }
   async all(){await this.queue;return structuredClone(this.data);}
   async get(id){const data=await this.all();if(!Object.hasOwn(data.threads,id))throw new HttpError('Thread not found.',404);return data.threads[id];}
   open(owner,threadId){entity(owner);return this.change(data=>{

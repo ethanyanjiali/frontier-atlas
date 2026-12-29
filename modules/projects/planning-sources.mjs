@@ -29,14 +29,14 @@ export function planningProjectSources({store,graphId}){
   async read({id,graphId:requestedGraph,offset=0,limit=5}){
    if(requestedGraph!==graphId)throw new HttpError('Planning sources belong to the current graph.',403);
    if(typeof id!=='string'||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>20)throw new HttpError('Invalid project timeline page.');
-   const p=await store.get(id),session=p.sessions.find(s=>s.id===p.currentSessionId),current=p.currentState,check=p.progressCheck;
+   const p=await store.get(id),session=p.sessions.find(s=>s.id===p.currentSessionId),current=p.currentState;
    const entries=[];let size=0;
    for(const entry of [...p.progress].reverse().slice(offset,offset+limit)){
     const value={id:entry.id,at:entry.at,text:entry.text,actor:entry.actor,kind:entry.kind||'progress',...(entry.analysis?{finalAnalysis:{outcome:entry.analysis.outcome,decisions:entry.analysis.decisions,followUp:entry.analysis.followUp,outputsChanged:entry.analysis.outputCount!==entry.artifacts.length}}:{}),...(entry.outcome?{outcome:entry.outcome}:{}),...(entry.artifacts?{artifacts:entry.artifacts.map(a=>({id:a.id,title:a.title}))}:{})};
     const length=JSON.stringify(value).length;if(entries.length&&size+length>24000)break;entries.push(value);size+=length;
    }
    const nextOffset=offset+entries.length<p.progress.length?offset+entries.length:null;
-   const evidence={objective:p.objective,status:p.status,currentState:current?{summary:current.summary,blockers:current.blockers,nextStep:current.nextStep,checkedAt:current.checkedAt,fromCurrentSession:current.sessionId===p.currentSessionId}:null,progressCheck:check?{status:check.status,startedAt:check.startedAt,finishedAt:check.finishedAt}:null,agent:session?{client:session.client,label:session.label}:null,timeline:{order:'newest-first',entries,total:p.progress.length,offset,nextOffset}};
+   const evidence={objective:p.objective,status:p.status,currentState:current?{summary:current.summary,blockers:current.blockers,nextStep:current.nextStep,checkedAt:current.checkedAt,fromCurrentSession:current.sessionId===p.currentSessionId}:null,agent:session?{client:session.client,label:session.label}:null,timeline:{order:'newest-first',entries,total:p.progress.length,offset,nextOffset}};
    return {...metadata(p),version:p.version,capturedAt:new Date().toISOString(),provenance:'saved-project',text:JSON.stringify(evidence),partial:offset>0||nextOffset!==null};
   }
  };

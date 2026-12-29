@@ -45,6 +45,7 @@ async function fixture(t){
   const context=await request(connection,'/context');assert.equal(context.status,200);assert.equal(context.body.revision,revision);assert.equal(context.body.sourceCount,results.length);
   const preview=await projects.preview(connection.id),document=await request(connection,'/context.md');
   assert.equal(preview.revision,revision);assert.equal(document.status,200);assert.ok(document.body.includes(revision));assert.ok(preview.markdown.includes(revision));
+  assert.equal(preview.markdown.split('## Local Atlas connection')[0],document.body.split('## Local Atlas connection')[0]);
   assert.ok(!preview.markdown.includes(connection.token));assert.ok(document.body.includes(connection.token));
   assert.equal(new Set(results.map(s=>s.type+':'+s.id)).size,results.length);
   return {sources:results,revision,changes:context.body.changes,markdown:document.body};
@@ -132,7 +133,12 @@ test('summaries and attachments refresh live context, survive reopen, and are de
  await f.artifacts.update(a.id,{summary:'Newly verified summary',title:'Renamed review'});
  const updated=await f.sources(c);assert.equal(updated.changes.updated,1);assert.notEqual(updated.revision,before.revision);assert.match(updated.markdown,/Newly verified summary/);
  const supplemented=await f.artifacts.addSupplement(a.id,Readable.from(['Speaker: saved transcript']),{filename:'transcript.txt',mimeType:'text/plain'});await f.artifacts.settled();
- const attachment=supplemented.source.attachments[0],after=await f.sources(c);assert.notEqual(after.revision,updated.revision);assert.match(after.markdown,/transcript.txt/);await f.allowed(c,a,attachment.key);
+ const attachment=supplemented.source.attachments[0],after=await f.sources(c);assert.notEqual(after.revision,updated.revision);assert.doesNotMatch(after.markdown,/transcript.txt/);
+ const details=(await f.request(c,'/sources?type=artifact&id='+a.id)).body;
+ assert.equal(details.total,1);
+ assert.ok(details.sources[0].files.some(file=>file.name==='transcript.txt'));
+ assert.doesNotMatch((await f.projects.preview(c.id)).markdown,/transcript.txt/);
+ await f.allowed(c,a,attachment.key);
  assert.match((await f.request(c,'/source?type=artifact&id='+a.id)).body.text,/Speaker: saved transcript/);
  const persisted=await f.projects.store.get(c.id);await f.reopen();const reopened=await f.projects.context(c.id);
  assert.equal(reopened.revision,after.revision);assert.deepEqual(reopened.project.scope,persisted.scope);assert.equal(reopened.project.currentSessionId,persisted.currentSessionId);
@@ -189,4 +195,24 @@ test('text artifacts and supplemental writing follow live project scope and revi
  assert.equal((await f.request(c,'/file?type=artifact&id='+note.id+'&key='+key)).body,'Extra **evidence**');
  assert.equal((await f.sources(c)).sources.filter(s=>s.type==='artifact').length,1);
  await f.edit(c.id,{excluded:[{type:'artifact',id:note.id}]});await f.denied(c,updated,key);
+});
+
+test('maintenance deduplicates resolved project sources and preview mirrors the compact agent handoff',async t=>{
+ const f=await fixture(t),a=await f.artifact('Cache test',[f.reviews]),outside=await f.artifact('Other',[f.outside]);
+ await f.artifacts.update(a.id,{summary:'A long and detailed evaluation of latency.'});
+ const first=await f.connect([branch(f.career)]);
+ await f.connect([{type:'artifact',id:a.id},{type:'artifact',id:outside.id}],[{type:'artifact',id:outside.id}]);
+ assert.deepEqual([...(await f.projects.scopedArtifactIds())],[a.id]);
+ const candidates=(await f.artifacts.all()).map(({id,nodeIds})=>({id,nodeIds}));
+ assert.deepEqual([...(await f.projects.scopedArtifactIds(candidates))],[a.id]);
+ const before=await f.sources(first);
+ await f.artifacts.commit(items=>{items[a.id].shortSummary='Reuse lowers latency.';});
+ const after=await f.sources(first);
+ assert.equal(after.revision,before.revision);
+ assert.match(after.markdown,/Reuse lowers latency/);
+ assert.doesNotMatch(after.markdown,/long and detailed/);
+ const preview=await f.projects.preview(first.id);
+ assert.match(preview.markdown,/Reuse lowers latency/);
+ assert.doesNotMatch(preview.markdown,/long and detailed/);
+ assert.match(after.sources.find(s=>s.id===a.id).summary,/long and detailed/);
 });

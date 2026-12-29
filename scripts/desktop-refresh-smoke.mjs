@@ -4,6 +4,9 @@ import {mkdtemp,realpath,cp,symlink,readFile,writeFile,rm} from 'node:fs/promise
 const root=await mkdtemp(join(tmpdir(),'atlas-refresh-source-'));
 for(const name of ['desktop','modules','lib','dist','package.json','server.mjs','store.mjs','seed.mjs'])await cp(resolve(name),join(root,name),{recursive:true,filter:p=>!p.includes('/dist/server')&&!p.endsWith('.test.mjs')});
 await symlink(resolve('node_modules'),join(root,'node_modules'),'dir');
+// Inspect the initial layout just before the shell restores the user's rail setting.
+const shell=join(root,'dist/shell-controls.js');
+await writeFile(shell,"window.fixtureRailHidden=document.querySelector('.graph-shell-rail').getClientRects().length===0;\n"+await readFile(shell,'utf8'));
 const index=join(root,'dist/index.html'),original=await readFile(index,'utf8');await writeFile(index,original.replace('</head>','<meta name="refresh-fixture" content="before"></head>'));
 process.argv.push('--atlas-debug','--atlas-source='+root);app.on('browser-window-created',(_,w)=>w.hide());await import('../desktop/main.mjs');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));const js=(w,s)=>w.webContents.executeJavaScript(s);
@@ -17,7 +20,25 @@ app.whenReady().then(async()=>{app.dock?.hide();try{
  await w.loadURL(new URL(route,w.webContents.getURL()).href);await delay(200);
  assert.equal(await js(w,"document.querySelector('[name=refresh-fixture]').content"),'before','Page reload must not mix a new UI with the old backend');
  assert.equal(await js(w,"fetch('/artifacts/api.js').then(r=>r.text())"),beforeApi,'Lazy imports must also remain at the running backend revision');
- await js(w,'window.atlasDesktop.refresh()').catch(e=>{if(!/destroyed|disposed/.test(e.message))throw e;});await delay(400);
+ const loaded=new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>reject(Error('Refresh did not reload the fixture')),15000);
+  w.webContents.once('did-finish-load',()=>{clearTimeout(timeout);resolve();});
+ });
+ assert.equal(await js(w,`(()=>{
+  const button=document.querySelector('.desktop-refresh');
+  button.click();
+  return button.disabled&&button.getAttribute('aria-busy')==='true'&&!!document.querySelector('.desktop-refresh-notice[role=status]')?.textContent;
+ })()`),true);
+ await loaded;
+ assert.equal(await js(w,'window.fixtureRailHidden'),true,'The unfinished rail must not paint');
+ assert.ok(await js(w,`['workspace-button','artifact-store-button'].every(id=>{
+  const b=document.getElementById(id),icon=b.querySelector('svg');
+  return b.offsetWidth===40&&icon.getBoundingClientRect().width===20&&getComputedStyle(icon).fill==='none';
+ })`),'Reload shows the styled navigation rail');
+ const reloaded=new Promise(resolve=>w.webContents.once('did-finish-load',resolve));
+ w.webContents.reload();
+ await reloaded;
+ assert.equal(await js(w,`window.fixtureRailHidden&&document.getElementById('workspace-button').offsetWidth===40&&!document.querySelector('.desktop-refresh-notice')`),true,'Cmd+R restores the rail without announcing another backend refresh');
  assert.equal(new URL(w.webContents.getURL()).pathname,route);assert.equal(await js(w,"document.querySelector('[name=refresh-fixture]').content"),'after');
  assert.match(await js(w,"fetch('/artifacts/api.js').then(r=>r.text())"),/refreshed API fixture/);
  // Use the real composition root, HTTP routes and saved Projects store after Refresh.

@@ -36,7 +36,7 @@ export function sourceContent(raw,mimeType,plan){
       const value=JSON.parse(raw);
       if(value.schema==='atlas.x.v1'){
         const post=value.data,author=value.includes?.users?.find(u=>u.id===post.author_id);
-        const comments=Array.isArray(value.comments)&&value.comments.length?['Recent direct replies (separate from the original post)',...value.comments.map(c=>[c.username?'@'+c.username:'Reply',c.created_at,'https://x.com/i/web/status/'+c.id,c.text].filter(Boolean).join('\n'))]:[];
+        const comments=Array.isArray(value.comments)&&value.comments.length?[value.commentOrder==='oldest-first'?'Earliest available direct replies (oldest first, separate from the original post)':'Recent direct replies (separate from the original post)',...value.comments.map(c=>[c.username?'@'+c.username:'Reply',c.created_at,'https://x.com/i/web/status/'+c.id,c.text].filter(Boolean).join('\n'))]:[];
         if(Array.isArray(value.thread)&&value.thread.length){
           const rows=[post,...value.thread].map(p=>[p.created_at,'https://x.com/i/web/status/'+p.id,p.article?.plain_text||p.note_tweet?.text||p.text].filter(Boolean).join('\n'));
           return {title:(post.note_tweet?.text||post.text).split('\n')[0].slice(0,120),text:[author?'@'+author.username:'',...rows,...comments].filter(Boolean).join('\n\n'),basis:'thread',partial:false};

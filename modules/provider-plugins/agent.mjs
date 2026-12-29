@@ -17,9 +17,10 @@ export function pluginAgent(manifest,adapter){
  if(!manifest.agent)return null;
  const profile={id:'plugin:'+manifest.id,label:manifest.label,...manifest.agent};
  if(profile.protocol!=='custom')return profile;
- for(const method of ['createSession','openSession','checkProgress','isRunning','focusSession']){
+ for(const method of ['createSession','openSession','checkProgress','isRunning','focusSession','exportHistory','importHistory','readMemory','consultMemory']){
   if(adapter?.[method]===undefined&&!['createSession','openSession'].includes(method))continue;
   if(typeof adapter?.[method]!=='function')throw Error('Custom project agent requires agent.'+method+'().');
  }
+ if(adapter.consultMemory&&!adapter.readMemory)throw Error('Isolated consultation requires agent.readMemory().');
  return {...profile,driver:adapter};
 }

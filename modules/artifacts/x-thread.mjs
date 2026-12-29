@@ -51,18 +51,32 @@ export async function collectComments(root,request){
  const id=root.data.id,url=new URL('https://api.x.com/2/tweets/search/recent');
  url.search=new URLSearchParams({query:'in_reply_to_tweet_id:'+id,max_results:'50',
   'tweet.fields':'author_id,created_at,referenced_tweets,note_tweet',expansions:'author_id','user.fields':'username'});
- const result=await request(url);
- if(result.errors?.length)stop('X returned incomplete reply results.');
- const seen=new Set([id,...(root.thread||[]).map(p=>p.id)]),comments=[];
- for(const p of result.data||[]){
-  if(!/^\d+$/.test(p?.id)||seen.has(p.id)||!p.referenced_tweets?.some(r=>r.type==='replied_to'&&r.id===id))continue;
-  const body=text(p);
-  if(typeof body!=='string'||!body.trim())continue;
-  const username=result.includes?.users?.find(u=>u.id===p.author_id)?.username;
-  comments.push({id:p.id,username,text:body,created_at:p.created_at});
-  seen.add(p.id);
-  if(comments.length===50)break;
+ // Recent search returns newest first. Reversing the first page alone
+ // loses early replies. Keep a bounded oldest set across all result pages.
+ url.searchParams.set('sort_order','recency');
+ const exclude=new Set([id,...(root.thread||[]).map(p=>p.id)]),tokens=new Set();
+ const comments=[];
+ for(;;){
+  const result=await request(new URL(url));
+  if(result.errors?.length)stop('X returned incomplete reply results.');
+  const seen=new Set(comments.map(c=>c.id));
+  for(const p of result.data||[]){
+   if(typeof p?.id!=='string'||!/^\d{1,24}$/.test(p.id)||exclude.has(p.id)||seen.has(p.id)||
+      !p.referenced_tweets?.some(r=>r.type==='replied_to'&&r.id===id))continue;
+   const body=text(p);
+   if(typeof body!=='string'||!body.trim())continue;
+   const username=result.includes?.users?.find(u=>u.id===p.author_id)?.username;
+   comments.push({id:p.id,username,text:body,created_at:p.created_at});
+   seen.add(p.id);
+  }
+  comments.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||(BigInt(a.id)<BigInt(b.id)?-1:1));
+  if(comments.length>50)comments.length=50;
+  const token=result.meta?.next_token;
+  if(!token)break;
+  if(typeof token!=='string'||tokens.has(token))stop('X repeated a reply page.');
+  tokens.add(token);
+  url.searchParams.set('next_token',token);
  }
  if(!comments.length)stop('No direct replies found in the last seven days.');
- return {...root,comments};
+ return {...root,comments,commentOrder:'oldest-first'};
 }

@@ -16,6 +16,8 @@ try{
  assert.equal((await request('/')).status,200);const graph=await (await request('/api/graph')).json();assert.equal(graph.nodes[0].title,'Desktop fixture');
  for(const path of ['/study.html','/studies/index.js','/studies/outline.js','/studies/transcript.js','/dashboard.html','/dashboard/index.js','/dashboard/style.css','/projects.html','/projects/index.js','/projects/style.css','/projects/host.js','/projects/host.css','/projects/api.js','/projects/view.js','/projects/graph-picker.js'])assert.equal((await request(path)).status,200,path);
  const projects=await (await request('/api/projects')).json();assert.deepEqual(projects.projects,[]);assert.equal(projects.canWrite,true);
+ const maintenance=await fetch(instance.url+'/api/maintenance/short-summaries',{method:'POST',headers:{'X-Atlas-Session':'fixture-only','Content-Type':'application/json'},body:JSON.stringify({action:'status',scope:'projects'})});
+ assert.equal(maintenance.status,200);assert.equal((await maintenance.json()).preview.total,0);
  const dashboard=await (await request('/api/dashboard')).json();assert.deepEqual(dashboard.config.dashboards,[]);assert.deepEqual(dashboard.results,{});
  // Automatic Inbox collection briefly runs on startup, even for an empty library.
  for(let i=0;i<100&&await instance.busy();i++)await new Promise(resolve=>setTimeout(resolve,20));

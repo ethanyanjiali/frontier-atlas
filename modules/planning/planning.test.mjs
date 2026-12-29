@@ -113,3 +113,24 @@ test('queued Planning submissions retain displayed references across background 
  await service.ask({text:'A1 needs more research',revision:before.revision,referenceBindings:before.refs});release();await settle(service);
  assert.equal(requests[1].submittedReferences.A1,item.id);assert.equal((await service.state()).messages.filter(m=>m.role==='assistant').length,1);
 });
+
+test('Planning switches stale model and effort after a provider change without losing history',async t=>{
+ const calls=[];
+ let active='previous';
+ const conversation={
+  models:async()=>({defaultModel:active,defaultEffort:'default',models:[{id:active,efforts:['default','high']}]}),
+  generateText:async r=>{calls.push(r);return answer('Done');}
+ };
+ const service=await new PlanningService({directory:await fixture(t),graphId:'AI',conversation}).init();
+ await service.ask({revision:(await service.state()).revision,text:'Start',model:'previous',effort:'high'});await settle(service);
+ active='opus';
+ await service.ask({revision:(await service.state()).revision,text:'Continue'});await settle(service);
+ assert.deepEqual(calls.map(r=>[r.model,r.reasoningEffort]),[['previous','high'],['opus','default']]);
+ assert.equal((await service.state()).messages.length,4);
+ conversation.generateText=async()=>{throw Object.assign(Error('private detail'),{code:'invalid-response'});};
+ await service.ask({revision:(await service.state()).revision,text:'Again'});await settle(service);
+ const state=await service.state();
+ assert.match(state.run.error,/invalid planning response/);
+ assert.doesNotMatch(state.run.error,/private detail/);
+ assert.equal(state.messages.at(-1).text,'Again');
+});

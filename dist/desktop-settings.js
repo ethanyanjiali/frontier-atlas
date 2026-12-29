@@ -1,3 +1,4 @@
+import {mountAgents} from './agents/host.js';
 import {mountProjects} from './projects/host.js';
 import {mountPlanning} from './planning/host.js';
 import {mountDashboard} from './dashboard/host.js';
@@ -9,10 +10,58 @@ if(window.atlasDesktop?.openSettings){
 
 if(window.atlasDesktop?.developerStatus){
  const api=window.atlasDesktop,group=document.querySelector('.graph-library-actions');
- const add=(label,path,action)=>{const b=document.createElement('button');b.className='artifact-float';b.style.order='0';b.title=label;b.setAttribute('aria-label',label);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>Refresh';b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){window.alert(e.message.replace(/^Error invoking remote method '[^']+': Error: /,''));}finally{b.disabled=false;}};group?.append(b);};
- void api.developerStatus().then(status=>{if(!status.enabled)return;add('Refresh app — reload UI and backend\n'+status.sourceRoot+(status.refreshedAt?'\nLast refreshed: '+new Date(status.refreshedAt).toLocaleTimeString():''),'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M4 12a8 8 0 0 0 14 6',async()=>{const latest=await api.developerStatus();if(latest.shellAction==='restart'&&api.requestRestart)await api.requestRestart();else await api.refresh();});
- if(status.refreshedAt){const notice=document.createElement('p');notice.className='desktop-refresh-notice';notice.setAttribute('role','status');notice.textContent='UI refreshed at '+new Date(status.refreshedAt).toLocaleTimeString();document.body.append(notice);setTimeout(()=>notice.remove(),5000);}
-
+ let notice;
+ function showStatus(message){
+  notice?.remove();
+  notice=document.createElement('p');
+  notice.className='desktop-refresh-notice';
+  notice.setAttribute('role','status');
+  notice.textContent=message;
+  document.body.append(notice);
+  return notice;
+ }
+ void api.developerStatus().then(status=>{
+  if(!status.enabled)return;
+  const button=document.createElement('button');
+  button.className='artifact-float desktop-refresh';
+  button.style.order='0';
+  const label='Refresh app — reload UI and backend\n'+status.sourceRoot+(status.refreshedAt?'\nLast refreshed: '+new Date(status.refreshedAt).toLocaleTimeString():'');
+  button.title=label;
+  button.setAttribute('aria-label','Refresh app');
+  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M4 12a8 8 0 0 0 14 6"/></svg>Refresh';
+  button.onclick=async()=>{
+   if(button.disabled)return;
+   button.disabled=true;
+   button.setAttribute('aria-busy','true');
+   const pending=showStatus('Preparing to refresh Atlas…');
+   button.title=pending.textContent;
+   let timer;
+   try{
+    const latest=await api.developerStatus();
+    if(latest.shellAction==='restart'&&api.requestRestart){
+     button.title=pending.textContent='Restarting Atlas…';
+     await api.requestRestart();
+    }else{
+     button.title=pending.textContent='Refreshing Atlas…';
+     timer=setTimeout(()=>{button.title=pending.textContent='Still refreshing Atlas. This window will reload automatically.';},5000);
+     await api.refresh();
+    }
+   }catch(error){
+    pending.remove();
+    window.alert(error.message.replace(/^Error invoking remote method '[^']+': Error: /,''));
+   }finally{
+    clearTimeout(timer);
+    pending.remove();
+    button.title=label;
+    button.setAttribute('aria-busy','false');
+    button.disabled=false;
+   }
+  };
+  group?.append(button);
+  if(status.refreshedAt&&performance.getEntriesByType('navigation')[0]?.type!=='reload'){
+   const done=showStatus('UI refreshed at '+new Date(status.refreshedAt).toLocaleTimeString());
+   setTimeout(()=>done.remove(),5000);
+  }
  }).catch(()=>{});
 }
 
@@ -28,3 +77,12 @@ if(window.atlasDesktop){
 }
 
 if(window.atlasDesktop){const projects=mountProjects();let node;const shortcut=document.getElementById('project-node');document.addEventListener('atlas:node-selected',e=>{node=e.detail;if(shortcut)shortcut.hidden=!node;});if(shortcut)shortcut.onclick=()=>{if(node)projects.addBranch(node);};const button=document.createElement('button');button.className='artifact-float';button.style.order='3';button.title='Open Projects';button.setAttribute('aria-label','Open Projects');button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3Z M3 6V4h7l2 2h9v3"/></svg>Projects';button.onclick=()=>projects.open();document.querySelector('.graph-library-actions')?.prepend(button);}
+
+if(window.atlasDesktop){
+ const button=document.createElement('button');
+ button.className='artifact-float';button.style.order='3';button.title='Open Agents';
+ button.setAttribute('aria-label','Open Agents');
+ button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="4"/><path d="M12 3v3M2 12v3m20-3v3M9 11v2m6-2v2m-5 3h4"/></svg>Agents';
+ button.onclick=mountAgents();
+ document.querySelector('.graph-library-actions')?.append(button);
+}

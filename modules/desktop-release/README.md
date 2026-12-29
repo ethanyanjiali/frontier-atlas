@@ -38,3 +38,11 @@ After committing the version and release notes, run `node scripts/publish-deskto
 `node scripts/prepare-public-source.mjs <private-policy.json> .release/<fresh-directory>` prepares source only. It does not push or change visibility. Copy the approved manifest into an isolated checkout of the existing public downloads repository; preserve its releases/feed and public history. Never push the private source history there. Before 1.0 publication, re-run the source audit, secret scanner, binary review and signed install acceptance described in the readiness document. The publisher requires `--unified-source=<public checkout>` for 1.0+. It fetches public main, verifies linear ancestry without private merges, compares every source file to the current audit, and pushes source/tags only from that public checkout. Its prepared-build path still checks signing, stapling and Gatekeeper. The public source README is retained rather than overwritten by download-only instructions.
 
 The release includes the repository MITNC-1.0 license. Third-party components retain their own licenses.
+
+### Repeatable package checks
+
+The staging directory gets a real copy of the installed dependency tree, using filesystem cloning where supported. A link to the checkout previously allowed dependency collection to vary across repeated builds. `auditDesktopArchive` follows required package dependencies in the ASAR, including hoisted and nested dependencies. Optional dependencies may be absent. Check the actual executable too, since manifest presence alone cannot prove startup.
+
+See [desktop verification](../../docs/TESTING.md#desktop-20-candidate) for the isolated smoke test and the packaged kit checks.
+
+A retired source file can be removed from the isolated public checkout only when the release validator confirms a deletion and the exact previous public SHA-256 listed in `unified-source.mjs`. Additions and edits must still match the audited export. Desktop 2.0 retires the old project progress checker.

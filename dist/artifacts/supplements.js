@@ -2,7 +2,7 @@ import {mediaKind,transcribeButton,transcribeMedia} from './media-transcript.js'
 import {editText,writeIcon} from './writing.js';
 import {renderMarkdown} from '../discussions/vendor/markdown.js';
 // Supplemental files share one artifact; uploading never creates another card.
-export function mountSupplements({after,item,api,onSaved}){
+export function mountSupplements({after,item,api,onSaved,jobs}){
  if(item.filesAvailable===false)return;
  const root=document.createElement('section');root.className='artifact-supplements';after.after(root);
  let busy=false;const mutations=[];
@@ -23,13 +23,16 @@ export function mountSupplements({after,item,api,onSaved}){
   const button=transcribeButton(file,async()=>{
    if(busy||readOnly())return;
    setBusy(true);
-   try{await transcribeMedia({file,item,api,onSaved,readOnly});}finally{setBusy(false);}
+   try{await transcribeMedia({file,item,api,onSaved,readOnly,jobs});}finally{setBusy(false);}
   });
+  jobs?.syncButton(button);
   mutations.push(button);container.append(button);
  }
  if(mediaKind(item))addTranscribe(root,{...item,key:item.contentKey||item.id});
  const heading=document.createElement('h4');heading.textContent=(item.source.attachments||[]).some(file=>!file.supplemental)?'Saved images & files':'Supplemental files';root.append(heading);if((item.source.attachments||[]).some(f=>f.placement==='unpositioned')){const note=document.createElement('p');note.className='artifact-help';note.textContent='X supplied article images without inline positions. They are preserved here; paragraph placement is not inferred.';root.append(note);}
- for(const file of item.source.attachments||[]){
+ const mounted=new Set();
+ function appendFile(file){
+  mounted.add(file.key);
   const section=document.createElement('section');section.className='artifact-supplement';
   if(file.supplemental){
    const remove=document.createElement('button');remove.type='button';remove.className='artifact-button artifact-supplement-remove';remove.dataset.editControl='';remove.title='Delete supplemental file';remove.setAttribute('aria-label','Delete '+file.filename);
@@ -79,8 +82,9 @@ export function mountSupplements({after,item,api,onSaved}){
    const title=document.createElement('h5');title.textContent=file.filename;section.prepend(title);
   }
   else{const note=document.createElement('p');note.className='artifact-help';note.textContent='Saved original · download to open';section.append(note);}
-  if(file.placement==='cover')after.prepend(section);else root.append(section);
+  if(file.placement==='cover')after.prepend(section);else root.insertBefore(section,root.querySelector('.artifact-supplement-drop'));
  }
+ for(const file of item.source.attachments||[])appendFile(file);
  const control=document.createElement('div');control.dataset.editControl='';control.className='artifact-supplement-drop';
  const input=document.createElement('input');input.type='file';input.multiple=true;input.hidden=true;
  const button=document.createElement('button');button.type='button';button.className='artifact-button';button.textContent='＋ Add supplemental files';button.onclick=()=>input.click();
@@ -101,4 +105,10 @@ export function mountSupplements({after,item,api,onSaved}){
  for(const type of ['dragenter','dragover'])control.addEventListener(type,event=>{event.preventDefault();event.stopPropagation();control.classList.add('drag-over');});
  control.addEventListener('dragleave',()=>control.classList.remove('drag-over'));
  control.addEventListener('drop',event=>{event.preventDefault();event.stopPropagation();control.classList.remove('drag-over');void upload([...event.dataTransfer.files]);});
+ // Append in place so a playing recording, open reader or unsaved edit survives completion.
+ return updated=>{
+  if(!root.isConnected||updated.id!==item.id)return false;
+  for(const file of updated.source.attachments||[])if(file.transcriptOf&&!mounted.has(file.key))appendFile(file);
+  return true;
+ };
 }

@@ -15,3 +15,13 @@ test('exported provider guide documents every registered purpose and its service
  const rows=[...guide.matchAll(/^\| `([^`]+)` \| (generation|conversation)(?:, [^|]+)? \|/gm)].map(m=>[m[1],m[2]]);
  assert.deepEqual(Object.fromEntries(rows),Object.fromEntries(Object.entries(featureContracts).map(([purpose,c])=>[purpose,c.role])));
 });
+test('memory requests bind the approved provider through economy model selection',async()=>{
+ const {createLlmClient}=await import('./index.mjs');
+ let provider='approved',sent=0;
+ const approved={requiresKey:false,models:async()=>{provider='changed';return [];},generateText:()=>sent++};
+ const client=createLlmClient({readConfig:async()=>({provider,model:'fixture'}),providers:{approved,changed:approved}});
+ const request={purpose:'memory.consolidate',modelClass:'economy',expectedProvider:'approved'};
+ await assert.rejects(client.generateText(request),/approved provider/);
+ await assert.rejects(client.generateText(request),/approved provider/);
+ assert.equal(sent,0);
+});

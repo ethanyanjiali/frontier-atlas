@@ -1,3 +1,4 @@
+import {writingDraftRoutes} from '../modules/library/writing-drafts.mjs';
 // Synthetic artifacts, isolated renderer and no model calls.
 import {Readable} from 'node:stream';
 import {app,BrowserWindow} from 'electron';
@@ -9,6 +10,7 @@ import assert from 'node:assert/strict';
 import {assets} from '../lib/assets.mjs';
 import {createApplication} from '../lib/application.mjs';
 import {ArtifactStore} from '../modules/artifacts/store.mjs';
+import {mediaTranscripts} from '../modules/artifacts/media-transcript.mjs';
 import {artifactRoutes} from '../modules/artifacts/routes.mjs';
 const dir=await mkdtemp(join(tmpdir(),'atlas-writing-'));
 app.setPath('userData',dir);
@@ -25,6 +27,11 @@ app.whenReady().then(async()=>{
    return {stream:Readable.from([JSON.stringify(body)]),mimeType:'application/json',filename:'post.json',captureMethod:'x-api',originalUrl:url,finalUrl:url,...(thread?{threadSize:6}:{})};
   };
   store=await new ArtifactStore(join(dir,'Artifacts'),{capture,titles:{generate:async()=>({summary:'Example',summaryGeneration:{status:'ready'}})}}).init();
+  const finishAudio=Promise.withResolvers();
+  const transcription=mediaTranscripts({label:'Fixture',rate:.0045,available:async()=>true,extract:async part=>{
+   if(part==='two')await finishAudio.promise;
+   return {text:part};
+  }},{probe:async()=>720,extract:async(p,s,consume)=>{await consume('one');await consume('two');}});
   let handler;
   server=createServer((req,res)=>handler(req,res));
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -34,7 +41,7 @@ app.whenReady().then(async()=>{
    if(path==='/api/graph'){res.end(JSON.stringify({nodes}));return true;}
    return false;
   };
-  handler=createApplication({port,handlers:[shell,artifactRoutes({ready:Promise.resolve(store),getNodes:async()=>nodes})],assets,
+  handler=createApplication({port,handlers:[shell,writingDraftRoutes({graphRoot:dir,graphId:'fixture'}),artifactRoutes({ready:Promise.resolve(store),transcription,getNodes:async()=>nodes})],assets,
    readAsset:f=>f==='index.html'?'<meta charset="utf-8"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/artifacts/style.css"><link rel="stylesheet" href="/discussions/style.css"><button id="artifact-store-button">Store</button><section id="node-artifacts" class="node-artifacts"></section>':readFile(new URL('../dist/'+f,import.meta.url))});
   window=new BrowserWindow({show:false,width:1150,height:820,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});
   const js=s=>window.webContents.executeJavaScript(s);
@@ -52,6 +59,12 @@ app.whenReady().then(async()=>{
   await js('document.querySelector(".artifact-writing [data-title]").value="Essay ideas";document.querySelector(".ProseMirror").focus()');
   await click('[data-format=bold]');await insert('A central idea');await click('[data-format=bold]');
   await js('document.execCommand("insertParagraph")');await insert('Supporting evidence');await click('[data-format=bullet]');
+  await wait("document.querySelector('.artifact-writing [data-status]').textContent==='Draft saved'");
+  await click('.artifact-writing [data-close]');await wait('!document.querySelector(".artifact-writing")');
+  assert.equal((await store.all()).length,0);
+  await click('.artifact-upload-note');await wait(ready);
+  assert.ok(await js('!!document.querySelector(".ProseMirror strong") && !!document.querySelector(".ProseMirror li")'));
+  assert.equal(await js('document.querySelector(".artifact-writing [data-title]").value'),'Essay ideas');
   for(const theme of ['light','dark']){
    await js(`document.documentElement.dataset.appearance='${theme}'`);
    await new Promise(r=>setTimeout(r,240));
@@ -104,6 +117,43 @@ app.whenReady().then(async()=>{
   await wait('document.querySelector(".artifact-info")?.textContent.includes("Last edited")');
   assert.equal(await js('document.querySelector(".artifact-list [data-artifact]").dataset.artifact'),item.id);
   assert.match(await js('document.querySelector(".artifact-list .artifact-timeline-date").textContent'),/Edited/);
+  // A job must outlive the confirmation and artifact dialogs without stealing focus.
+  const video=await store.addSupplement(item.id,Readable.from(['fixture']),{filename:'Interview on interactive systems.mp4',mimeType:'video/mp4'});
+  await store.settled();
+  const openArtifact=id=>js('document.dispatchEvent(new CustomEvent("atlas:artifact-open",{detail:{id:'+JSON.stringify(id)+'}}))');
+  const shot=async name=>{
+   if(!process.env.ATLAS_TRANSCRIPTION_SCREENSHOT)return;
+   await new Promise(resolve=>setTimeout(resolve,240));
+   await writeFile(process.env.ATLAS_TRANSCRIPTION_SCREENSHOT+'.'+name+'.png',(await window.webContents.capturePage()).resize({width:window.getSize()[0]}).toPNG());
+  };
+  await openArtifact(video.id);
+  await wait('document.querySelector(".media-transcribe")');
+  await click('.media-transcribe');await click('.media-transcript input[value=zh]');
+  await wait('document.querySelector(".media-transcript [data-start]:enabled")');
+  await click('.media-transcript [data-start]');
+  await wait('!document.querySelector(".media-transcript")&&document.querySelector(".artifact-dialog .transcription-jobs:popover-open strong")?.textContent.includes("2 of 2")');
+  assert.ok(transcription.busy());
+  await js('document.documentElement.dataset.appearance="light"');
+  await shot('progress');
+  await click('.transcription-jobs button');await wait('document.querySelector(".transcription-jobs .compact")');
+  await click('.artifact-dialog [data-action=close]');
+  await wait('document.querySelector("body > .transcription-jobs:popover-open")');
+  await js('document.documentElement.dataset.appearance="dark";document.querySelector("#artifact-store-button").focus()');
+  window.setSize(490,620);
+  finishAudio.resolve();
+  await wait('document.querySelector(".transcription-jobs [data-state=completed]")');
+  assert.ok(await js('!document.querySelector("dialog[open]")&&document.activeElement.id==="artifact-store-button"'));
+  await shot('completed');
+  await click('.transcription-jobs button');await openArtifact(video.id);
+  await wait('[...document.querySelectorAll(".artifact-text-reader summary")].some(s=>s.textContent==="Read transcript")');
+  assert.equal((await store.get(item.id)).source.attachments.filter(f=>f.transcriptOf).length,1);
+  await js('window.priorReader=document.querySelector(".artifact-text-reader")');
+  await click('.media-transcribe');await click('.media-transcript input[value=en]');
+  await wait('document.querySelector(".media-transcript [data-start]:enabled")');
+  await click('.media-transcript [data-start]');
+  await wait('[...document.querySelectorAll(".artifact-text-reader summary")].filter(s=>s.textContent==="Read transcript").length===2');
+  assert.ok(await js('window.priorReader.isConnected'),'Existing readers must survive a background attachment');
+  console.log('PASS Background transcription, progress, navigation and in-place completion.');
   console.log('PASS Store + node creation, rich paste, edit, add and revise supplement, timeline and X thread.');
  }finally{window?.destroy();server?.close();await store?.settled();await rm(dir,{recursive:true,force:true});}
 }).then(()=>app.quit()).catch(e=>{console.error(e);app.exit(1);});

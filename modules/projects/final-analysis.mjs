@@ -51,7 +51,7 @@ export class FinalAnalyses{
    if(this.jobs.get(p.id)!==job||!await this.canWrite())return;
    const entry=finalEntry(p);
    const catalog=entry.artifacts.length?await this.knowledge.catalog():{artifacts:[]};
-   const result=await this.generation.generateText({purpose:'projects.final-analysis',modelClass:'economy',instructions,jsonSchema,maxOutputTokens:1600,input:JSON.stringify(analysisInput(p,catalog))});
+   const result=await this.generation.generateText({purpose:'projects.final-analysis',memoryInstance:{role:'analysis',id:p.id},modelClass:'economy',instructions,jsonSchema,maxOutputTokens:1600,input:JSON.stringify(analysisInput(p,catalog))});
    const analysis=analysisRecord(JSON.parse(result.text),entry,result.model);
    if(!await this.canWrite())return;
    await this.store.change(p.id,undefined,current=>{

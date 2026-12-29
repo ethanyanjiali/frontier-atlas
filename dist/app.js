@@ -1,6 +1,10 @@
 import {resizeCamera,rotatePoint,rotateCamera,cameraShowsNodes,fitTileCamera,tileMinimumScale} from './graph-camera.js';
 import {createStateClient,preferences,preferencesReady,persistenceError} from './portable-state.js';
-await preferencesReady;
+// Start independent graph and layout reads while workspace preferences load.
+const readOnly=document.documentElement.dataset.readOnly==='true';
+const layoutClient=createStateClient('/api/presentation/tiles',{readOnly,publicRead:true,onError:persistenceError});
+const graphResponse=fetch('/api/graph',{cache:'no-store'}).catch(()=>null);
+const [,initialLayout]=await Promise.all([preferencesReady,layoutClient.load().catch(error=>{persistenceError(error);return null;})]);
 import {codebasePreferenceKey} from './graph-codebase-link.js';
 import {branchIcon} from './graph-icons.js';
 import {mountGraphSearch,mountRecentNodes} from './graph-search.js';
@@ -12,7 +16,6 @@ import {createTileSession} from './graph-layout-session.js';
 import {terrainMarkup,cityMarkup,mapColor,riverMarkup,mapBreadcrumb} from './graph-map-render.js';
 import {branchIds,dropTarget,edgePanVelocity,dragOffset} from './graph-drag.js';
 let topics=[],recentShortcuts=null,pickMode=false,pickedIds=new Set();
-const readOnly=document.documentElement.dataset.readOnly==='true';
 let graphLocked=readOnly||preferences.getItem('atlas:graph-read-only')==='true';
 const colors={technology:'#4c7b65',product:'#8175aa',investment:'#bb8657',people:'#6589a3',politics:'#ad747c',economy:'#ac9451',world:'#355a43'};
 const graph=document.querySelector('#graph'),scene=document.querySelector('#scene'),details=document.querySelector('#details'),scrim=document.querySelector('#scrim');
@@ -25,9 +28,9 @@ let editing=null,busy=false,layoutSource=null,layout=null,overviewScale=1;
 let presentation='tiles';try{if(preferences.getItem('atlas:graph-view')==='mind')presentation='mind';}catch{}
 const cameras=new Map();
 const placementKey='atlas:hex-placements:v8';
-const layoutClient=createStateClient('/api/presentation/tiles',{readOnly,publicRead:true,onError:persistenceError});
-let savedTileState=null,mapCache=null;
-try{savedTileState=await layoutClient.load();if(!savedTileState&&!readOnly&&layoutClient.legacyBrowserImport)mapCache=JSON.parse(localStorage.getItem(placementKey));}catch(error){persistenceError(error);}
+const savedTileState=initialLayout;
+let mapCache=null;
+try{if(!savedTileState&&!readOnly&&layoutClient.legacyBrowserImport)mapCache=JSON.parse(localStorage.getItem(placementKey));}catch(error){persistenceError(error);}
 const tileSession=createTileSession({state:savedTileState,cache:mapCache,save:value=>layoutClient.save(value)});
 let cameraTimer;
 let rotation=tileSession.camera?.rotation||0;
@@ -280,7 +283,7 @@ graph.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);finishDr
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag?.moving){e.preventDefault();pointers.clear();finishDrag();}});
 async function loadGraph(){
   try{
-    const response=await fetch('/api/graph',{cache:'no-store'});if(!response.ok)throw Error('Unable to load the local graph.');
+    const response=await graphResponse;if(!response?.ok)throw Error('Unable to load the local graph.');
     const data=await response.json();topics=data.nodes;canUndo=!!data.canUndo;render();renderDetails();if(tileSession.camera&&presentation==='tiles'){({scale,pan,overviewScale}=tileSession.camera);if(cameraShowsNodes({...tileSession.camera,rotation},currentLayout().nodes,graph.getBoundingClientRect()))transform();else fit();}else fit();document.dispatchEvent(new CustomEvent('atlas:graph-ready',{detail:{nodes:topics.map(n=>({id:n.id,uuid:n.uuid}))}}));
   }catch(error){status(readOnly?'Unable to load this published snapshot. Try reloading.':'Unable to load the graph. Start the local server with npm run dev.',true);openDetails();}
 }

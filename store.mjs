@@ -43,10 +43,10 @@ function position(nodes,parent,name){
 
 export class GraphStore {
   constructor(file){this.file=file;this.queue=Promise.resolve();this.data=null;}
-  async init(){
+  async init({requireExisting=false}={}){
     try{this.data=JSON.parse(await readFile(this.file,'utf8'));}
     catch(error){
-      if(error.code!=='ENOENT')throw error;
+      if(error.code!=='ENOENT'||requireExisting)throw error;
       this.data={schema:1,revision:0,nodes:structuredClone(seedNodes)};
       ensureNodeUuids(this.data);
       await this.persist(this.data);

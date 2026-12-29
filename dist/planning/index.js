@@ -1,4 +1,4 @@
-import {pollView} from '../presentation/activity.js';
+import {pollView,loadLibraryView} from '../presentation/activity.js';
 import {mentionRow} from '../mention-view.js';
 import {escape as esc,messageHtml} from '../discussions/message-view.js';
 import {archivePage,itemSources,freshness,taskDragScroller} from './view.js';
@@ -98,6 +98,9 @@ for(const event of ['drop','dragend'])document.addEventListener(event,()=>{dragS
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)dragScroll.stop();});
 window.addEventListener('blur',()=>dragScroll.stop());
 for(const name of ['dragstart','dragend','dragover','dragleave','drop'])$('tasks').addEventListener(name,e=>{const row=e.target.closest('.task-row'),group=e.target.closest('.group');if(name==='dragstart'&&row){drag={id:row.dataset.id,revision:state.revision};e.dataTransfer.setData('text/plain',drag.id);e.dataTransfer.effectAllowed='move';}if(name==='dragend'){drag=null;document.querySelectorAll('.drag-over,.drop-before').forEach(n=>n.classList.remove('drag-over','drop-before'));}if(!drag||!group)return;if(name==='dragover'){e.preventDefault();group.classList.add('drag-over');if(row&&row.dataset.id!==drag.id)row.classList.add('drop-before');}if(name==='dragleave'){group.classList.remove('drag-over');row?.classList.remove('drop-before');}if(name==='drop'){e.preventDefault();const d=drag;drag=null;group.classList.remove('drag-over');if(row?.dataset.id===d.id)return;collapsed.delete(group.dataset.section);action({action:'move',id:d.id,section:group.dataset.section,beforeId:row?.dataset.id},d.revision);}});
-window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;if(e.data?.type==='atlas-planning-escape')escapeView();if(e.data?.type==='atlas-planning-active'){active=!!e.data.active;if(active)refresh(true);}if(e.data?.type==='atlas-planning-source')stage(e.data.source);});
-await refresh();try{models=await api('/models');$('model').innerHTML=modelOptions(models,state?.model);$('effort').innerHTML=effortOptions(models,state?.model,state?.effort);$('model').onchange=efforts;}catch(e){notice('Model list unavailable: '+e.message,true);}
+window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;if(e.data?.type==='atlas-planning-escape')escapeView();if(e.data?.type==='atlas-planning-active'){active=!!e.data.active;if(active&&state)refresh(true);}if(e.data?.type==='atlas-planning-source')stage(e.data.source);});
+state=await loadLibraryView({main:document.querySelector('main'),status:$('notice'),read:()=>api()});
+$('archive').disabled=false;
+render();
+try{models=await api('/models');$('model').innerHTML=modelOptions(models,models.configuredOnly||models.models.some(m=>m.id===state?.model)?state.model:models.defaultModel);$('effort').innerHTML=effortOptions(models,$('model').value,$('model').value===state?.model?state.effort:models.defaultEffort);$('model').onchange=efforts;}catch(e){notice('Model list unavailable: '+e.message,true);}
 if(embedded)parent.postMessage({type:'atlas-planning-ready'},location.origin);pollView(()=>{if(!drag)refresh();},1000,{active:()=>active,busy:()=>requesting||state?.run?.status==='running'});

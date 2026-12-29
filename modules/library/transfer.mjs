@@ -10,7 +10,7 @@ import {atlasPaths} from '../../lib/storage-paths.mjs';
 import {validateArtifactIndex} from '../artifacts/records.mjs';
 import {validateGraphData} from '../graph/state.mjs';
 const MAX_HEADER=16*1024*1024, MAX_TOTAL=20*1024**3, MAX_FILES=100000;
-const known=/^(graph\.json|(?:Artifacts|Inbox\/Drafts)\/index\.json|(?:Artifacts|Inbox\/Drafts)\/objects\/[a-zA-Z0-9._-]+|Discussions\/discussions\.json|Understanding\/understanding\.json|Layouts\/tiles\.json|Workspace\/state\.json|Inbox\/state\.json|Studies\/studies\.json|Planning\/planning\.json|Projects\/projects\.json|Dashboard\/(config|[0-9a-f-]{36})\.json|Imports\/(drafts\.json|[0-9a-f-]{36}(?:\.(?:png|jpg))?))$/;
+const known=/^(graph\.json|(?:Artifacts|Inbox\/Drafts)\/index\.json|(?:Artifacts|Inbox\/Drafts)\/objects\/[a-zA-Z0-9._-]+|Discussions\/discussions\.json|Understanding\/understanding\.json|Layouts\/tiles\.json|Workspace\/state\.json|Inbox\/state\.json|Studies\/studies\.json|Planning\/planning\.json|Memory\/[0-9a-f-]{36}\.json(?:\.initialized)?|Projects\/(?:projects|conversation-[0-9a-f-]{36}-[0-9a-f-]{36})\.json|Dashboard\/(config|[0-9a-f-]{36})\.json|Imports\/(drafts\.json|[0-9a-f-]{36}(?:\.(?:png|jpg))?))$/;
 const digest=()=>createHash('sha256');
 async function hash(file){const h=digest();for await(const b of createReadStream(file))h.update(b);return h.digest('hex');}
 async function inventory(root,prefix=''){
@@ -18,7 +18,7 @@ async function inventory(root,prefix=''){
  for(const name of (await readdir(join(root,prefix))).sort()){
   const path=prefix?prefix+'/'+name:name,stat=await lstat(join(root,path));
   if(stat.isSymbolicLink())throw Error('Library export does not follow symbolic links: '+path);
-  if(stat.isDirectory()&&['Artifacts','Artifacts/objects','Discussions','Understanding','Layouts','Workspace','Inbox','Inbox/Drafts','Inbox/Drafts/objects','Studies','Planning','Projects','Dashboard','Imports'].includes(path))result.push(...await inventory(root,path));
+  if(stat.isDirectory()&&['Artifacts','Artifacts/objects','Discussions','Understanding','Layouts','Workspace','Inbox','Inbox/Drafts','Inbox/Drafts/objects','Studies','Planning','Projects','Memory','Dashboard','Imports'].includes(path))result.push(...await inventory(root,path));
   else if(stat.isFile()&&known.test(path))result.push({path,size:stat.size,sha256:await hash(join(root,path))});
  }
  return result;
@@ -37,6 +37,7 @@ function validateHeader(h){
 async function validateContents(root,graphs){
  for(const g of graphs){const graphRoot=join(root,g.directory);validateGraphData(JSON.parse(await readFile(join(graphRoot,'graph.json'),'utf8')));
   for(const relative of ['Discussions/discussions.json','Understanding/understanding.json','Layouts/tiles.json','Workspace/state.json','Inbox/state.json','Studies/studies.json','Planning/planning.json','Projects/projects.json','Dashboard/config.json','Imports/drafts.json']){try{JSON.parse(await readFile(join(graphRoot,relative),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}}
+  for(const f of await inventory(graphRoot,'Memory').catch(e=>{if(e.code==='ENOENT')return [];throw e;}))if(f.path.endsWith('.json'))JSON.parse(await readFile(join(graphRoot,f.path),'utf8'));
   // Dashboard owns the shape; transfer validates JSON while preserving exact saved bytes.
   for(const f of await inventory(graphRoot,'Dashboard').catch(e=>{if(e.code==='ENOENT')return [];throw e;}))JSON.parse(await readFile(join(graphRoot,f.path),'utf8'));
   for(const directory of ['Artifacts','Inbox/Drafts']){let index;try{index=validateArtifactIndex(JSON.parse(await readFile(join(graphRoot,directory,'index.json'),'utf8')));}catch(e){if(e.code==='ENOENT')continue;throw e;}

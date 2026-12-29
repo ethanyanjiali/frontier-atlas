@@ -57,3 +57,30 @@ export function pollView(callback,interval,{active=()=>true,busy=()=>false}={},w
  win.addEventListener('pagehide',dispose);
  return dispose;
 }
+
+// Keep the first read alive across slow cloud downloads. Never retry a write.
+export async function loadLibraryView({main,status,read}){
+ const message=status.textContent;
+ for(;;){
+  status.textContent=message;
+  status.classList.remove('error');
+  const slow=setTimeout(()=>{
+   status.textContent=message+' Still waiting for the library. If it’s in iCloud, check that the files are downloaded.';
+  },5000);
+  try{
+   const result=await read();
+   status.textContent='';
+   main.inert=false;
+   main.removeAttribute('aria-busy');
+   return result;
+  }catch(error){
+   clearTimeout(slow);
+   status.classList.add('error');
+   status.textContent=(error.message||'Could not load the library.')+' ';
+   const retry=status.ownerDocument.createElement('button');
+   retry.type='button';retry.textContent='Retry';
+   status.append(retry);
+   await new Promise(resolve=>retry.onclick=resolve);
+  }finally{clearTimeout(slow);}
+ }
+}

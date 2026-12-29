@@ -44,7 +44,7 @@ The normal app is single-instance: a second launch focuses the existing window. 
 ### Developer windows and refresh (supersedes the independent-instance limitation above)
 Enable **App → Developer mode** to expose Refresh. The CLI-only debug window is a separate process with a fresh temporary profile/library and an ephemeral port; no account credentials/plugins are copied and model calls are disabled. Use `npm run desktop:debug` for source debugging without interacting with the user's window. The normal production profile remains single-instance. Never open two backend writers against the same graph. Normal windows share its existing backend.
 
-Select a trusted local source checkout under App settings to pick up frontend/backend edits with Refresh. Without it, a packaged app reloads its bundled snapshot, not development files. Refresh restarts the backend only when idle and preserves the current URL route. Electron shell/preload changes need a build/restart; approved-source Settings UI changes load when reopened. Application and running-code paths are shown separately. Settings saves the developer toggle immediately without re-encrypting credentials.
+Select a trusted local source checkout under App settings to pick up frontend/backend edits with Refresh. Without it, a packaged app reloads its bundled snapshot, not development files. Refresh restarts the backend only when idle and preserves the current URL route. The arrows animate while the request is pending. The window reloads automatically. Cmd+R reloads the page from the running backend’s existing snapshot. Electron shell/preload changes need a build/restart; approved-source Settings UI changes load when reopened. Application and running-code paths are shown separately. Settings saves the developer toggle immediately without re-encrypting credentials.
 
 Fixed Settings reopen on Electron 45: async safeStorage decrypt returns `{result,shouldReEncrypt}`, not a string. The credential adapter now extracts `result`; encrypted credential files remain unchanged.
 
@@ -99,3 +99,17 @@ Window titles identify Main, Dashboard, or Study, followed by the graph name; St
 2026-12-10 Settings layout correction: every tab panel, including Integrations, belongs inside `.settings-content`; the nonshrinking footer is its sibling in the form. Distinct Library/provider/App/Integrations icons identify navigation. Settings verification must inspect each visible panel’s position, scroll bounds and footer separation in light/dark and compact windows, not only button presence or color. Source-mode Settings picks up this HTML/CSS change when reopened.
 
 2026-12-10 — Settings save restarts idle graph backends with ordinary graceful close. The interrupt flag belongs only to the explicit Stop work quit/restart flow; Settings must never reference that flow’s local variable. An isolated regression executes restartAll with fake windows/backends and checks route preservation, library switching and startup-state cleanup.
+
+Settings → Maintenance can generate missing short summaries for project sources or the current graph. Check the saved provider and count before starting. Stopping finishes the active batch. Completed work persists across restarts.
+
+In Settings → Maintenance, choose the scope and press **Generate artifact short summaries**. If graph loading delays the count, use Refresh count. The count can be retried independently of the current batch. Startup reads the graph registry and defers sibling label reconciliation to the graph list.
+
+2026-12-27 · **Settings → LLM provider → Project memory search** controls discovery during memory builds independently of the review model. Local mode uses installed macOS sentence models when available. Keyword-only mode disables embeddings. The optional OpenAI setting sends source and memory excerpts across manual and automatic builds for separate API charges. The key is device-local. Debug profiles disable embedding requests. See [provider boundaries](../modules/embeddings/README.md). Changes to the native setup and backend require the updated desktop runtime.
+
+The Edit menu binds Paste and Match Style to Cmd/Ctrl+Shift+V. The bundled Integration Kit includes the API v1 memory contracts and optional isolated consultation example.
+
+## 2026-12-28 · Graph-aware work
+
+Main starts enabled scheduled graphs in the background and polls for missing sessions. The sidebar receives active IDs through graphActivity without retrieving other graphs' task details. Settings offers one confirmation for switching recurring Dreams to a different provider. Chrome capture prompts for the graph before returning a destination ID. The Edit menu supplies Copy as Plain Text and Paste and Match Style in focused editors.
+
+Settings → Library mounts ui/graph-move.js. The settings-only moveGraphItems bridge previews project or content transfers, asks for native confirmation and closes affected graph sessions before applying. Test with scripts/desktop-graphs-smoke.mjs and scripts/desktop-capture-smoke.mjs in disposable profiles.

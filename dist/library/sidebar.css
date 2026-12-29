@@ -1,9 +1,12 @@
 @import url("../presentation/tokens.css");
 @import url("../presentation/controls.css");
-.library-sidebar{position:relative;flex:none;color:var(--ui-text);font:inherit}
+.library-sidebar{position:relative;flex:none;box-sizing:border-box;width:58px;padding:4px;border:1px solid var(--ui-line);border-radius:16px;background:var(--ui-surface);box-shadow:var(--ui-shadow);color:var(--ui-text);font:inherit}
 .library-sidebar button{display:flex;align-items:center;gap:12px;min-height:40px;padding:9px 12px;border:0;border-radius:10px;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .library-sidebar svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.library-sidebar .library-trigger{width:58px;height:54px;justify-content:center;gap:0;padding:10px;border:1px solid var(--ui-line);border-radius:16px;background:var(--ui-surface);box-shadow:var(--ui-shadow);color:var(--ui-accent)}
+.library-sidebar .library-trigger,.library-shortcuts button{box-sizing:border-box;justify-content:center;width:100%;height:44px;padding:0;gap:0;border-radius:11px;color:var(--ui-secondary)}
+.library-sidebar .library-trigger{position:relative;color:var(--ui-accent)}
+.library-sidebar .library-trigger .library-chevron{position:absolute;right:2px}
+.library-sidebar button:focus-visible{outline-offset:-2px}
 .library-trigger .library-chevron{width:10px;height:14px;transform:rotate(180deg)}
 .library-trigger[aria-expanded=true]{background:var(--ui-selected);border-color:var(--ui-selected-line)}
 .library-glyph{display:grid;place-items:center;flex:none}
@@ -15,3 +18,11 @@
 .library-popover [data-add]{width:100%;margin-top:8px;border-top:1px solid var(--ui-line);border-radius:0 0 10px 10px;color:var(--ui-secondary)}
 .library-sidebar form{margin:8px 0 0;padding:12px;border-radius:10px;background:var(--ui-soft);font-size:13px}.library-sidebar input{box-sizing:border-box;width:100%;margin:9px 0;padding:10px;border:1px solid var(--ui-line);border-radius:8px;font:inherit;color:var(--ui-text);background:var(--ui-surface)}.library-sidebar form>div{display:flex;justify-content:flex-end;gap:8px}.library-sidebar form button{min-height:34px;font-size:12px}.library-sidebar form [type=submit]{background:var(--ui-accent-fill);color:var(--ui-on-accent)}.library-sidebar p{margin:10px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}.library-sidebar p:empty{display:none}
 .library-sidebar [hidden],.library-sidebar[hidden],body[data-graph-picking=true] .library-sidebar{display:none}
+
+.library-shortcuts{display:grid;gap:2px;max-height:min(24vh,192px);overflow-y:auto;scrollbar-width:none}
+.library-shortcuts:not(:empty){padding-bottom:3px;margin-bottom:3px;border-bottom:1px solid var(--ui-line)}
+.library-glyph{position:relative}
+.agent-active .library-glyph::after{content:"";position:absolute;right:-8px;top:-7px;width:9px;height:9px;background:var(--ui-surface);border-radius:50%;border:2px solid var(--ui-accent);border-right-color:transparent;box-shadow:0 0 0 2px var(--ui-surface);animation:library-running .9s linear infinite}
+@keyframes library-running{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.agent-active .library-glyph::after{animation:none;background:var(--ui-accent)}}
+@media(max-height:580px){.library-shortcuts{max-height:48px}}

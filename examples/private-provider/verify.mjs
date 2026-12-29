@@ -43,3 +43,44 @@ test('conversation web search forwards actual sources while generation cannot en
 });
 
 test('Dashboard uses the custom conversation adapter with structured visual output',async()=>{const visual={headline:'Example',text:'Updated visual',html:'<p>Example</p>',sources:[],fetchPlan:{mode:'public',urls:['https://example.com/data'],instructions:'Read current metrics.'}};let body;const p=createProvider({apiVersion:1,fetch:async(u,o)=>{body=JSON.parse(o.body);return {ok:true,json:async()=>({output:[{content:[{type:'output_text',text:JSON.stringify(visual)}]}]})};}});const schema={type:'object',properties:{headline:{type:'string'},text:{type:'string'},html:{type:'string'},fetchPlan:{type:'object',properties:{mode:{type:'string',enum:['public','research']},urls:{type:'array',items:{type:'string'},maxItems:4},instructions:{type:'string'}},required:['mode','urls','instructions'],additionalProperties:false},sources:{type:'array',items:{type:'object',properties:{title:{type:'string'},url:{type:'string'}},required:['title','url'],additionalProperties:false}}},required:['headline','text','html','sources','fetchPlan'],additionalProperties:false};const result=await p.conversation.generateText(config,{purpose:'dashboard.routine',instructions:'Update tile',input:JSON.stringify({title:'Example',previousVisual:'<p>Old</p>',messages:[]}),jsonSchema:schema,agentPolicy:{webSearch:true}});assert.deepEqual(JSON.parse(result.text),visual);assert.deepEqual(body.text.format.schema,schema);assert.deepEqual(body.tools,[{type:'web_search'}]);});
+
+test('Memory accepts concurrent request-specific schemas after renaming the plugin',async()=>{
+ const adapter=createProvider({apiVersion:1,fetch:async(_url,options)=>{
+  const body=JSON.parse(options.body),format=body.text.format;
+  assert.equal(body.tools,undefined);assert.equal(format.strict,true);
+  const field=format.schema.required[0];
+  assert.equal(body.model,field==='matches'?'organization-small':'organization-model');
+  return {ok:true,json:async()=>({output:[{content:[{type:'output_text',text:JSON.stringify({[field]:[]})}]}]})};
+ }}).generation;
+ await Promise.all([['rank','matches'],['investigate','findings'],['reconcile','decisions'],
+  ['consolidate','changes'],['consolidate','relationships'],['consolidate','summaries']].map(async([job,key])=>{
+  const jsonSchema={type:'object',required:[key],additionalProperties:false,properties:{[key]:{type:'array',items:{type:'string'}}}};
+  const answer=await adapter.generateText({...config,provider:'renamed',model:job==='rank'?config.economyModel:config.model},
+   {purpose:'memory.'+job,input:'Synthetic fixture',jsonSchema,instructions:'Return an empty list.'});
+  assert.equal(answer.provider,'renamed');assert.deepEqual(JSON.parse(answer.text),{[key]:[]});
+ }));
+});
+test('Memory can split on explicit capacity failures without accepting truncated output',async()=>{
+ for(const [status,code] of [[413,'context-length'],[200,'output-limit'],[429,undefined]]){
+  const adapter=createProvider({apiVersion:1,fetch:async()=>({ok:status===200,status,json:async()=>({
+   status:'incomplete',incomplete_details:{reason:'max_output_tokens'},output:[{content:[{type:'output_text',text:'{}'}]}]
+  })})}).generation;
+  await assert.rejects(adapter.generateText(config,{purpose:'memory.consolidate',input:'Synthetic'}),e=>e.code===code);
+ }
+});
+
+test('a single claim can carry distinct saved targets through a structured provider response',async()=>{
+ const properties={candidate:{type:'string',enum:['C1']},target:{type:'string',enum:['M1','M2']},
+  action:{type:'string',enum:['duplicate','complementary','conflict']}};
+ const links={type:'array',items:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}};
+ const jsonSchema={type:'object',required:['links'],properties:{links},additionalProperties:false};
+ const result={links:['M1','M2'].map(target=>({candidate:'C1',target,action:'complementary'}))};
+ const adapter=createProvider({apiVersion:1,fetch:async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  assert.deepEqual(body.text.format.schema,jsonSchema);
+  assert.equal(body.tools,undefined);
+  return {ok:true,json:async()=>({output:[{content:[{type:'output_text',text:JSON.stringify(result)}]}]})};
+ }}).generation;
+ const answer=await adapter.generateText(config,{purpose:'memory.consolidate',input:'Synthetic multi-target example',jsonSchema});
+ assert.deepEqual(JSON.parse(answer.text),result);
+});

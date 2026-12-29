@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';
-export function runCodex(binary,args,{input='',cwd,env,timeout=120000,onEvent}={}){return new Promise((resolve,reject)=>{
-  const child=spawn(binary,args,{cwd,env,stdio:['pipe','pipe','pipe']});let stdout='',stderr='',done=false;
+export function runCodex(binary,args,{input='',cwd,env,timeout=120000,onEvent,signal}={}){return new Promise((resolve,reject)=>{
+  const child=spawn(binary,args,{cwd,env,signal,...(signal?{killSignal:'SIGKILL'}:{}),stdio:['pipe','pipe','pipe']});let stdout='',stderr='',done=false;
   const timer=setTimeout(()=>{child.kill('SIGTERM');setTimeout(()=>{if(!done)child.kill('SIGKILL');},1000).unref();reject(Object.assign(Error('Codex generation timed out.'),{code:'provider-timeout'}));},timeout);timer.unref();
   let pending='',discarding=false;
   child.stdout.on('data',chunk=>{

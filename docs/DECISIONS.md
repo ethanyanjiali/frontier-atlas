@@ -604,3 +604,326 @@ External agents and chat models have independent identities. An executable picke
 
 ### Desktop 1.3.1 — Article recovery
 Preserve the original HTML and do local extraction first. A split-layout failure exposed that a successful PDF render says little about source coverage. Use the shared article scope for text and PDF. Only send bounded structural hints for plausible omissions, never accept generated source text, and reject recommendations that discard existing blocks. Keep automatic recovery configurable. Manual repair works from saved bytes, verifies the replacement before swapping, and keeps the old PDF. Script-driven figures may still require Chrome.
+
+### Artifact short summary generation and maintenance
+
+Use one model call at ingestion for a detailed summary and a self-contained discovery sentence. A leading fragment often omits the result. Keep local excerpts available to older libraries and providers. Only an explicit Maintenance action may send saved summaries for backfill. Process each eligible artifact once across projects, with no uploads of original files. Discovery text stays out of knowledge revisions so it cannot signal an evidence change.
+
+### Keep Maintenance counts independent of project reconnection
+
+Slow cloud reads made a count appear stuck. Count eligible artifacts from committed metadata, scope IDs and live topic links. Wait only for relevant indexes. Keep full knowledge catalogs for agent handoffs and share one snapshot per startup restoration pass. Check the preview revision again at generation time. A UI timeout allows a fresh status check and never resubmits a paid operation.
+
+### Distinguish pending library reads from empty lists
+Cloud-backed indexes can take seconds to become readable even when their metadata is present. Projects and Planning show loading status from the initial HTML and allow explicit retries on a failed read. Project reads that only require saved records can proceed before session restoration finishes. Writes continue to require full service startup. No secondary copy of personal records is created.
+
+### Show the compact agent handoff in the Agent tab
+A separate full-detail preview made the handoff appear larger than it was. Use one source index and template for preview, export and live reads. Preview fills the connection fields with placeholders without creating credentials. Full summaries and file inventories remain available from Context and the scoped source API.
+
+### 2026-12-26 — Design direction for shared memory and a central agent
+
+The [six-phase plan](AGENT-MEMORY-PLAN.md) proposes an independent memory module inside Atlas. Projects would retain native session references, transcript custody and workspace file operations. Memory would reconcile evidence into reviewable revisions even when the agent stays the same. A later central agent would use scoped reads first and delegate approved actions through their existing owners. This separation keeps memory useful without orchestration and prevents inferred preferences from granting authority.
+
+This entry records a proposal only. The [research register](AGENT-MEMORY-RESEARCH.md) defines comparisons for future changes. Existing project storage, permissions and switch behavior remain unchanged.
+
+## 2026-12-26 — Keep agent memory portable and reviewable
+
+Provider switches and quota exhaustion can strand decisions in a native chat. Preserve native sessions and use explicit local imports, switches or **Save chat copy** for durable history. This extends the earlier switch-only archive rule. Keep model-assisted updates separate from archival and allow manual notes without a provider. Store accepted decisions in a project ledger and sync only marked sections after preview, so a rebuild cannot silently replace agent-authored work.
+
+Use the existing idle clock, local consent, quiet time, AC power and reserved provider-call budgets for optional Codex dreaming. Never require a final provider call for handoff. Share only separately reviewed wording across projects. Keep shared preferences and automatic spending settings local to this installation. Revisit cost, correctness and privacy through the [research register](AGENT-MEMORY-RESEARCH.md). The central agent and delegated actions require a design discussion first.
+
+### 2026-12-26 · Save cited project memory and make it reversible
+
+Requiring approval after every consolidation stalled later updates. Policy 3 saves new inferences in their originating project after validation. Mark their origin, preserve evidence references, protect authored entries from explicit replacement and flag uncertain cases. Allow revocation and reinstatement. Preserve earlier pending items under their original review rules. Sharing and writing to the workspace still require explicit actions. Retain up to 200 recent run records per project. Eligibility and actual use are distinct.
+
+Projects owns native evidence access. Memory consumes a narrow adapter. Agents exposes Overview, Shared memory and Dreaming activity for this graph. Defer the central agent. Keep hierarchy, messaging, orchestration and other products outside this scope. See [current scope](AGENT-MEMORY-PLAN.md#current-scope).
+
+### 2026-12-26 · Separate recording from access by Atlas role and instance
+
+Automatic project recording improves continuity and avoids a queue of unreviewed suggestions. It can also preserve a temporary choice or an assistant error before anyone notices. Keep origin, evidence and revocation visible. Bind optional memory to a specific role and owner ID across model changes. Keep grants empty by default. Restrict earlier entries for consolidation in the project ledger itself. Fixed extraction and search tasks retain their dedicated inputs. Show eligibility in both directions. Earlier deliveries and ordinary task inputs are independent of grants. The directory adds no central agent, third-party management or orchestration.
+
+### 2026-12-26 · One default agent per Atlas role in a graph
+
+The earlier Directory treated conversation and job records as agent identities, duplicating Workspace and making access hard to understand. Keep history per conversation. Resolve permissions through a persistent role default or a named agent assigned to a group of work. Split node, artifact and Study roles. Explicit project grants to assistants cover their assigned work, so confirm that scope. Keep earlier individual grants inactive. Overview names the graph and reports project entries. Shared memory distinguishes graph and personal preferences. Keep Electron’s Preferences file separate from memory storage.
+
+### 2026-12-26 · One agent per role, memory by scope
+
+Supersedes the group assignment model above. Directory manages the permissions of exactly one Atlas agent per role in the selected graph. No orchestration or agent creation. Preserve earlier assignments and pause all affected grants to avoid broadening access. Label the graph in the header. Overview now compares the durable scopes. Personal, Graph and Project each have their own view. Session context remains with its conversation. Dreaming activity reports consolidation runs. Apply permissions first, then label and order relevant guidance from project to graph to personal, subordinate to the current request. Sharing a preference copies only approved wording.
+
+### 2026-12-26 · Project import belongs under +
+
+The sidebar used a provider-specific shortcut because the first importer only recognized Codex sessions. Keep both ways to add a project together. Enable a source only when its own local session importer is registered. Keep the optional chat archive and model-based memory reconstruction separate so linking a conversation never silently sends evidence to a provider. History export, native migration on switch and adoption of existing work are separate capabilities.
+
+### 2026-12-26 · Conversation discovery and project memory setup
+
+Codex indexes internal review runs alongside user conversations. Filter by source before limiting search results and verify the selected log independently. Keep this provider-specific logic inside agent-sessions. Projects names the v1 to v2 operation Enable project memory to describe its local effect. Original agent conversations are references. Reading chat history and deriving memories require separate choices, so the setup screen explains Rebuild memory before the user enables it.
+
+## 2026-12-26 — Build project memory at natural points in the workflow
+
+Supersedes the manual-first controls. Enabling a format alone left imported and completed projects with empty memory and no next step. Analyze available evidence after import or enablement, update after a switch or completion, and offer idle dreaming between these events. Completed projects stay closed. A failed model run must leave the project and handoff usable. Show coverage, interruption and recovery in Memory. Keep review, correction and revocation at the entry. Reserve conversation copies for switches. Existing projects never incur a silent backfill on open.
+
+## 2026-12-26 — Project memory belongs to its project
+
+The mixed view repeated entries without showing how many projects actually had memories. Overview counts distinct owners of non-revoked entries. The Project tab opens each project’s own grouped Memory view and keeps access inspection, flagged items and reinstatement scoped to one owner. The Directory name Project memory updates explains the job previously called Memory consolidation. Access means a future call may use the entry. No grants, role IDs or stored memories changed.
+
+## 2026-12-26 — Background recording jobs and summary coverage
+
+Keep explicit price and language confirmation. Move paid work into the selected graph’s backend so leaving an artifact does not lose progress. Track completed audio parts, recheck ownership before sending more audio, hold Inbox moves for that item, and attach one file only after all parts succeed. Jobs participate in busy and shutdown checks. Never retry a paid request automatically. Only the saved text and its provenance persist beyond the backend lifetime.
+
+The old equal split reserved text space for a recording with no extracted text and silently clipped the transcript before measuring input. Preserve some context per document, then prioritize linked transcripts within the existing summary budget. Label sampled excerpts, include the end and report actual character coverage. A summary input boundary says nothing about where a saved recording ends.
+
+## 2026-12-27 — Memory review and Codex import coverage
+
+Derive review reasons once in the memory module for both Agents and Projects. Keep the filter inside the existing category browser so each entry can be checked against its evidence in the owning project. A review flag is advisory. The separate conflict rule still excludes conflicting guidance from recall.
+
+Large inline screenshots could cause an entire Codex message to exceed the local reader’s line limit. For oversized messages, drop inline image bytes while streaming and retain the bounded text around them. Preserve original byte positions for incremental reads and report partial coverage because the images are omitted.
+
+## 2026-12-27 — Preserve model choice and the evidence read during a memory build
+
+Economy routing could silently assign important project history to a smaller model. Use the primary generation model by default and offer the provider catalog for import, setup, rebuild and dreaming. Keep the chosen model in the checkpoint identity so a switch starts fresh. Preserve earlier economy schedule consent. The connected project agent is independent.
+
+A long build can overlap new chat messages. Recheck the selected prefix and its source roles at commit, with newer messages left for later. Skip invalid individual suggestions with safe counts, retain valid cited work and fail closed on broken attribution. Keep the backend responsible for the job while the view is closed.
+
+A missing browser module once disabled both Projects and its close handler. Keep dismissal in the parent until the child registers its controls, and verify imports against the asset map in automated tests.
+
+### 2026-12-27 · Keep project review, guidance and history distinct
+
+The newest entries could fill both agent recall and consolidation, hiding earlier decisions. Use bounded, paged retrieval across the history, favor confirmed guidance and compare long sets of prior claims with each evidence batch by word overlap. Preserve original source roles when the user approves a claim. An assistant estimate or a planned goal alone is insufficient evidence for a fact. Keep these candidates visible and exclude them from agent guidance, including existing grants, until confirmed or corrected. Resolve contradictions explicitly when user-confirmed entries are involved. Silence alone never deletes history.
+
+A large tool log can conceal a small conversation. Stream the exact selected Claude Code session with separate row and extracted-text limits. Keep the existing archive and session boundaries. No other session is read automatically. See the [evaluation plan](AGENT-MEMORY-PLAN.md) and [research register](AGENT-MEMORY-RESEARCH.md).
+
+### 2026-12-27 · First-pass publication evidence
+
+A paper's methods can mention timestamps unrelated to its publication. Resolve a matching first-page arXiv version stamp locally before relying on a second date lookup. Preserve day precision, source provenance and manual date locks. The saved date describes that PDF version. No retroactive library rewrite.
+
+### 2026-12-27 · Memory freshness direction, proposed
+
+Use separate signals for an incorrect assertion, once-valid guidance and deliberate erasure. Learn from corrections within their authorized project. Keep unsupported entries out of guidance automatically. Interrupt the user only for consequential ambiguity. Test source-linked and semantic candidate retrieval separately from deciding whether a correction applies. Use evidence time, importance and volatility to select a bounded set for validation. See [the design](MEMORY-FRESHNESS.md) and [E6](AGENT-MEMORY-RESEARCH.md). No live change to current Revoke, Forget, shared copies, workspace access or model usage.
+
+### 2026-12-27 · Inject embedding capability and separate search from judgment
+
+A host can change embedding vendors independently of the memory model. Atlas owns the device setting, adapter construction, costs and credentials. Memory consumes a public encoder ID and a batched function. The dependency rules isolate the two modules. A separate host fixture uses a third implementation. Default to installed local models and keyword fallback. Only an explicit remote selection allows sending redacted excerpts for embedding. Never silently fail over to an online service.
+
+Policy 5 ranks eligible memories before the existing consolidation call. An older correction can be relevant despite little word overlap. An opposite instruction can have high cosine similarity. Keep evidence, protected edits and valid replacement handles authoritative. Keep vectors only in the current job. Use independent importance, volatility and evidence labels rather than presenting a probability of truth. Due dates prioritize checks when new evidence arrives. Revocation, deletion and autonomous expiry remain separate decisions. See [freshness](MEMORY-FRESHNESS.md) and the [encoder contract](../modules/memory/README.md#embedding-contract).
+
+### 2026-12-27 · Rate existing memory without rebuilding it
+
+Extraction deliberately drops duplicate claims. Use a separate owner-authorized metadata pass for entries that predate individual importance and volatility ratings. Verify the cited evidence and retain the same entry IDs, status and original wording. The model may return only labels indexed to the batch. Attach them in a project revision with the writer lease held. Rating importance does not confirm a claim or resolve an earlier review flag. See the [backfill interface](../modules/memory/README.md#explicit-attribute-backfill--2026-12-27).
+
+### 2026-12-27 · Preserve consequential context across agent changes
+
+A handoff can lose incidental details. Favor decisions with rationale, durable preferences, pivotal events, reusable procedures and grounded facts. Filter routine updates and conjecture at extraction. Use a single advisory review flag. Keep conflict and access controls separate. Preserve earlier revisions when retiring low-value observations.
+
+Codex desktop can be active independently of the Atlas launcher. A disclosed folder connection places a stable, content-free instruction in AGENTS.md. Each task starts from a small selection of saved guidance and looks up more specific notes as needed. Atlas cannot force an open conversation to reread changed files.
+
+### Project dreaming · 2026-12-27
+
+Use one bounded review request per project batch. Named investigation groups added classification work without providing independent evidence. Keep claim IDs, outcome codes and usage so the owner can inspect comparisons, corrections and unresolved checks. A workload gauge and manual trigger avoid paying for every small change. Preserve legacy schedules until explicit adoption. See [Dream Flow](AGENT-MEMORY-PLAN.md#dream-flow).
+
+### Readiness and design intent · 2026-12-27
+
+Separate workload from aging. New Dream Flow tracking uses unread volume alone to avoid automatic requests for dormant projects. Age can still inform which claims to examine. Keep review details on selectable diagram nodes. Distinguish user intent, outstanding work, reported behavior and withdrawal. A proposed feature cannot establish current behavior. Prefer local task-based lookup over injecting the full corpus into every task. See [design](AGENT-MEMORY-PLAN.md#decision-state-and-task-context).
+
+### 2026-12-27 · Separate a single dream from tracking
+
+Enrollment starts at the end of chat. Requiring enrollment to run once would skip the existing conversation. Offer a preview of bounded recent messages when no unread batch exists. Confirm one request under the existing daily reservation, preserve the tracking mode and avoid moving a cursor for replayed material. Keep source inspection local until confirmation, since retrieval can involve an external embedding service.
+
+### 2026-12-27 · Separate review priority from retirement
+
+Fast iterations can make yesterday's evidence worth revisiting. Add a configurable percentile alongside time and allow review and older pools to overlap. Keep the same bounded request and existing retirement protections. Check reasons explain why evidence was insufficient without sending every open question to the user. Treat release-specific observations as scoped evidence and require independent verification before applying them to another version.
+
+### 2026-12-27 · Give Dream Flow scoped evidence on demand
+
+A project agent's report can diverge from its implementation. Let the project host investigate related checks once per batch and supply short, verifiable excerpts. Keep consent local to a folder, session and provider because existing recurring jobs were authorized with narrower inputs. Keep the model tool-free and the memory module independent. Implementation evidence can challenge a decision without overriding user intent. See [Dream Flow](AGENT-MEMORY-PLAN.md#dream-flow).
+
+### 2026-12-27 · Limit unattended dreams
+
+The owner approves each manual request after a local preview. Restrict automatic spending to one reservation per project per rolling 24 hours. Preserve the source and permission checks, require AC power for automatic dreams and count all runs in Budget. The owner can start or repeat a manual dream on battery. A manual run can consume unread chat but leaves the automatic reservation intact.
+
+### 2026-12-27 · Distinguish excluded images from missing text
+
+Import reports partial coverage for omitted screenshots. Reusing that signal alone blocked tracked dreams even when every text part was readable. Agent Sessions now reports text coverage and the excluded image count separately. Projects still blocks incomplete tracked text. Dream Flow discloses the image count and tells the model to leave claims that require visual evidence unresolved.
+
+### 2026-12-27 · Use the diagram as the unread dream preview
+
+The old confirmation repeated information already available in the nodes. Use the current assessment key to run one displayed batch. Keep confirmation for recent chat because it can repeat earlier evidence. Separate eligible project memories from workspace access and published updates. Keep counts and consequences visible, with rules available in the node tooltips. This supersedes the separate confirmation for unread chat.
+
+## 2026-12-27 — One project Overview and one status request per dream
+
+Separate progress checks consumed multiple calls, competed with agent work and duplicated status in a timeline. Keep explicit external updates, deliverables and closure evidence. Derive optional current status from chat in the existing dream request. A missing or invalid report leaves the previous status intact. Memory revision history remains in Memory.
+
+A raw log cutoff blocked a few thousand chat characters behind a large Codex compaction snapshot. Bound retained data by complete records and text windows, preserve identity and fingerprint checks, and count the text that can reach the model. Show project memory feeding both review filters so overlapping entries cannot be mistaken for independent stores.
+
+### 2026-12-27 · Independent dream budgets and checkpoint replay
+
+The shared five-check default let flagged memories crowd out older ones and made the diagram misleading. Route Needs review to Corroboration, Older entries to Forgetting and new candidates through Consolidation to Reconciliation. Share permitted evidence, deduplicate overlapping checks and send unresolved corroboration to Human review. Blank numeric maxima select all eligible work. Bound each request to 48 prior memories and estimate calls before launch. The rolling daily reservation applies to automatic dreams.
+
+Reopen the precise previous batch for an explicit rerun. Keep the last result until the replacement succeeds, keep the original accounting and never advance unread chat for a replay. See [Dream Flow](AGENT-MEMORY-PLAN.md#dream-flow) for the revised design.
+
+## 2026-12-27 — How we designed Dream Flow together
+
+**Episode.** A game project highlighted a puzzle. One run checked 37 flagged entries and 28 older ones, with zero confirmations or retirements. The owner asked us to investigate before changing policy. Nineteen entries were in both pools. The search had hit its limit, and the older entries had qualified by rank alone. The specific example that changed our thinking was a campaign that could be completed before its first winter. The build details had aged, but the lesson to test whether a player can bypass the intended challenge was still useful.
+
+We explored a graph several times. The owner challenged an investigation picker because separate runs would repeat the same source work, then challenged a rigid layout, a summary that hid dependencies, and a separate maintenance operation. The decisive correction was that **node type and node instance are different**. A stateless Consolidation operation can run on both incoming claims and existing entries. This let the diagram show what each path does without coupling them. Asking what happens if we do nothing also removed a redundant waiting state. Missing evidence can remain an open check until the inputs change.
+
+**Reusable procedure.** When the design is ambiguous, start from a specific surprising result and inspect the evidence. Draw the actual inputs, outputs and permissions. Walk representative cases along every arrow, including a no-op, conflicting evidence and an offline dependency. Invite corrections to the model behind the diagram. Revise the diagram while preserving distinctions the owner found useful. Agree on one concrete flow before changing stored behavior, then check both the visual result and the execution contract with fixtures.
+
+**Preference.** The owner wants concise, inspectable visual explanations during design. Preserve useful detail when simplifying a revision. Put definitions and policy in tooltips and make costs, permissions and exceptions visible at the point of action.
+
+**Decision.** Keep one project batch, one permission snapshot and one publication. Share evidence lookup across independent checks, distinguish original notes from generated projections and keep the index replaceable. The [review](DREAM-FLOW-REVIEW.md) records the graph and remaining limits. This is a project design record, with no change to personal or graph-wide preferences.
+
+### 2026-12-27 · Dream Flow consultation and retirement
+
+The owner wants a single project switch because a per-run choice cannot cover recurring dreams. Keep consent local and tied to the approved project workspace, session and provider. Consult once at most after local investigation. Revoking workspace access clears consent. An old run request cannot authorize an agent call.
+
+An obsolete episode has no merge target. Show its direct path from Forgetting to Dream result and evaluate all retirement guards there. Only possible equivalents enter existing consolidation. A single commit protects both paths.
+
+### 2026-12-27 · Separate discovery from authority in Dream Flow
+
+Two distinct queries matched every permitted game memory. Four old scripts exhausted the shared excerpt allowance and suppressed an enabled consultation. The owner challenged both the investigation limit and episode-only retirement. We now let a same-provider economy model search across a small project independently of local matches, and let an isolated project agent guide workspace lookup. Neither service can change memory. File matches need direct evidence for the exact claim. Existing lessons survive the age of their examples. Retirement depends on scope, authority and the selected assessment model’s explicit verdict. The previous evidence gate remains for legacy hosts.
+
+### 2026-12-27 · A multilingual local option for project search
+
+Apple ranked the same art-direction memory first for two distinct Chinese housing queries. Local E5 surfaced relevant housing entries and retrieved a Chinese winter-testing lesson from English. These are focused checks on one project. Preserve the other index generations and leave global defaults unchanged. Use the local matches as ranking hints while allowing the ranker to search the full authorized set.
+
+### 2026-12-27 · Let the research agent follow evidence
+
+A single lexical match often lands in a UI component while the relevant rule lives in simulation code and its tests. The owner wants an investigator with context and freedom to choose its next action. Prioritize investigation quality over minimizing model calls. Bound turns to stop loops, retain cancellation and preserve the owner's workspace grants. Use a portable application agent with scoped find, read and search actions. The general conversation runtime also exposes unrelated tools. Keep the separate project-agent consultation optional. Validate several complementary sources together. Evidence quality governs obsolescence, and recoverability matters for low-value details. Preserve transferable lessons when a historical example ages. Replaying an old checkpoint is a debugging technique only. Run the same logic during regular automatic dreams.
+
+### 2026-12-27 · Inspect and interrupt active dreams
+
+A long workspace investigation hid completed outputs and made the Budget view inaccessible. Derive both indicators from the same activity, keep navigation independent of polling, and expose a guarded stop until publication. Use an available isolated project agent by default within authorized workspace access and honor stored opt-outs. Keep the previous cursor if verification fails. For manual X captures, page through recent search to recover early direct replies that may contain the author's continuation.
+
+### 2026-12-27 · Independent research in Dream Flow
+
+The owner identified that checking a claim, testing obsolescence and resolving a correction need different investigations. Give each active node its own questions, tool history and turn allowance. A common read-only first pass can still supply evidence to each. Retain a single assessment of overlapping IDs and a single publication boundary. When stopped, keep usage history and return to unread chat so a retry can include new messages. Replaying a previous success remains a separate action.
+
+### 2026-12-27 · Project agent settings and direct research hints
+
+A stopped extraction appeared to turn off consultation. Show the persistent project setting separately from each run’s outcome and keep it visible while locked. Sending hints only to the first file scan also meant a missed match could discard the best lead. Share one isolated consultation across that scan and the three researchers. Route redacted hints by memory ID before assigning local question numbers. Each researcher may pursue its own hints with permitted tools. A hint alone can never verify or retire a memory.
+
+### 2026-12-27 · Reconciliation for saved pairs
+
+Waiting for related chat or an age threshold can miss two incompatible recent decisions. Treat saved-pair reconciliation as a separate instance. Weighted keywords can recover a shared subject despite poor cosine similarity. The same-provider economy model can nominate opposite or cross-language guidance independently across a small project. Keep their union, screen local neighbors in batches and send plausible conflicts to the project model with authorized evidence. Distinguish possible conflicts from equivalent duplicates throughout Dream Flow. Similarity alone grants no authority to change a memory.
+
+### 2026-12-27 · One comparison per saved pair
+
+Search can surface a shared subject without knowing whether the memories agree. A review can also reveal a relationship that search missed. Send related pairs, support checks and retention findings to the same existing-entry Consolidation step. Compare each unordered pair once. Preserve compatible evidence, keep independent entries separate and send only possible conflicts to existing-entry Reconciliation for investigation. Settled findings pass through to publication without a second decision. The new-claim path keeps its own Consolidation and Reconciliation instances. The diagram and the inspectors follow the same routes.
+
+### 2026-12-27 · Project triggers and visible handoffs
+
+Starting with a stalled Forgetting node and a count of five claims hiding 48 comparisons, we checked each edge against its actual consumer. The memory module supplies both the task dependencies and visual connections. A node inspector leads with the records it emits and groups comparisons beneath each claim. Treat a failed investigation separately from a user stop and keep the unread boundary for either.
+
+The scheduling discussion began with a nightly routine. A weekend review needs a general time rule, and an accumulated backlog can make a later run worthwhile. Keep two trigger nodes because every automatic rule starts the same flow. Manual stays available. Scheduled shows only what controls the next check, with a percentage for Readiness, time remaining for Time and both for Delayed readiness. Delayed readiness evaluates the threshold at the chosen time. Keep the schedule type visible and editable with the switch in either position. Saving a rule with the switch off preserves it for later without enabling automatic runs. Project-specific schedule changes require an explicit save.
+
+### 2026-12-28 · Recover failed project dreams without trusting stale evidence
+
+Parallel researchers can encounter different versions of the same file before the final save. Use one bounded refresh of the affected graph branches for either that disagreement or a changed excerpt at publication. If validation still fails, retain the unread position and let the owner resume the failed batch. Keep hashes and boundaries local, use saved relationship metadata only with matching inputs, and keep reply caching in process memory. The project UI distinguishes failed consultation from a disabled agent and exposes the actual question excerpts. This keeps the portable memory module independent of Codex and desktop storage.
+
+### 2026-12-28 · Separate chat coverage from model request size
+
+Pin all unread chat once for a tracked Dream. Use one extraction request when possible. Split on explicit capacity failures and combine the claims before search. This prevents internal metadata from deciding how much chat a Dream sees or how often project maintenance runs. Apply the same request policy to rebuilds. Retain quality checks and user-selected maxima without a default entry quota.
+
+### 2026-12-28 · Keep the unread position when switching Dream providers
+
+A read position belongs to the linked conversation. An owner-confirmed provider switch keeps that position and rechecks the source. Automatic dispatch stays paused until confirmation. The new provider gets a fresh run over pending messages. File permissions and partial model results remain scoped to their provider.
+
+### 2026-12-28 · Default project research and saved-memory consolidation
+
+A provider switch left the review stages without file evidence. Projects presents provider-specific read-only research and changed working notes in Budget. New projects default to including linked original notes. Keep launch and trigger controls focused on execution and timing. Memory validates and stores the choices atomically with schedule settings. Unattended jobs cannot expand access. Existing Consolidation uses targeted research to classify related memories. Publication combines compatible inferences across conversations without requiring a second vote from retrieval. Record actual merged entries separately from pair classifications and preserve user-authored guidance.
+
+### 2026-12-28 · Stable Dream inputs
+
+A project can keep changing while a Dream investigates. Capture the authorized workspace once before extraction, preserve the working notes at the chat cutoff and validate the result against those inputs. Keep scope and access checks live. Release the local file view when the job ends. A new Dream takes a fresh view. This avoids rerunning completed research when the project agent edits a file.
+
+### 2026-12-28 · Saved memory pair ranking
+
+Near ties in multilingual cosine scores often match a topic without matching a rule. Use weaker keyword overlap to help order vector matches before screening. Keep strong one-way or reciprocal neighbors, shared uncommon phrases and independent model nominations. A higher absolute cosine cutoff alone lost potential conflicts in offline comparisons. The classifier still decides whether both instructions can hold together.
+
+### 2026-12-28 · Resume after a refresh
+
+Store validated Extraction results only in the private local receipt for a failed tracked Dream. A matching input and output digest lets a new backend skip that step without replaying raw replies. Confirm the pinned chat boundary at publication and avoid rereading the transcript, working notes and already validated snapshot excerpts.
+
+### 2026-12-28 · Synthesize saved memory groups
+
+Combining several statements verbatim reduced the number of entries while increasing the text a successor had to read. After reconciliation, have the configured memory model write one concise entry for each compatible group. Check fidelity separately, preserve each citation and keep originals in revision history. Show the new text and its sources in Dream Flow.
+
+A research lead can help check a rule without proving a historical anecdote attached to it. Preserve the assessment reason separately from the number of leads. Replacing an older inference alone should never reopen a user-backed design decision.
+
+### 2026-12-28 · Corroborate observable rules
+
+The user had explicitly confirmed the housing levels. A replacement had reopened the decision and the reviewer was unable to count implementation evidence for any decision. Keep direct user evidence authoritative for intent. Allow targeted code to verify a fully observable project rule without requiring another owner action. Preserve design status and distinguish this evidence from approval. Count a user's adoption independently even if an assistant suggested the same wording.
+
+
+### 2026-12-28 · Compress an individual memory using evidence
+
+Forgetting identifies removable passages and supplies direct sources. Existing-entry Consolidation can investigate gaps, then uses the shared synthesis and audit path. The exact retained rule needs independent support before publication. Keep the ID, revision history and citations. A compatible merge absorbs the proposal. No extra graph node or duplicate rewrite is needed.
+
+### 2026-12-28 · Antigravity as a project memory source
+
+Use the installed CLI's ACP listing and exact saved-session replay. The agent adapter exposes stable logical boundaries for visible messages. Projects owns folder authorization and working notes. Memory retains the same scheduler, retrieval, validation and publication interfaces. Isolated project-agent consultation remains a separate capability.
+
+## 2026-12-28 — Separate the two Dream searches
+
+New claims need matching saved memories. Existing memories need comparisons with other saved memories even while Extraction is running. Share the permitted ledger snapshot and embedding index, give each search its own model request and route its output only to the matching consolidation step. Keep the final publication check for competing edits. Reuse prior screening exclusions for unchanged pairs across unrelated changes. Fresh model nominations or review findings can reopen a comparison.
+
+For procedures suggested by a project agent, ask it where to verify steps and exceptions. Corroboration needs independent support. Antigravity consultation stays off.
+
+## 2026-12-28 — Keep working notes in Current state
+
+An unrelated edit to a working note made an old design passage eligible for extraction again. Limit Dream extraction to new chat and use linked original notes only as review context. Exclude working notes from initial extraction and rebuilds as well. Preserve source lookup for existing citations. Classify by the knowledge a successor needs. A design principle, a concrete requirement, a reference finding and a pivotal event may all emerge from the same discussion when each has distinct value.
+
+## 2026-12-28 — Preserve the history and evidence behind decisions
+
+A narrow definition of episodes missed major subsystem changes. Single-sentence facts also obscured the conditions that made test results useful. During extraction, consider transitions and findings independently of the rules they explain. Keep the circumstances and outcome of a meaningful change together. Show episodes by earliest cited evidence so later backfills fit their historical context.
+
+Keep distinct findings separate and preserve test conditions, source details and limitations through consolidation and compression. When a proposed fact rewrite drops a numeric value without an evidenced cut, keep the originals. These rules apply across projects. Backfills are separate, evidence-linked revisions.
+
+## 2026-12-28 — Show active agent work and isolate custom consultation
+
+Startup recovery remains enabled. Agents shows active work per graph and accepts cancellation of specific live IDs, including the visible date recovery group. A provider change still waits for active work to settle. A custom project agent can supply isolated hints through a disposable fork or a stateless read-only copy. The generation provider never inherits the working session.
+
+## 2026-12-28 — Combine one rule across memory categories
+
+A project decision and a newly extracted preference can express the same rule. Both Dream branches can nominate a merge across labels. The writer chooses a source category, and an independent check verifies wording and authority before publication. The inspector counts a new claim incorporated into an existing rule as one update. Protect approved guidance, conflicting instructions, separate findings and reusable preferences with a wider scope.
+
+## 2026-12-28 — Recover malformed review verdicts locally
+
+Two Antigravity Dreams failed during assessment after research completed. Retry smaller sets of review IDs within the same Dream while preserving the shared evidence and the atomic publication boundary. Keep validation strict for IDs, decisions and citations. Show only fixed error categories and retry counts.
+
+## 2026-12-28 — Route both Consolidation branches directly to Dream result
+
+Consolidation owns semantic comparison and can research the evidence behind a possible merge. Compatible proposals from either branch go directly to Dream result. Send only possible conflicts to the corresponding Reconciliation node. A single group can include incoming and saved entries, so synthesize and audit the combined proposals together before atomic publication. This keeps the graph faithful to the work and prevents two independent writes to the same memory.
+
+## 2026-12-28 — Count the results a user can act on
+
+A saved merge has its own identity for history and undo. The reader wants to know how much new knowledge was added. Count one update for each synthesized destination, count independent additions separately and keep absorbed originals in the detail list. A regression fixture combines twenty entries into eight and adds two. The result is ten changes across thirty rows. See the [retrospective](MEMORY-RETROSPECTIVE.md).
+
+## 2026-12-28 — Verify the packaged dependency tree
+
+One repeat build passed the archive content checks yet failed at startup because required indirect packages were missing. Stage a real copy of the installed dependencies, check required manifests throughout the packaged dependency tree and launch the exact executable with a temporary profile. Keep the production library out of this check.
+
+## 2026-12-28 — Keep the saved rule and permission to run visible
+
+Editing a schedule while it is off is intentional. A generic Save trigger button and a node that still said Off left the owner unable to tell whether Atlas kept the calendar. The Scheduled form offers explicit save-only and save-and-enable actions when inactive. A confirmation reflects the settings read back from Atlas. Never infer permission to dispatch just because someone selected a different rule type. The [investigation journal](MEMORY-RETROSPECTIVE.md#investigation-journal) records the incident and the related research requirements.
+
+### Size extraction requests before sending them · 2026-12-28
+
+A real thread had over 1.64 million readable characters. Waiting for a context error could lose time or fail altogether if the provider timed out. Keep the full history in scope and divide evidence before the first request using the selected model’s reported window. A project can request smaller batches when its discussions contain many decisions. Preserve reactive splitting for estimation errors and output truncation. Review saved memories and publish once per Dream, regardless of how many requests Extraction uses.
+
+### Resuming imports with another provider · 2026-12-28
+
+A quota failure on batch 11 of 20 should leave the first ten batches usable. Record the position in redacted source text because a different model may divide the remainder differently. Require an explicit preview and confirmation to change providers. Preserve each claim’s origin and reject reuse if the original evidence changed.
+
+### Remove automatic date recovery on startup · 2026-12-28
+
+This supersedes the earlier decision to keep automatic recovery of artifact dates. Older or incomplete date metadata caused repeated calls that could occupy the provider during project setup. Limit date research to explicit Estimate Date and the first summary of a source revision. Keep already requested summary jobs resumable.
+
+## 2026-12-28 · Graph selection and scheduled work
+
+Selecting a graph controls what the window shows. Scheduled work belongs to each project on this installation. Discover recurring graphs at launch, serialize scheduled runs per graph and use project-specific guards so a long import does not block unrelated manual runs. Switching providers changes the recipient of project data and requires explicit consent. One confirmation covers eligible schedules across the current library.
+
+Project moves and content transfers have separate previews. Automatically moving a project's sources could expose unrelated work through a shared branch. The owner reconnects context deliberately. For agent handoffs, authorship and a read mark help prioritize equally relevant evidence. Neither establishes agreement with a source.
+
+## 2026-12-28 · Conversations and project memory
+
+A project can retain several conversations while following one primary chat. Checking every native client on every Dream slowed down the diagram and could ingest work done outside the active chat. Capture the outgoing end when switching. Publish its remaining evidence once and leave later replies for reactivation. Keep the project ledger and per-chat positions across switches. Cached titles and counts are for display only. Use verified message revisions for early imports that lack a per-thread receipt. Load the saved diagram independently of unread history and model discovery.

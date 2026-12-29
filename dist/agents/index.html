@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas Agents</title><link rel="stylesheet" href="/presentation/tokens.css"><link rel="stylesheet" href="/presentation/controls.css">
+<script src="/presentation/theme-init.js"></script><link rel="stylesheet" href="/agents/style.css"></head>
+<body>
+<header><h1>Agents</h1><span aria-hidden="true">/</span><div class="sections"><button id="directory-tab" aria-pressed="false">Directory<small class="task-count" hidden></small></button><button id="memory-tab" aria-pressed="true">Memory</button></div>
+<span id="graph-name"></span><button id="reload" title="Refresh" aria-label="Refresh memory"><svg viewBox="0 0 24 24"><path d="M20 10a8.2 8.2 0 1 0-.7 6M20 4v6h-6"/></svg></button>
+<button id="close" title="Close" aria-label="Close Agents"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></header>
+<main><div role="status" id="notice">Loading memory…</div>
+<section id="directory" hidden></section><section id="memory"><nav aria-label="Memory views">
+<button data-tab="overview" aria-current="page">Overview</button>
+<button data-tab="personal">Personal</button>
+<button data-tab="graph">Graph</button>
+<button data-tab="project">Project</button>
+<button data-tab="activity">Dreaming activity</button>
+</nav>
+<div id="content" hidden>
+<button id="back-projects" hidden>← All projects</button><div class="heading"><h2 id="memory-title"></h2><span id="count"></span></div>
+<p id="intro"></p>
+
+<section id="overview" hidden></section>
+<section id="metrics" aria-label="Summary"></section>
+<div id="filters">
+<input type="search" id="query" aria-label="Search" placeholder="Search memory">
+<select id="scope" aria-label="Project"></select><select id="filter" aria-label="Filter"></select>
+</div>
+<section id="rows" aria-live="polite"></section>
+</div></section></main>
+<script type="module" src="/agents/index.js"></script></body></html>

@@ -1,6 +1,6 @@
 # Compatibility and capability boundaries
 
-Source audit updated December 19, 2026. “Supported interface” means implemented contracts with offline tests, not certification of every live endpoint, installed private plugin or external website. No installed plugin code, accounts or credentials were inspected during this audit. See [verification and outstanding checks](REVIEW-2026-12-19.md).
+Updated December 28, 2026 for the [desktop 2.0](RELEASE-2.0-READINESS.md). Interface support describes implemented contracts and offline coverage. Each deployment still needs authenticated acceptance.
 
 ## Platforms
 
@@ -19,6 +19,8 @@ Built-in choices include Codex, OpenAI, Muse, Claude, Gemini and OpenRouter. Cla
 | Feature family | Required interface | Capability / failure boundary |
 | --- | --- | --- |
 | Titles, summaries, dates from source, topic suggestions | Restricted generation + JSON schema | No browsing/native tools; factual quality depends on supplied source and model |
+| Project memory and Dream Flow | API v1 generation with a per-call JSON schema | All four memory purposes use restricted generation. Embeddings are independent. See the [provider kit](../examples/private-provider/README.md#project-memory-and-dream-flow). |
+| Custom project chat and consultation | Optional `agent.readMemory` and `agent.consultMemory` | A complete visible history supports tracking. Consultation requires an isolated fork or stateless snapshot. See [custom agent hooks](../examples/private-provider/custom-agent/README.md#dream-flow). |
 | Discussion and Understanding proposals | Conversation + application tool schema | Provider-native research only if implemented/authenticated; Atlas validates mutations and user approval |
 | Planning assistant and priority reconciliation | Conversation; current graph IDs and schema | Same custom provider path; no direct plugin filesystem edits to Planning records |
 | Study sectioning / Study questions | Generation / conversation respectively | Preserve source coverage; optional visual output must meet sanitization rules |
@@ -41,7 +43,7 @@ Every purpose and role is enumerated in [the exported provider kit](../examples/
 | Google Drive example | Source kit with CLI/bridge and normalized metadata/comments | An example implementation, not proof every account/document/permission works |
 | Inbox producer | Atomic version-1 link envelope in configured intake folder | Does not create saved artifacts; Atlas must be running to collect/review |
 | Optional sidecar | Approved launcher, authenticated health probe, owned lifecycle | Does not inherit another app's login session or allow arbitrary model shell execution |
-| Project agent plugin | Custom CLI protocol or Codex, Claude Code, Grok and Antigravity compatibility | Independent of chat settings. Custom progress checks require checkProgress. |
+| Project agent plugin | Custom CLI protocol or Codex, Claude Code, Grok and Antigravity compatibility | Independent of chat settings. Tracking needs a supported history reader. Isolated consultation is optional. |
 
 Plugins are trusted local Node code, not sandboxed extensions. Entry/manifest/launcher integrity checks require reapproval after changes; dependency imports have separate caching/integrity limitations. Keep versioned dependency folders. Credentials stay machine-local and namespaced. Source-only capture and model selection remain independent.
 
@@ -57,20 +59,21 @@ The exported example advertises only `default` reasoning effort. It combines cal
 
 Codex, Claude Code, Grok Build, Antigravity CLI and compatible launchers share portable Markdown plus an authenticated local HTTP context handoff. Browser-only remote clients cannot reach this Mac's loopback bridge without a future relay. Projects is desktop-only; mobile Reader does not expose it.
 
-| Client | Context handoff | Start / Resume in Terminal | Check progress |
-|---|---|---|---|
-| Codex | Supported with file/local HTTP access | macOS; installed CLI with app-server thread initialization/injection | Exact accessible UUID; `exec fork --ephemeral` and ChatGPT sign-in for the built-in client |
-| Claude Code | Supported with file/local HTTP access | macOS; installed CLI with session-ID/resume flags | Native CLI, exact locally accessible session UUID and native sign-in |
-| Grok Build | Supported with file/local HTTP access | macOS; installed CLI with session-ID/resume flags | Exact-ID saved-session export summarized by Atlas; time/manual checks, no log-growth trigger |
-| Antigravity CLI | Supported with file/local HTTP access | macOS; installed `agy` CLI, durable ACP conversation ID | Saved user/assistant history via exact-session ACP replay; configured Atlas LLM summarizes it; manual/three-day checks |
-| Compatible private launcher | Same as declared protocol | Approved API-v1 plugin specifies executable and literal argument prefix | Inherits declared Codex/Claude/Grok/Antigravity protocol; actual private authentication/CLI compatibility needs acceptance |
-| Other | Portable handoff when file/local HTTP access is available | Not connected | Not connected |
+| Client | Terminal handoff | Import existing chat | Tracked Dream Flow | Isolated consultation |
+| --- | --- | --- | --- | --- |
+| Codex | Native CLI | Local desktop or CLI history by title, date, ID or thread link | Yes | Ephemeral fork with a supported signed-in client |
+| Antigravity | Signed-in CLI | CLI via ACP or desktop via local conversation index and transcript by exact ID | Yes | Unavailable |
+| Claude Code | Native CLI | Exact local session ID | Yes | Unavailable |
+| Grok Build | Native CLI | Unavailable | Unavailable | Unavailable |
+| Compatible launcher plugin | Declared client protocol | Unavailable | Unavailable from a prefix alone | Unavailable from a prefix alone |
+| Custom session plugin | Driver contract | No built-in discovery | Requires `readMemory` | Also requires isolated `consultMemory` |
+| Other | Portable files only | Unavailable | Unavailable | Unavailable |
 
-The Atlas LLM that prepares and summarizes a check uses the existing provider interface, including custom providers. It is independent of the connected external client. No client credentials are copied into Projects. This audit verifies fake-runner command contracts, harmless fixture processes and provider substitution. Earlier opt-in native acceptance is recorded separately in the [adapter history](../modules/agent-sessions/README.md); it is not a normal test or blanket client certification. Native session availability and model behavior remain runtime dependencies.
+On macOS, linked Codex desktop sessions open by thread URL. Antigravity opens the app and Atlas shows the conversation title for selection. Use Overview → Conversations to manage linked chats. Dream tracks each readable chat independently. Desktop opening sends no prompt. For working notes use the project folder connection.
 
-Supported Codex/Claude sessions use the same native report path for manual and automatic checks. Local exact-UUID log metadata can trigger activity checks; absent/cloud-only logs retain the three-day/manual path. Grok export supplies recent bounded evidence without a new turn. The configured summary provider must honor `{summary,delta,hasChanges,blockers,nextStep}`. No native model/client fallback is added.
+A provider that runs the memory model and a client that owns a conversation are independent choices. Claude Code, for example, can run the memory model for a linked Codex conversation. Source availability controls import and tracking. File access requires separate workspace permission. Project status comes from saved reports and Dream Flow. The former progress polling UI has been retired.
 
-Projects live context: clients with local HTTP access can refresh `/context.md` using the existing token, compare context/per-source revisions and re-read changed sources. Old exported files still use the supported `/context` and `/sources` endpoints. The new preview needs no agent installation. Refresh instructions are advisory to external agents; Atlas does not rewrite their conversation history or local files.
+Projects live context: clients with local HTTP access can refresh `/context.md` using the existing token, compare context/per-source revisions and re-read changed sources. Old exported files still use the supported `/context` and `/sources` endpoints. The new preview needs no agent installation. Refresh instructions are advisory to external agents; Atlas leaves native chat history with the client. Connecting working notes explicitly allows managed file updates.
 
 Terminal launch keeps normal interactive client permissions and configuration. Start sends context once; Show focuses an exact running Terminal session; Open silently resumes it after exit. Restart detection and private handoff renewal must not send another prompt. Disconnect revokes access and clears the current connection, retaining knowledge/history without terminating the external process. Native authentication or unsupported CLI versions can still prevent launch/checks; Atlas never substitutes another client/session.
 

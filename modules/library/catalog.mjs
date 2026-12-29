@@ -2,7 +2,7 @@
 import {readFile,mkdir,writeFile,rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {atlasPaths} from '../../lib/storage-paths.mjs';
+import {atlasPaths,atlasRegistry} from '../../lib/storage-paths.mjs';
 import {validateGraphData} from '../graph/state.mjs';
 import {acquireWriterLock} from './writer-lock.mjs';
 // The central node is canonical for the graph label. Registry identity/path stay fixed.
@@ -11,6 +11,11 @@ async function graphLabels(location,manifest){
   try{const data=JSON.parse(await readFile(join(location.path,entry.directory||'Graphs/'+entry.id,'graph.json'),'utf8'));validateGraphData(data);return {...entry,name:data.nodes.find(n=>n.id==='world').title};}
   catch{return entry;} // A missing synced sibling must not prevent opening a healthy graph.
  }));
+}
+// Boot and Settings need only registry entries. Sidebar refresh reconciles labels.
+export async function registeredGraphs(location,graphId){
+ const {manifest,id}=await atlasRegistry(location.path,graphId);
+ return {libraryId:manifest.libraryId,currentGraphId:id,graphs:manifest.graphs.map(({id,name})=>({id,name}))};
 }
 export async function listGraphs(location,graphId,{synchronize=true}={}){
  const paths=await atlasPaths('',{config:{dataRoot:location.path},graphId});

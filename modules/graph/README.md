@@ -371,3 +371,12 @@ For large graphs, reserve ports for actual connections, retain first-level hubs 
 ### Tiles road animation
 
 The desktop renderer passes pan and viewport dimensions to `riverMarkup` on each camera draw. After rotation and card clipping, straight sections and rounded bends determine which ripple paths enter the SVG viewport. The bank and ripple tests account for their different non-scaling stroke widths. Preserve roads at visible endpoints, crossings with both endpoints outside, and bank-before-bed layer order. The existing activity and reduced-motion controls still govern when visible paths animate. No layout cache or saved camera migration is needed.
+
+### Startup reads
+The server starts graph, workspace and tile reads concurrently to reduce waits on synced files. GraphStore.init({requireExisting:true}) rejects a missing configured graph without seeding one. The renderer starts its graph fetch alongside preferences and layout and uses both before restoring the camera. Verify missing-file behavior in store.test.mjs and actual node rendering in scripts/installed-app-smoke.mjs.
+
+### Open question — slow first tile display on a fresh launch
+
+On 2026-12-26 the user reported waiting at least 30 seconds for tiles on a fresh desktop launch. The cause remains unconfirmed. In two isolated runs with 306 synthetic nodes, saved placements and 30 undo entries, the backend became ready in 432–578 ms and the renderer reported terrain after 198–313 ms. These measurements exclude the initial app launch and do not reproduce the reported delay. Earlier cloud file stalls and system load are possible factors only.
+
+Use `scripts/desktop-tiles-startup-smoke.mjs` for the isolated baseline. When resuming, distinguish launch to window, window to backend readiness, graph and presentation reads, and first visible terrain. Test delayed reads independently and preserve the user's active window and library.

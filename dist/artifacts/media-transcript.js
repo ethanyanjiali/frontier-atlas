@@ -8,11 +8,12 @@ export function transcribeButton(file,open){
  const button=document.createElement('button');
  button.type='button';button.className='artifact-button media-transcribe';button.dataset.editControl='';
  button.innerHTML=wave+'Transcribe';button.setAttribute('aria-label','Transcribe '+file.filename);
- button.onclick=open;
+ button.dataset.mediaKey=file.key;
+ button.onclick=()=>{if(button.getAttribute('aria-disabled')!=='true')open();};
  return button;
 }
 
-export async function transcribeMedia({file,item,api,onSaved,readOnly}){
+export async function transcribeMedia({file,item,api,onSaved,readOnly,jobs}){
  const dialog=document.createElement('dialog');
  dialog.className='media-transcript';dialog.setAttribute('aria-labelledby','media-transcript-heading');
  dialog.innerHTML=`<header><span>${wave}</span><div><h2 id="media-transcript-heading">Transcribe ${mediaKind(file)}</h2><p data-name></p></div></header>
@@ -20,7 +21,7 @@ export async function transcribeMedia({file,item,api,onSaved,readOnly}){
  <label><input type="radio" name="speech" value="zh">Mandarin <small lang="zh">普通话</small></label>
  <label><input type="radio" name="speech" value="en">English</label></div></fieldset>
  <section><div>Estimated cost <strong data-price>—</strong></div><p data-duration>Checking audio duration…</p></section>
- <p>Atlas sends only the audio to <span data-provider>the transcription provider</span> and saves the transcript here as a text file. API usage is billed separately. Adding a file refreshes the artifact summary.</p>
+ <p>Atlas sends only the audio to <span data-provider>the transcription provider</span> and saves the transcript here as a text file. API usage is billed separately. You can leave this page while Atlas transcribes in the background.</p>
  <p role="status"></p><footer><button type="button" data-close>Cancel</button><button type="button" data-start disabled>Transcribe &amp; attach</button></footer>`;
  const $=s=>dialog.querySelector(s),status=$('[role=status]'),start=$('[data-start]'),close=$('[data-close]');
  $('[data-name]').textContent=file.filename;
@@ -50,12 +51,14 @@ export async function transcribeMedia({file,item,api,onSaved,readOnly}){
  start.onclick=async()=>{
   if(!quote||busy||start.disabled||readOnly())return;
   busy=true;start.disabled=close.disabled=$('fieldset').disabled=true;
-  status.textContent='Transcribing audio… Keep Atlas open until the transcript is saved.';
+  status.textContent='Starting background transcription…';
   let saved;
   try{
-   const result=await api.mediaTranscript(item.id,file.key,{confirmed:true,language:language(),seconds:quote.seconds,rate:quote.rate,label:quote.label});
+   const result=await api.mediaTranscript(item.id,file.key,{confirmed:true,background:!!jobs,language:language(),seconds:quote.seconds,rate:quote.rate,label:quote.label});
+   if(result.job){dialog.close();jobs.track(result.job);return;}
    saved=result.artifact;
   }catch(error){
+   void jobs?.check();
    busy=false;close.disabled=false;close.textContent='Close';
    status.textContent=error.message+' Check the attachments before retrying. Processed audio may have been billed.';
    return;

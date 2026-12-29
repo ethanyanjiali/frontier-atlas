@@ -34,3 +34,13 @@ test('route resolves UUIDs, hides agent history, validates approval identity and
  await assert.rejects(call('POST','/api/understanding/archived/revise',{text:'Edit'}),e=>e.status===409);
  await assert.rejects(call('GET','/api/understanding/missing'),e=>e.status===404);
 }));
+
+test('refresh observes pending revisions without requesting document snapshots',()=>fixture(async store=>{
+ const start=store.start('topic','Build it');
+ assert.equal(await store.hasActiveRun(),true);
+ const doc=await start;
+ const finish=store.complete('topic',doc.run.id,proposal());
+ await store.settled();
+ assert.equal(await store.hasActiveRun(),false);
+ await finish;
+}));

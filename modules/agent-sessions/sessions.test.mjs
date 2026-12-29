@@ -37,3 +37,30 @@ test('bounded runner passes stdin without a shell and reports process/timeout fa
  const result=await runSession(process.execPath,['-e','process.stdin.pipe(process.stdout)'],{input:'$(do-not-run); literal'});assert.equal(result.stdout,'$(do-not-run); literal');assert.equal(result.code,0);
  await assert.rejects(runSession('/not-an-executable',[]),/unavailable/);await assert.rejects(runSession(process.execPath,['-e','setInterval(()=>{},1000)'],{timeout:50}),/did not respond in time/);
 });
+
+test('consult only requests search hints in a disposable fork of the exact session',async()=>{
+ const calls=[];
+ const sessions=agentSessions({home:'/missing-fixture-home',env:{},runner:async(binary,args,options)=>{
+  if(args[0]==='login')return {code:0,stdout:'Logged in using ChatGPT',stderr:''};
+  calls.push({args,options});
+  await writeFile(args[args.indexOf('--output-last-message')+1],'winterSupply');
+  return {code:0};
+ }});
+ const session={client:'codex',reference:id};
+ assert.ok(sessions.canConsult(session));
+ assert.equal(sessions.canConsult({client:'antigravity'}),false);
+ assert.equal(await sessions.consult(session,'["winter rules"]',new AbortController().signal),'winterSupply');
+ assert.equal(calls.length,1);
+ assert.match(calls[0].options.input,/guide, implementation and tests.*prerequisites and exceptions.*only search terms/);
+ assert.deepEqual(calls[0].args.slice(-2),[id,'-']);
+ assert.ok(calls[0].args.includes('--ephemeral')&&calls[0].args.includes('fork'));
+});
+
+test('consultation exposes a safe reason without relaying provider diagnostics',async()=>{
+ const sessions=agentSessions({home:'/missing-fixture-home',env:{},runner:async(_binary,args)=>args[0]==='login'?
+  {code:0,stdout:'Logged in using ChatGPT',stderr:''}:
+  {code:1,stderr:'',stdout:JSON.stringify({type:'turn.failed',error:{message:'usage limit reached for private account'}})}});
+ await assert.rejects(sessions.consult({client:'codex',reference:id},'[]',new AbortController().signal),error=>{
+  assert.equal(error.consultFailure,'quota');assert.doesNotMatch(error.message,/private/);return true;
+ });
+});

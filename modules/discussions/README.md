@@ -246,3 +246,7 @@ Outside a discussion, wrap `messageHtml` output in `.atlas-prose` and load `dist
 ### Assistant math and capture scope
 
 Marked consumes TeX via an inline extension before Markdown escaping. The vendor build bundles KaTeX and embeds local WOFF2 fonts in math.css. Trust requests are denied, expansion is bounded, and invalid math stays escaped. Code and source-anchored lexing remain separate. Run node scripts/build-markdown.mjs and math.test.mjs after edits. Artifact reads distinguish snapshot provenance from extraction and continuation limits.
+
+### 2026-12-26 · Agent roles and memory access
+
+The server supplies the owning topic or artifact ID and a distinct role for node, artifact and Study discussion. Threads and forks retain their own histories. They reuse the agent assigned to the owner. See [Agents](../agents/README.md) for the contract and tests.

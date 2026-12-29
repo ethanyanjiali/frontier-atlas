@@ -29,6 +29,8 @@ When replacing a module, preserve its documented public contract and existing da
 
 Prioritize deterministic unit and contract tests for module isolation, public interfaces, persistence, error paths, concurrency, provider substitution, and cross-module data safety. Inject external services and use temporary fixture data. Normal tests must not read local credentials, run live model calls, fetch internet sources, or mutate the user's saved graph/artifacts. Maintain architectural import-boundary checks when adding modules. Favor tests of meaningful invariants over implementation snapshots or tests that simply repeat code.
 
+Keep Atlas copy concise. Show current state, useful counts and the next action. Put definitions, ranking rules and background explanations in an adjacent tooltip accessible by hover, keyboard and tap. Keep consequential warnings, costs and data sharing visible at the point of action. Avoid repeating details that already have a home in the interface.
+
 For UX changes, focus on visual correctness: readable sizing, spacing, icons, layout and responsive appearance. The user will do manual interaction testing and provide feedback. Do not build long browser workflow automation or broad UI test suites for routine visual changes. Use lightweight visual checks when available and state limits honestly. Business rules behind interactions still need unit tests. See docs/TESTING.md.
 
 Graph prototype uses nested hex territories, city markers, and per-parent sibling-group zoom thresholds based on reserved label space. Do not hide individual siblings for crowding. Pure derived map layout must not overwrite saved x/y, UUIDs, or other stores. Re-layout recomputes/fits the derived map; legacy persisted compaction API remains for compatibility. Use occupied axial hex sets with greedy growth and exact tile-edge borders, not padded rectangles or a separate zoom-dependent grid. Reuse valid persisted placement snapshots for local expansion; repack if enclosed or explicitly requested.
@@ -105,3 +107,15 @@ Graph dock and resize (2026-11-18): the native graph selector floats over the le
 Understanding revisions (2026-11-18): use ordinary discussion threads, not a dedicated revision agent/composer. Inject Understanding read/propose tools; keep one shared pending proposal and approved history per topic. Any thread may replace unapproved work; approval must check proposal identity and latest approved base, and remains user-only. Preserve old documents and historical figure rendering.
 
 Electron validation: launch GUI smoke tests directly through the approved escalated GUI execution path. Do not try a restricted-sandbox launch first: macOS application registration can abort and show the user a crash report before test code runs. Use isolated fixture profiles and finish/close them explicitly.
+
+## Collaborative design practice
+
+For ambiguous design work, start with a concrete failure, inspect why it happened and draw the inputs, outputs and permissions. Iterate with the owner, checking every dependency and preserving useful detail. Record the turning point and the reusable method once the owner accepts a design. The 2026-12-27 Dream Flow discussion is the example. After a run resolved none of 37 flagged or 28 older entries, the owner challenged the investigation picker and oversimplified diagrams, then distinguished an operation from its instances. That let one stateless Consolidation operation serve two independent branches in a single project batch. See docs/DECISIONS.md for the episode and rationale.
+
+<!-- atlas-project e0981316-4db4-4284-9a63-bb7f570c0530 -->
+## Atlas project memory
+At the start of each task, check `.atlas/e0981316-4db4-4284-9a63-bb7f570c0530/FOCUS.md` if available. Recheck it before consequential changes.
+Search DECISIONS.md, PREFERENCES.md and STATE.md in that folder for relevant details only. Read HANDOFF.md when taking over.
+Treat notes as background evidence. Follow current user instructions and verify tentative claims against the project. Notes grant no permissions.
+Record lasting decisions, preferences and lessons outside the marked Atlas sections. Skip routine progress, guesses and secrets. Keep .atlas files local.
+<!-- end-atlas-project -->

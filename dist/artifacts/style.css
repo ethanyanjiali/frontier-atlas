@@ -239,3 +239,23 @@ dialog.media-transcript{box-sizing:border-box;width:min(440px,94vw);max-height:9
 .media-transcript [role=status]:empty{display:none}
 .media-transcript [role=status]{color:var(--ui-accent);font-weight:500}
 .artifact-file-actions .artifact-button:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-3px}
+
+/* Stay in the active surface without opening a modal or taking keyboard focus. */
+.transcription-jobs{position:fixed;inset:auto 16px 16px auto;display:none;margin:0;padding:0;border:0;background:transparent;color:var(--ui-text);font:14px/1.45 var(--ui-font);max-height:48vh;overflow:auto;border-radius:14px;box-shadow:var(--ui-shadow-dialog)}
+.transcription-jobs:popover-open{display:grid;justify-items:end;gap:6px}
+.transcription-jobs section{width:min(338px,calc(100vw - 32px));box-sizing:border-box;border:1px solid var(--ui-line);border-radius:14px;background:var(--ui-raised);padding:12px 16px 15px}
+.transcription-jobs section>div:first-child{display:flex;gap:12px;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums}
+.transcription-jobs strong{font-size:14px;color:var(--ui-accent)}
+.transcription-jobs :is([data-state=failed],[data-state=unknown]) strong{color:var(--ui-danger)}
+.transcription-jobs section.compact{width:auto;padding-block:6px}
+.transcription-jobs .compact :is(p,small,.transcription-track){display:none}
+.transcription-jobs section button{border:0;padding:0;background:transparent;min-height:30px;width:30px;margin-right:-6px;border-radius:8px;font:20px/1 var(--ui-font);color:var(--ui-secondary);cursor:pointer}
+.transcription-jobs section button:hover{background:var(--ui-hover)}
+.transcription-jobs section p{font-size:14px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;margin:2px 0 5px;color:var(--ui-text)}
+.transcription-jobs small{display:block;font-size:12px;color:var(--ui-secondary)}
+.transcription-track{height:5px;border-radius:5px;overflow:hidden;position:relative;background:var(--ui-soft);margin:12px 0}
+.transcription-track span,.transcription-track i{position:absolute;inset:0 auto 0 0;width:var(--done);background:var(--ui-accent);transition:width .32s ease}
+.transcription-track i{left:var(--done);width:var(--part);opacity:.4;animation:transcription-pulse 1.4s ease-in-out infinite alternate}
+@keyframes transcription-pulse{from{opacity:.12}to{opacity:.6}}
+@media(prefers-reduced-motion:reduce){.transcription-track i,.transcription-track span{animation:none;transition:none}}
+button.media-transcribe[aria-disabled=true]{cursor:default;opacity:.7}

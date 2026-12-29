@@ -21,3 +21,17 @@ test('CLI providers save independent models without API credentials',()=>{
   assert.equal(old.profiles['claude-code'].model,'claude-code-model');
  }
 });
+
+test('embedding settings require explicit remote selection and an isolated secret',()=>{
+ const input={provider:'codex'},remote={...input,memoryEmbedding:'openai'};
+ const stored={'capture:embeddingToken':'only-for-embeddings'};
+ assert.equal(prepareProviderSettings(input,{},stored,[]).memoryEmbedding,'local');
+ assert.throws(()=>prepareProviderSettings(remote,{}, {'openai:apiKey':'other'},[]),/key/);
+ assert.throws(()=>prepareProviderSettings({...remote,secrets:{'capture:embeddingToken':''}},{},stored,[]),/key/);
+ assert.throws(()=>prepareProviderSettings({...input,memoryEmbedding:'custom'},{},stored,[]),/memory search/);
+ const next=prepareProviderSettings({...remote,secrets:stored},{},{},[]);
+ assert.equal(next.memoryEmbedding,'openai');
+ assert.equal(prepareProviderSettings(input,next,stored,[]).memoryEmbedding,'openai');
+ assert.equal(prepareProviderSettings({...input,memoryEmbedding:'keywords'},next,stored,[]).memoryEmbedding,'keywords');
+ for(const value of [next,providerConfig(next,stored)])assert.doesNotMatch(JSON.stringify(value),/only-for-embeddings/);
+});

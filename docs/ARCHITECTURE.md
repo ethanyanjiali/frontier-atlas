@@ -17,6 +17,9 @@ Read `AGENTS.md` first. Development is local; deployment is a separate, explicit
 | Desktop updates | Public release discovery, compatible version selection, verified download | Narrow Settings IPC; no library mutation | [Updates](../modules/desktop-updates/README.md) |
 | Dashboard | Tile layout, per-tile discussions and generated visuals | `/api/dashboard/*`, injected conversation/readSource, `mountDashboard` same-window host | [Dashboard](../modules/dashboard/README.md) |
 | Planning | Priorities/tasks, context timeline, graph-scoped assistant and archive | `/api/planning/*`, injected source search/read, `mountPlanning` | [Planning](../modules/planning/README.md) |
+| Agents | One agent per role, local grants and scoped memory views | Injected owner projections, role-specific generation wrapper and guarded actions | [Agents](../modules/agents/README.md) |
+| Embeddings | Local and remote vector implementations selected by the host | `embeddingProvider(options)` returns a public ID and batch encoder, or keyword-only mode | [Embeddings](../modules/embeddings/README.md) |
+| Memory | Scoped revisions, revocations, run history, local preference copies and optional dreaming | Injected evidence, optional batch encoder, restricted generation, scoped recall and idle tick | [Memory](../modules/memory/README.md) |
 | Projects | Context selection, one current agent connection, project state and progress | `/api/projects/*`, scoped live context bridge, injected knowledge/session/generation interfaces | [Projects](../modules/projects/README.md) |
 | Agent sessions | Exact native session start/focus/resume, bounded report and activity adapters | `agentSessions`, injected runner/client definitions; no library ownership | [Agent sessions](../modules/agent-sessions/README.md) |
 | Study | Source organization, notes, excerpts and source-grounded discussions | `/api/studies/*`, injected source extraction and models, independent reading page | [Study](../modules/studies/README.md) |
@@ -33,7 +36,7 @@ Read `AGENTS.md` first. Development is local; deployment is a separate, explicit
 
 Journal uses the Discussions `messageHtml` renderer and `.atlas-prose` styles for entry bodies. Journal owns its title, timestamp and reading layout in node details and Workspace.
 
-Declared browser assets are snapshotted once per backend process, including lazy imports. A page reload stays paired with that running backend; desktop **Refresh Atlas** restarts the graph backend and loads new source. Browser development requires a server restart after source edits. Missing packaged assets fail runtime startup explicitly; feature data initialization failures still remain feature-local. Native shell/preload changes require a staged rebuild/restart.
+Declared browser assets are snapshotted once per backend process, including lazy imports. A page reload stays paired with that running backend; desktop **Refresh Atlas** restarts the graph backend and loads new source. During desktop refresh, the discussion and understanding stores check active runs after queued saves and expose a separate shutdown barrier. Neither operation copies conversation bodies or revision histories. Browser development requires a server restart after source edits. Missing packaged assets fail runtime startup explicitly; feature data initialization failures still remain feature-local. Native shell/preload changes require a staged rebuild/restart.
 
 `lib/capture-errors.mjs` is shared error infrastructure for Artifact Store and source-plugin wrappers. It maps known structured failures to safe `HttpError` messages; it owns no source retrieval or feature state. Plugins may use this infrastructure without importing artifact storage. Native/extension transports forward the safe message through the existing protocol. See [Google Docs troubleshooting](GOOGLE-DOCS-TROUBLESHOOTING.md) for diagnostic limits.
 
@@ -255,3 +258,110 @@ Desktop composition registers the same restricted text adapters for generation a
 Presentation owns view polling and road animation lifetimes in dist/presentation/activity.js. Desktop supplies read-only power state through preload. Features retain control of active and busy state, data and background jobs.
 
 The server injects the GPT-Transcribe adapter into Artifact Store for audio and video. Artifact Store owns the local FFmpeg extraction, confirmation and supplement write. No capture credential is exposed to the renderer.
+
+### Project memory and agent switching
+Projects owns explicit switches, the private graph-local conversation archive, scoped reading and workspace memory. Agent Sessions owns exact native history readers and optional provider plugin migration. Ordinary refresh, progress checks and disconnect do not export history. Native IDs remain independent, with one active bridge session and a cumulative transcript for continuity. See modules/projects/README.md for storage and recovery boundaries.
+
+Project formatVersion is distinct from both the store schema and optimistic edit version. Workspace memory and agent switching require v2. Legacy v1 projects enable memory individually. The upgrade queues analysis of available history and preserves closed status.
+
+### Artifact short summary counts
+The Maintenance tab queries the window's graph through authenticated desktop IPC. Artifacts owns eligibility and batch revisions. Projects resolves membership using the Library ID projection. Graph-wide counts skip Projects entirely. A read of saved scope can complete while agent connections are still being restored.
+
+
+### Memory and dreaming · 2026-12-26
+
+The graph backend composes Memory and Projects. Projects mediates all project identity, archive, workspace, UI and connection operations. Agent Sessions supplies bounded discovery and exact conversation reads. Memory receives scoped rows and hashes, owns a private ledger per project and returns accepted guidance to the scoped bridge. A generated proposal has no write privileges. Projects queues consolidation after a disclosed import, enablement, switch or completion. The renderer previews rebuild usage. The graph backend owns the running job and checkpoints independently of any Projects panel. A reviewed generation model comes from the provider catalog. Projects supplies a bounded re-read of the selected history so later appends wait for another run. Memory validates the provider, model, evidence and attribution before commit. Scheduled dreaming requires separate opt-in. The scheduler shares the existing idle check, runs only after startup and never launches a coding agent. The UI remains usable without a coordinator. See [plan and checkpoints](AGENT-MEMORY-PLAN.md).
+
+### 2026-12-27 · Eligibility and recall
+
+Memory owns review status, proposals, corrections and the selection of prior guidance. It supplies eligibility flags to Projects and Agents. The private project bridge exposes a bounded, searchable page with a revision and optional next offset. Directory grants are filtered again at dispatch. Working notes project eligible entries only during safe sync. Review never widens a grant or edits native conversations. Agent Sessions streams individual Claude Code and Codex logs with separate bounds on rows and extracted text.
+
+### 2026-12-26 · Memory ownership
+
+The graph server composes the modules. Projects supplies [one source per scope](../modules/projects/dream-source.mjs), including session eligibility, activity and revalidation. Memory owns scheduling policy and consolidation. It imports no Atlas feature module. It still uses local filesystem storage, common error and redaction helpers and injected generation. Agents consumes owner summaries on demand and forwards specific actions. It cannot launch sessions or manage communications. See the [standalone check](../modules/memory/portable.test.mjs).
+
+### 2026-12-27 · Selective memory and desktop agents
+
+Memory owns retention and the advisory review flag. Projects owns the optional workspace connection, including the static AGENTS.md pointer and bounded FOCUS.md. The project directory comes from the attached session. The connection works without a native agent launch, private access token or chat export. An existing agent must consult the files to see later changes. See the Projects and Memory module contracts for verification and failure handling.
+
+### Dream Flow · 2026-12-27
+
+Memory consumes an authorized source, generation and encoding capabilities and host-selected storage roots. Its [policy](../modules/memory/flow.mjs) and [scheduler](../modules/memory/flow-schedule.mjs) have no Projects dependency. The project owner supplies access, user actions and optional post-commit note sync. Per-project opt-in and limits remain local. [The design](AGENT-MEMORY-PLAN.md#dream-flow) identifies later capabilities that require separately scoped adapters.
+
+Dream Flow has its own project tab. The Projects renderer owns dependency layout, inspection and Budget. Memory computes readiness from pending text alone. The project connection can pass a task to local recall, which ranks permitted guidance without invoking a provider. The GUI working-notes projection contains guidance and evidence dates but no connection credentials. See [decision state and task context](AGENT-MEMORY-PLAN.md#decision-state-and-task-context).
+
+The Trigger node owns enrollment and readiness controls. Next dream displays the current unread batch and effective model. Run once sends its checked key to Memory with `unreadOnly`. If inputs change, Memory rejects the attempt before generation. Processing recent chat instead requires an explicit local read and confirmation. Only Projects resolves a pinned recent range to a linked native chat through Agent Sessions.
+
+Project memory is a source for Consolidation. It shows eligible entries for the next batch and selected IDs during or after a run. Shared sources holds the chat, working notes and file access. Memory updates shows publication results. New evidence displays the message breakdown. The Projects renderer uses measured Memory phases and recorded counts for the last result, with no minimum phase duration. The before and after comparison covers the eligible review pool for that run.
+
+Memory owns age ranking and check reasons. Projects edits the policy through the versioned memory interface and displays independent outcomes for corrections, flagged memories and older memories. Memory pages the permitted union across bounded calls and publishes atomically. Version-specific observations carry a verification hint in recall and managed notes. A linked repository grants Dream Flow no general filesystem access.
+
+### 2026-12-27 · Project evidence capability
+
+Dream Flow can request targeted file references from an optional host adapter after checking the local grant and selecting related leads. Projects owns folder validation, bounded search, redaction and reopening. Memory owns check eligibility, permissible use, generation pages and atomic revalidation. Its portable checkpoint reader uses the same host capabilities for repeat runs. It imports no project file reader. The provider receives only selected excerpts as untrusted data and has no execution tools. See [Dream Flow](AGENT-MEMORY-PLAN.md#dream-flow).
+
+Memory derives age from evidence and successful verification dates at read time. Projects explains the existing run eligibility and next available time using the scheduler's assessment. Disabled controls have hover and keyboard help without a separate model or source request.
+
+Dream Flow separates local preview, explicit execution and automatic dispatch. Memory reports `automaticNext` as schedule information. Only automatic dispatch checks or reserves that allowance. Memory applies the AC power check to automatic runs only, including between generation pages. Projects displays both trigger types in Budget. Local assessment works independently of power and the automatic cooldown. The open diagram checks a metadata token for tracked chat changes and skips evidence reads while that token matches.
+
+Agent Sessions distinguishes deliberately omitted Codex images from gaps in conversation text. Projects accepts tracked ranges with complete text and passes an optional image count to Memory. Dream Flow displays that count and keeps incomplete text from advancing a tracked range. The memory engine never receives native image data.
+
+### Project Overview and bounded dream reads · 2026-12-27
+
+Projects replaces Timeline and Agent with Overview and stops issuing manual and automatic progress questions. Explicit agent checkpoints remain a bridge contract. The host clock coalesces ticks for the Memory scheduler. An optional host capability requests a short status report in the existing dream call. Memory validates references to chat evidence and returns a transient value after successful publication. Projects owns the versioned currentState write, closure records, deliverables and final analysis.
+
+Agent Sessions streams pinned Codex ranges and can supply a smaller verified endpoint at a message boundary. Projects passes it to Memory, which pins that endpoint through the last batch. Readiness counts usable characters. Project memory supplies both review filters and the direct comparison set.
+
+### Connected Dream Flow · 2026-12-27
+
+[Dream Flow](DREAM-FLOW-REVIEW.md) describes the project graph. Projects supplies a staged source, scoped file lookup and optional isolated consultation. Agent Sessions owns the fork. Atlas supplies encoder adapters at composition. Memory owns claim extraction, ranking, review selection, the stateless consolidation operation, publication and an independent private vector cache under the local graph schedule directory. The project overview is a projection. It never feeds a second proof into extraction. The renderer separates original notes, other files and the two directions of each store. Wide and compact layouts share a single edge list. The renderer measures each node to route curves without changing execution dependencies. Older run records remain readable. No project format change, grant expansion, automatic agent consultation or live data migration is required.
+
+Projects requests index diagnostics through Memory’s read-only `indexStats(id)` when an index inspector opens. This keeps vector reads out of ordinary Dream Flow polling. Only aggregate counts, dimensions, size, profile labels and revision identifiers cross the boundary. Recorded search coverage is per run and remains independent of the current project configuration.
+
+The Dream Flow project switch writes a versioned local workspace grant through `dream-consult`. Memory resolves it on each dispatch, including automatic dreams and replays. Only Projects knows the linked agent and workspace identity. Existing consolidation handles related pairs and collects findings from both checks. Proposed retirements pass through to the same guarded publication transaction.
+
+### Project Dream ranking and evidence · 2026-12-27
+
+Atlas injects an optional economy model selector into Memory. Only permitted project memories and extracted candidate text go to the same provider for ranking. Memory unions keyword, vector and ranker candidates independently for new claims and saved pairs. Consolidation compares related saved pairs alongside findings from Corroboration and Forgetting. Only possible conflicts need separate research and reconciliation. This path works without a related new claim. Memory validates handles and keeps publication separate. Projects owns safe workspace lookup. Agent Sessions can supply scoped search terms before lookup through an authorized disposable fork. File selection is independent per lead and identical line ranges share a single reference. Only the selected assessment page receives those excerpts. Memory reopens evidence through the host before committing. See [the Dream Flow review](DREAM-FLOW-REVIEW.md).
+
+### Optional on-device multilingual embeddings · 2026-12-27
+
+The desktop backend discovers a separately installed E5 runtime through Embeddings. It registers this optional project encoder alongside Apple and configured remote options. Only the host owns installation and native processes. Memory still receives plain encoder adapters, isolates index generations and can pass ordered local match handles to its economy ranker.
+
+### Dream search and output inspection · 2026-12-27
+
+Memory combines local and model-ranked candidates per claim, records optional match origins and shares distinct comparisons across claims. The model can add a candidate while the assessment step decides whether it warrants a change. The Projects UI maps each completed staged report onto the diagram and inspector using the saved IDs and same-run projection status. Agent hints feed workspace lookup. Search routes related saved pairs to Consolidation together with findings from Corroboration and Forgetting. The candidate union reuses the existing index.
+
+### Dream research agent · 2026-12-27
+
+Memory runs a project-scoped agent through the generation port and injected workspace actions. Projects owns the allowed file tree, consent and validation on reads. The LLM module registers `memory.investigate`. No Atlas runtime or project database dependency enters the research loop. The optional project-session fork remains a distinct source of leads. The agent receives only selected project context, may follow file references autonomously and returns transient findings. Independent assessment checks source handles and publishes verified changes through the existing guarded revision path. Both automatic and manual dreams use this path.
+
+### Dream activity · 2026-12-27
+
+Projects passes the live run ID to Memory for cancellation. Memory owns the publication boundary and abort signal. Provider adapters propagate cancellation to the transport. Completed node output is available during a run, with transient draft text and machine-local consultation hints separated from the shared ledger.
+
+### Per-node Dream research · 2026-12-27
+
+The project adapter shares an initial scoped file scan and optional isolated consultation. The Project agent switch reflects the current grant independently of a run’s consultation result. The initial scan and each active research branch receive the corresponding filename and symbol hints directly. Only counts are recorded per branch in the shared ledger. The memory provider may see redacted hints alongside its questions. Findings still require scoped citations. Memory runs concurrent research loops for eligible Corroboration, Forgetting and new-claim Reconciliation work. Saved-entry Reconciliation can research potential conflicts once Consolidation classifies the pairs. Each loop has a private history and independent depth. The shared assessment receives branch-attributed findings with original per-target source references. Publication and cancellation stay project-wide. Projects displays activity on each processing node.
+
+### Dream Flow execution
+
+Memory owns the portable dependency graph, scheduler and trigger rules. Projects consumes the grouped edges and task states and owns layout, scoped project access and the Overview and working note transaction. The execution engine validates a graph before starting sources, releases each operation when its inputs settle, and aborts sibling work on failure. A single publication joins both reconciliations. The index refresh and project projections can proceed independently after the checkpoint. See [Dream Flow](DREAM-FLOW-REVIEW.md).
+
+### Extraction request sizing · 2026-12-28
+
+LLM adapters may report a model’s context window in tokens. Memory owns the input estimate, batch boundaries, validation and recovery. Projects passes an optional project setting from Import or Budget and displays the policy supplied by Memory. Foreground builds checkpoint each successful part. A tracked Dream pins one range, runs extraction in parts as needed, then sends the combined output to the rest of the graph. A batch boundary never advances the unread position.
+
+### Resuming imports with another provider · 2026-12-28
+
+For paused foreground builds, Projects retains the original conversation cutoff and asks Memory for a new preview. Memory checks the source selection, content, revision and access independently of the chosen model. The confirmation binds the new request to the saved checkpoint. Memory reuses validated claims, sizes only the unread suffix for the new provider and publishes a single revision. Scheduled Dream recovery has its own rules.
+
+### Artifact date research · 2026-12-28
+
+Artifacts owns date eligibility. Library initialization resumes pending summaries and skips date discovery. The first summary of a source revision can include a date request. Explicit Estimate Date uses an independent task. Summary regeneration omits date estimation and preserves saved metadata.
+
+## Desktop graph coordination
+
+The desktop host discovers local recurring Dream schedules and starts the corresponding graph sessions without opening windows. Each graph owns its queue and writer. Graph shortcuts receive active IDs only. Capture selects a writable graph at the native handshake and uses its UUID for the rest of that capture.
+
+The Settings transfer bridge coordinates Library with the Projects and Memory transfer adapters. It closes the two affected sessions, obtains both writer leases, rechecks the preview and reopens the affected windows. The separate project and content operations give users control over which context becomes available to an agent.

@@ -12,4 +12,7 @@ Provider API v1 and Inbox envelope v1 are separately versioned. A new integratio
 ## Google Drive plugin
 `google-drive/` is a separately installable Google Drive CLI/API adapter for Docs, Sheets and Slides, with no LLM requirement. It supports content, metadata and comments using local authentication, alongside any model provider. See its README and runnable fixture.
 
-Projects agent launchers: `llm-provider/agent-launcher/` contains the optional API v1 native-client manifest and example. It supports a private Codex/Claude/Grok executable with literal argument prefixes while inheriting session management and context sharing.
+Projects agent launchers: `llm-provider/agent-launcher/` contains the optional API v1 native-client manifest and example. It supports a private Codex, Claude Code, Antigravity or Grok executable with literal argument prefixes while inheriting session management and context sharing.
+
+For project memory and Dream Flow, follow **Project memory and Dream Flow** in `llm-provider/README.md`. The API v1 generation adapter handles all four memory purposes. Run `node --test llm-provider/verify.mjs` offline after adapting it.
+For a connected custom project agent, see `llm-provider/custom-agent/README.md` for tracked history and optional isolated consultation, including a stateless implementation when native forks are unavailable.

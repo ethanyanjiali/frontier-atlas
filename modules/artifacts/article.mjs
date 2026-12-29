@@ -74,4 +74,4 @@ export function articleContent(html,{stylesheets=[],plan,inspect}={}){
  if(visualGaps.size||blocks.some(b=>b.type==='unsupported'))coverage.partial=coverage.interactive=true;
  return {...coverage,title:title.trim(),author:author?.trim()||'',published,blocks,text:[title,author,published,...blocks.filter(b=>b.text&&!(b.type==='unsupported'&&b.href)).map(b=>b.text)].filter(Boolean).join('\n\n')};
 }
-export function arxivPdfUrl(input){try{const u=new URL(input);if(!['arxiv.org','www.arxiv.org','export.arxiv.org'].includes(u.hostname)||u.username||u.password||!['http:','https:'].includes(u.protocol))return null;const m=u.pathname.match(/^\/(?:abs|html|pdf)\/((?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?)(?:\.pdf)?\/?$/i);return m?'https://arxiv.org/pdf/'+m[1]:null;}catch{return null;}}
+export {arxivPdfUrl} from './arxiv.mjs';

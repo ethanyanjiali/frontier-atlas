@@ -63,7 +63,7 @@ Settings HTML/JS/CSS are refreshable assets, excluded from shell signatures. On 
 
 Tests cover legacy status, refresh/restart/rebuild branches, UI-vs-preload signature changes, graph-specific sharing guide paths, and a copied-source isolated Electron check proving the guide appears and Settings IPC works with the source URL.
 
-Refresh feedback: native rebuild status remains in Settings; visualizer startup no longer displays a persistent rebuild notice. A completed UI refresh shows only a temporary timestamp. Native source changes require rebuilding the installed Dock app.
+Refresh feedback: native rebuild status remains in Settings; visualizer startup no longer displays a persistent rebuild notice. The renderer shows a busy indicator and status until the native request finishes or navigation replaces the page. Slow requests keep the same pending action. A completed UI refresh shows a temporary timestamp, which a page reload suppresses. Native source changes require rebuilding the installed Dock app.
 
 2026-11-19: Settings → App exposes installed plugin versions and pending uninstall; Save applies the selection and runtime restart guard. Installing the same provider ID replaces it. Credentials remain machine-local for reinstall, and removing an active plugin selects Codex in pending settings. No library data or plugin source files are deleted.
 
@@ -133,3 +133,17 @@ The native capture bridge advertises bodyReader and forwards readerOnly on autom
 Settings → App → Install plugin registers approved custom agent adapters independently of the chat provider. The desktop backend passes each adapter its own settings and credentials. Debug mode skips external agents. Existing local launcher records remain readable.
 
 Settings → Integrations → Web articles persists `autoRecover`. It defaults on and controls only automatic structural recovery. Manual repair asks separately before sending headings and counts to the configured generation provider.
+
+Chrome intake keeps the current window in place when the target graph has an open text editor or active Journal textarea. The native host still acknowledges the saved item. A system notification can announce it without navigation. The isolated desktop capture probe exercises an import while typing and draft recovery on reload.
+
+Settings → Maintenance is available after setup. The settings-only IPC handler addresses the owning window’s graph with its backend token. The tab shows the saved provider, count, batch progress and stop action. Only the active tab polls a running job. Unsaved provider changes have no effect.
+
+The Artifact short summaries panel keeps scope and refresh available during the initial count. A six-second UI deadline and request sequence guard allow retry and discard stale responses. The native bridge limits backend requests to eight seconds and uses the running graph's provider. A timeout does not cancel an accepted job. Check status before retrying. Verify with maintenance.test.mjs and scripts/desktop-ui-smoke.mjs.
+
+### 2026-12-27 · Project memory search
+
+The LLM provider tab saves `memoryEmbedding` in device settings. Supported values are `local` (default), `keywords` and `openai`. Only the last requires `capture:embeddingToken` in the encrypted credential store. The separate field follows blank-retain and explicit removal conventions. Removal selects local mode. The backend passes the choice to the composition root and debug profiles force keywords. The memory model and session provider are unchanged. Test with `node --test modules/desktop/providers.test.mjs` and the isolated presentation smoke.
+
+## 2026-12-28 · Multi-graph desktop controls
+
+SessionPool exposes has and activity for graph discovery and active IDs in the selected library. The activity call never starts a session. `capture-destination.mjs` asks for a writable graph before a v2 Chrome capture. Cancel aborts the handshake. `plain-text.mjs` reads the focused frame selection for Copy as Plain Text and skips passwords and empty selections. See capture-destination.test.mjs and session-pool.test.mjs.

@@ -107,9 +107,9 @@ test('switching Claude IDs preserves history and scope, retires the old handoff 
  await assert.rejects(change('not-a-uuid'),e=>e.status===400);
  await assert.rejects(change('aaaaaaaa-0000-0000-0000-000000000000'),e=>e.status===422);
  await assert.rejects(change(target,p.version-1),e=>e.status===409);
- for(const busy of [service.launches,service.checks.jobs]){
-  busy.set(p.id,Promise.resolve());await assert.rejects(change(target),e=>e.status===409);busy.clear();
- }
+ service.launches.set(p.id,Promise.resolve());
+ await assert.rejects(change(target),e=>e.status===409);
+ service.launches.clear();
  assert.deepEqual(await service.store.get(p.id),p);assert.equal(service.bridge.tokens.size,1);assert.equal(notice,undefined);
  const updated=await change(' '+target.toUpperCase()+' ');
  assert.equal(service.bridge.tokens.size,0);assert.equal(notice.s.contextFile,p.sessions[0].contextFile);assert.doesNotMatch(notice.text,/Bearer token/);
@@ -136,4 +136,23 @@ test('a concurrent project edit during local session verification keeps the orig
  await assert.rejects(service.changeSession(p.id,{version:p.version,reference:'abcdef01-2222-4333-8444-555555555555'}),e=>e.status===409);
  assert.equal((await service.store.get(p.id)).currentSessionId,p.currentSessionId);
  assert.equal(service.bridge.tokens.size,1);
+});
+
+test('startup shares one catalog across saved sessions and scope counts work while restoration waits',async t=>{
+ const {service,terminal}=await fixture(t);
+ let catalogs=0,finish,started;
+ const pending=new Promise(resolve=>{finish=resolve;}),reading=new Promise(resolve=>{started=resolve;});
+ service.knowledge.catalog=()=>{catalogs++;started();return pending;};
+ service.knowledge.scopeCatalog=async artifacts=>({nodes:[],artifacts});
+ const projects=['one','two'].map(id=>({id,name:id,status:'active',formatVersion:2,objective:'',scope:[{type:'artifact',id}],excluded:[],progress:[],sessions:[{id,reference,contextFile:'fixture',client:'claude-code'}],currentSessionId:id}));
+ const all=service.store.all;
+ service.store.all=async()=>projects;
+ const refreshed=[];
+ terminal.refreshContext=async s=>{refreshed.push([s.id,s.pinned]);return true;};
+ const restoration=service.restoreConnections();await reading;
+ const items=projects.map(({id})=>({id,nodeIds:[],title:id}));
+ assert.deepEqual(await service.scopedArtifactIds(items),new Set(['one','two']));
+ finish({nodes:[],artifacts:items});await restoration;
+ service.store.all=all;
+ assert.equal(catalogs,1);assert.deepEqual(refreshed,[['one',true],['two',true]]);
 });

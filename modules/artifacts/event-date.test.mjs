@@ -20,11 +20,30 @@ test('event date edits persist separately from capture dates and manual clear wi
  assert.equal((await store.get(item.id)).eventDate,null);const reopened=await new ArtifactStore(dir).init();assert.equal((await reopened.get(item.id)).eventDateManual,true);assert.equal((await reopened.get(item.id)).title,'Manual title');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
-test('one-time backfill uses saved content without replacing completed title or summary',async()=>{
- const dir=await mkdtemp(join(tmpdir(),'atlas-date-backfill-'));try{
- const original=await new ArtifactStore(dir).init();const item=await original.text({text:'Published November 2026',title:'Keep title',autoSummary:false});await original.commit(items=>{items[item.id].summary='Keep summary';items[item.id].summaryGeneration={status:'ready'};});
- let calls=0;const titles={status:async()=>({configured:true}),generate:async()=>{calls++;return {title:'Different',summary:'Different',eventDate:eventDate({value:'2026-11',basis:'publication',evidence:'November 2026'}),summaryGeneration:{status:'ready'}};}};
- const store=await new ArtifactStore(dir,{titles}).init();await store.settled();const saved=await store.get(item.id);assert.equal(saved.title,'Keep title');assert.equal(saved.summary,'Keep summary');assert.equal(saved.eventDate.value,'2026-11');assert.equal(saved.createdAt,item.createdAt);
- const reopened=await new ArtifactStore(dir,{titles}).init();await reopened.settled();assert.equal(calls,1);
- }finally{await rm(dir,{recursive:true,force:true});}
+test('opening a library never looks up dates for existing artifacts',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-date-startup-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const seed=await new ArtifactStore(dir).init();
+ const ids=[];
+ for(const value of [null,'2026','2026-11','2026-11-17']){
+  const {id}=await seed.text({text:'Saved evidence '+value,title:'Keep title',autoSummary:false});
+  ids.push(id);
+  await seed.commit(items=>{
+   const item=items[id];
+   if(value){
+    item.summary='Keep summary';item.summaryGeneration={status:'ready'};
+    item.eventDate=eventDate(value);
+    item.eventDateGeneration={status:'ready',researchVersion:0};
+   }
+  });
+ }
+ const before=await Promise.all(ids.map(id=>seed.inspect(id)));
+ const calls=[];
+ const titles={dateResearchVersion:1,status:async()=>{calls.push('status');return {configured:true};},generate:async()=>{calls.push('generate');return {};}};
+ for(let i=0;i<2;i++){
+  const store=await new ArtifactStore(dir,{titles}).init();
+  await store.settled();
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(await Promise.all(ids.map(id=>store.inspect(id))),before);
+ }
 });

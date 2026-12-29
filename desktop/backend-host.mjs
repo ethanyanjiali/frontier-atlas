@@ -8,7 +8,8 @@ export async function launchBackend({settings,secrets,configDirectory,sourceRoot
  const child=utilityProcess.fork(join(sourceRoot,'desktop/backend.mjs'),[],{env,serviceName:'Atlas graph backend',stdio:'ignore'});
  let stopped=false;
  const result={key,graphId:settings.graphId,libraryPath:settings.library.path,sourceRoot,token,origin:'',
-  async busy(){if(stopped)return false;return new Promise(resolve=>{const id=randomUUID(),timer=setTimeout(()=>{pending.delete(id);resolve(true);},5000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});child.postMessage({type:'busy',requestId:id});});},
+  agentActive(){return this.busy(true);},
+  async busy(agentsOnly=false){if(stopped)return false;return new Promise(resolve=>{const id=randomUUID(),timer=setTimeout(()=>{pending.delete(id);resolve(!agentsOnly);},5000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});child.postMessage({type:'busy',requestId:id,agentsOnly});});},
   async stop({interrupt=false}={}){if(stopped)return;await new Promise(resolve=>{const timer=interrupt?setTimeout(()=>{if(!stopped)child.kill();},10000):null;child.once('exit',()=>{clearTimeout(timer);resolve();});child.postMessage({type:'stop',interrupt});});}
  };
  child.on('exit',()=>{stopped=true;result.origin='';for(const complete of pending.values())complete(false);pending.clear();});

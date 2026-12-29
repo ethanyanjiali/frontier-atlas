@@ -3,16 +3,21 @@ import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir,homedir} from 'node:os';
 import {join} from 'node:path';
 import {imageSession} from './image-session.mjs';
-import {imageData,result} from './api-common.mjs';
+import {checkContextLimit,imageData,result} from './api-common.mjs';
 
 const binaries={'claude-code':'claude',antigravity:'agy','grok-build':'grok'};
 const fail=(message,code='provider-unavailable')=>Object.assign(Error(message),{code});
-function execute(binary,args,{cwd,env,input='',timeout=15000}){
+function execute(binary,args,{cwd,env,input='',timeout=15000,signal}){
  return new Promise((resolve,reject)=>{
-  const child=execFile(binary,args,{cwd,env,timeout,killSignal:'SIGKILL',maxBuffer:16*1024*1024},(err,stdout,stderr)=>{
+  const child=execFile(binary,args,{cwd,env,timeout,signal,killSignal:'SIGKILL',maxBuffer:16*1024*1024},(err,stdout,stderr)=>{
    if(!err)return resolve(stdout);
    if(err.killed)return reject(fail('Subscription CLI timed out.','provider-timeout'));
    if(/(?:unsupported|invalid|cannot process).{0,24}image|image.{0,32}not supported/i.test(stderr))return reject(fail('The selected CLI or model could not process the images.','unsupported-input'));
+   try{
+    checkContextLimit(stderr);
+    const data=JSON.parse(stdout);
+    if(data?.is_error||data?.error)checkContextLimit(data.error?.message||data.result);
+   }catch(error){if(error.code==='context-length')return reject(error);}
    if(/rate.limit|usage.limit|quota exceeded|limit reached/i.test(stderr+stdout))return reject(fail('Subscription limit reached.','subscription-limit'));
    reject(fail('Check the installed '+binary+' CLI, its sign-in and the selected model.'));
   });
@@ -29,7 +34,7 @@ export function subscriptionProvider(id,{runner=execute,vision=imageSession,home
  if(!Object.hasOwn(binaries,id))throw Error('Unknown subscription CLI.');
  const env={HOME:home,PATH:[join(home,'.local/bin'),'/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin','/usr/sbin','/sbin'].join(':'),LANG:'en_US.UTF-8',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',GROK_WORKFLOWS:'0'};
  for(const key of ['TMPDIR','USER','LOGNAME','__CF_USER_TEXT_ENCODING'])if(environment[key])env[key]=environment[key];
- async function run(args,input,model){
+ async function run(args,input,model,signal){
   const cwd=await mkdtemp(join(tmpdir(),'atlas-provider-'));
   try{
    if(id==='grok-build'){
@@ -41,7 +46,7 @@ export function subscriptionProvider(id,{runner=execute,vision=imageSession,home
     await writeFile(join(cwd,'.agents/agents/atlas-text.md'),agent,{mode:0o600});
    }
    if(model)return await vision(binary,args,{cwd,env,prompt:input,model});
-   return await runner(binary,args,{cwd,env,input,timeout:input?600000:20000});
+   return await runner(binary,args,{cwd,env,input,signal,timeout:input?600000:20000});
   }finally{await rm(cwd,{recursive:true,force:true});}
  }
  let catalog,expires=0;
@@ -66,7 +71,7 @@ export function subscriptionProvider(id,{runner=execute,vision=imageSession,home
   }catch{return false;}
  }
  return {requiresKey:false,defaultEffort:'default',models,available,capabilities:{webSearch:false},
-  async generateText(config,{instructions='',input='',images=[],jsonSchema,reasoningEffort='default'}){
+  async generateText(config,{instructions='',input='',images=[],jsonSchema,signal,reasoningEffort='default'}){
    const pictures=images.map(imageData);
    const model=config.model;
    if(!model||!/^[a-z0-9][a-z0-9._:/[\]-]*$/i.test(model))throw Error('Choose a valid CLI model.');
@@ -77,7 +82,7 @@ export function subscriptionProvider(id,{runner=execute,vision=imageSession,home
     [...grokRestrictions,'--output-format','json','-p'];
    args.push('--model',model);
    if(claude&&['low','medium','high'].includes(reasoningEffort))args.push('--effort',reasoningEffort);
-   let text;
+   let text,usage;
    if(pictures.length&&!claude){
     const blocks=[{type:'text',text:prompt},...pictures.map(image=>({type:'image',...image}))];
     const command=agy?['acp','--agent','atlas-text','--sandbox']:[...grokRestrictions,'--model',model,'agent','--no-leader','stdio'];
@@ -91,7 +96,7 @@ export function subscriptionProvider(id,{runner=execute,vision=imageSession,home
      const content=[{type:'text',text:prompt},...pictures.map(({mimeType,data})=>({type:'image',source:{type:'base64',media_type:mimeType,data}}))];
      stdin=JSON.stringify({type:'user',message:{role:'user',content}})+'\n';
     }
-    const raw=await run(args,stdin);
+    const raw=await run(args,stdin,undefined,signal);
     let data;
     try{
      if(agy){
@@ -102,14 +107,21 @@ export function subscriptionProvider(id,{runner=execute,vision=imageSession,home
       data=raw.trim().split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line)).findLast(event=>event.type==='result');
      }else data=JSON.parse(raw);
     }catch{throw fail('Unexpected subscription CLI response.');}
+    if(data?.is_error||data?.error)checkContextLimit(data.error?.message||data.result);
+    if(data?.stop_reason==='max_tokens')throw fail('The model reached its output limit.','output-limit');
     if(!data||data.is_error||data.error||agy&&data.status!=='SUCCESS'||data.stopReason==='max_turns')throw fail('Subscription CLI did not complete the request.');
     text=agy?data.response:data.result??data.text;
+    if(claude&&data.usage){
+     const {input_tokens,output_tokens,cache_read_input_tokens=0,cache_creation_input_tokens=0}=data.usage;
+     if([input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens].every(n=>Number.isSafeInteger(n)&&n>=0))
+      usage={input_tokens:input_tokens+cache_read_input_tokens+cache_creation_input_tokens,output_tokens};
+    }
    }
    if(jsonSchema){
     try{text=JSON.stringify(JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,'')));}
     catch{throw fail('The subscription model returned invalid structured text.','invalid-response');}
    }
-   return {...result(text,config,id),reasoningEffort:claude?reasoningEffort:'default'};
+   return {...result(text,config,id,usage),reasoningEffort:claude?reasoningEffort:'default'};
   }
  };
 }

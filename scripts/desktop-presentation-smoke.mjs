@@ -122,7 +122,16 @@ app.whenReady().then(async()=>{app.dock?.hide();let w;try{
  assert.equal(nativeTheme.themeSource,'dark');assert.equal(JSON.parse(await readFile(join(app.getPath('userData'),'settings.json'),'utf8')).appearance,'dark');
  await checkDarkAppearance(w,'settings');await delay(240);await writeFile(join(tmpdir(),'atlas-refresh-settings-dark.png'),(await w.webContents.capturePage()).toPNG());
  await run('document.querySelector("[data-appearance-choice=system]").click()');await wait('document.documentElement.dataset.appearance==="system"');assert.equal(nativeTheme.themeSource,'system');
- await run('document.getElementById("provider-tab").click();document.getElementById("provider").focus()');await escape();await wait('!!document.querySelector("#graph") && !!document.querySelector(".nav-appearance")');
+ await run('document.getElementById("provider-tab").click()');
+ assert.ok(await run(`(()=>{
+  const mode=document.getElementById('memory-embedding'),remote=document.getElementById('embedding-remote');
+  if(mode.value!=='local'||!remote.hidden)return false;
+  mode.value='openai';mode.dispatchEvent(new Event('change'));
+  document.getElementById('memory-search').scrollIntoView({block:'center'});
+  return !remote.hidden&&document.getElementById('embedding-hint').textContent.includes('API charges')&&remote.scrollWidth<=remote.clientWidth+1;
+ })()`));
+ if(process.env.ATLAS_EMBEDDING_SCREENSHOT){await delay(300);await writeFile(process.env.ATLAS_EMBEDDING_SCREENSHOT,(await w.webContents.capturePage()).resize({width:1050}).toPNG());}
+ await run('document.getElementById("provider").focus()');await escape();await wait('!!document.querySelector("#graph") && !!document.querySelector(".nav-appearance")');
  assert.deepEqual(errors,[],'Native theme/navigation must not leave detached-frame errors');console.log('PASS: full-window scroll isolation, nested Planning over Workspace, camera restoration, real shell theme persistence, Settings picker, embedded Projects synchronization, SVG shade resolution unchanged tile geometry, and native Escape for Settings, Appearance, Artifact Store, graph pane and selection.');app.quit();
  }catch(error){console.error(error);app.exit(1);}
 });

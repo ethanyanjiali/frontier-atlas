@@ -5,3 +5,11 @@ test('same-graph windows share one writer; different graphs and failed startup r
  await assert.rejects(pool.get('failed',()=>{throw Error('missing synced data');}),/missing synced/);await pool.get('failed',start);assert.equal(starts,3);
  c.busy=async()=>true;assert.equal(await pool.busy(),true);await pool.remove('Golf');assert.equal(stops,1);assert.equal(await pool.busy(),false);assert.equal(await pool.get('AI',start),a);await pool.close();assert.equal(stops,3);
 });
+test('graph activity reports busy agent IDs in the current library without starting sessions',async()=>{
+ const pool=new SessionPool();
+ for(const [graphId,libraryPath,active] of [['AI','atlas',false],['Life','atlas',true],['External','other',true]]){
+  await pool.get(graphId,async()=>({graphId,libraryPath,agentActive:async()=>active}));
+ }
+ assert.deepEqual(await pool.activity('atlas'),['Life']);
+ assert.equal(pool.has('missing'),false);
+});

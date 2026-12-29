@@ -1,3 +1,4 @@
+import {bilibiliVideo,resolveBilibiliVideo} from './bilibili-media.js';
 import {xPost,resolveXVideo} from './x-media.js';
 // Runs only in the explicitly selected tab. No cookie or page-state export.
 export function inspectMedia(){
@@ -43,8 +44,10 @@ export function mediaCandidate(candidates){
 }
 export async function downloadMedia(chrome,tab,{fetcher=fetch}={}){
  if(!tab?.id||!/^https?:\/\//.test(tab.url||''))throw Error('Open a video or audio webpage first.');
- const post=xPost(tab.url);
- const found=post?await resolveXVideo(post,{fetcher}):(await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:inspectMedia}))[0]?.result;
+ const post=xPost(tab.url),bili=bilibiliVideo(tab.url);
+ const found=post?await resolveXVideo(post,{fetcher}):
+  bili?await resolveBilibiliVideo(chrome,tab,bili):
+  (await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:inspectMedia}))[0]?.result;
  if(!found)throw Error('Could not inspect media on this page.');
  const candidate=mediaCandidate(found.candidates);
  if((await chrome.tabs.get(tab.id)).url!==tab.url)throw Error('The page changed. Retry on the intended video.');

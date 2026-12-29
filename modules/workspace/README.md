@@ -16,6 +16,8 @@ Key revision, 2026-11-15: selecting a node must reopen details after graph expan
 
 Discussion presentation (2026-11-15): consume `atlas:discussion-visibility {open}` to show the shared view in the details pane and reveal the existing mobile sheet. Graph selection preserves that conversation. No discussion persistence or model dependency.
 
+The graph navigation rail starts hidden. `dist/shell-controls.js` restores its saved width and reveals it after the shell styles load, preventing unstyled controls during reload.
+
 ## Stable page navigation — 2026-11-15
 
 `dist/navigation.js` owns URL/history orchestration via public events, never feature-private state. `dist/page-routes.js` is the shared pure HTTP/browser URL contract: /node/:id, /node/:id/chat[/:threadId], /artifact/:id, /artifact/:id/chat[/:threadId], /artifacts and /. Entity IDs are stable across rename/move. Discuss resolves a last-used thread and canonicalizes /chat to the exact thread URL with replaceState. Thread switches push history; browsing nodes while chat is pinned does not change its URL. Refresh restores after graph-ready and window load; popstate restores views without adding history. Async results are versioned to prevent stale navigation writes.

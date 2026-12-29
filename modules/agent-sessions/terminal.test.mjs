@@ -19,7 +19,7 @@ test('first launch chooses one folder, prepares an exact session, and passes pri
  const dir=await fixture(t);let chooses=0,created=0,contextFile,fail=false;
  const terminal=terminalLauncher({contextRoot:join(dir,'context'),readConfig:async()=>({}),platform:'darwin',resolveBinary:async()=>process.execPath,createThread:async(binary,input)=>{created++;assert.equal(input.cwd,await import('node:fs/promises').then(fs=>fs.realpath(dir)));return id;},runner:async(binary,args)=>{
   assert.equal(binary,'/usr/bin/osascript');if(args[1].includes('choose folder')){chooses++;return {code:0,stdout:dir+'\n'};}
-  const command=args.at(-1);assert.ok(command.includes(id));assert.ok(!command.includes('SECRET_TOKEN'));contextFile=command.match(/Read the Atlas project context at (.*?)\. Fetch/)[1];assert.equal(await readFile(contextFile,'utf8'),'Bearer token: SECRET_TOKEN');assert.equal((await stat(contextFile)).mode&0o777,0o600);return {code:fail?1:0};
+  const command=args.at(-1);assert.ok(command.includes(id));assert.ok(!command.includes('SECRET_TOKEN'));contextFile=command.match(/Read the Atlas project context at (.*?)\. Check its live revision/)[1];assert.equal(await readFile(contextFile,'utf8'),'Bearer token: SECRET_TOKEN');assert.equal((await stat(contextFile)).mode&0o777,0o600);return {code:fail?1:0};
  }});t.after(()=>terminal.close());
  const prepared=await terminal.prepare({client:'codex',name:'A project'});assert.equal(await terminal.create(prepared,'A project'),id);
  await terminal.open(prepared,{reference:id},{markdown:'Bearer token: SECRET_TOKEN',fresh:true});assert.equal(chooses,1);assert.equal(created,1);
@@ -41,4 +41,22 @@ test('Codex initialization persists a native thread before resume, requests no m
  assert.equal(result,id);assert.notEqual(child.exitCode,null);const requests=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
  assert.deepEqual(requests.map(r=>r.method),['initialize','initialized','thread/start','thread/inject_items','thread/name/set']);assert.equal(requests[2].params.cwd,dir);assert.equal(requests[3].params.threadId,id);
  await assert.rejects(createCodexThread('/missing-native-agent',{cwd:dir,name:'Missing'}),/exited|create/);
+});
+
+test('a suggested folder is only the initial picker location, including on cancellation',async t=>{
+ const dir=await fixture(t);
+ const hint=join(dir,'Project "one"');
+ await mkdir(hint);
+ let count=0;
+ const terminal=terminalLauncher({readConfig:async()=>({}),platform:'darwin',resolveBinary:async()=>process.execPath,runner:async(bin,args)=>{
+  assert.equal(bin,'/usr/bin/osascript');
+  assert.match(args[1],/default location/);
+  assert.ok(!args[1].includes(hint));
+  assert.equal(args[3],hint);
+  return {code:0,stdout:count++?'\n':dir+'\n'};
+ }});
+ const input={client:'codex',name:'Imported',suggestedDirectory:hint};
+ assert.equal((await terminal.prepare(input)).directory,await import('node:fs/promises').then(fs=>fs.realpath(dir)));
+ assert.equal(await terminal.prepare(input),null);
+ assert.equal(count,2);
 });

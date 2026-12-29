@@ -1,15 +1,30 @@
 <!doctype html><html lang="en"><head><link rel="stylesheet" href="/presentation/tokens.css"><link rel="stylesheet" href="/presentation/controls.css"><script src="/presentation/theme-init.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atlas Projects</title><link rel="stylesheet" href="/projects/style.css"></head><body>
 <header class="top"><h1>Projects</h1><button id="close" class="icon" title="Close Projects" aria-label="Close Projects">×</button></header>
-<div id="notice" role="status" hidden></div>
-<main><aside><div class="list-tools"><input id="search-projects" type="search" placeholder="Search projects" aria-label="Search projects"><button id="create" class="icon" title="New project" aria-label="New project">+</button></div><select id="filter" aria-label="Filter projects"><option value="">All projects</option><option value="active">Active</option><option value="planned">Planned</option><option value="completed">Completed</option><option value="abandoned">Abandoned</option></select><div id="list"></div></aside><article id="detail"><p class="empty">Choose a project or create one.</p></article></main>
-<dialog id="editor"><form id="project-form"><header><h2 id="editor-title">New project</h2><button type="button" data-dismiss class="icon" aria-label="Close">×</button></header><label>Name<input name="name" required maxlength="160"></label><label>Objective<textarea name="objective" rows="4" maxlength="12000"></textarea></label><footer><button type="button" data-dismiss>Cancel</button><button type="submit" class="primary">Save</button></footer></form></dialog>
+<div id="notice" role="status">Loading saved projects…</div>
+<main inert aria-busy="true"><aside><div class="list-tools"><input id="search-projects" type="search" placeholder="Search projects" aria-label="Search projects"><button id="create" class="icon" title="Add project" aria-label="Add project" aria-haspopup="dialog">+</button></div><select id="filter" aria-label="Filter projects"><option value="">All projects</option><option value="active">Active</option><option value="planned">Planned</option><option value="completed">Completed</option><option value="abandoned">Abandoned</option></select><div id="list"></div></aside><article id="detail"><p class="empty">Loading project details…</p></article></main>
+<dialog id="editor" aria-labelledby="editor-title">
+<header><h2 id="editor-title">New project</h2><button type="button" data-dismiss class="icon" aria-label="Close">×</button></header>
+<div id="project-modes" class="agent-choice" role="group" aria-label="How to add a project">
+ <button id="new-project" aria-controls="project-form" aria-pressed="true">Start fresh</button>
+ <button id="import-project" aria-controls="import-session" aria-pressed="false">Import from agent</button>
+</div>
+<form id="project-form"><label>Name<input name="name" required maxlength="160"></label><label>Objective<textarea name="objective" rows="4" maxlength="12000"></textarea></label><footer><button type="button" data-dismiss>Cancel</button><button type="submit" class="primary">Save</button></footer></form>
+<section id="import-session" hidden></section>
+</dialog>
+<dialog id="switch-agent" aria-labelledby="switch-title">
+<form><header><h2 id="switch-title">Switch agent</h2></header>
+<label>Continue with<select required></select></label>
+<p>Pause work in the current terminal first. Atlas will save the available conversation in your library and share project history and notes with the next agent. The old terminal loses live access. Atlas sends changed notes and handoff text to your configured provider to update memory. Usage counts toward your plan or API bill.</p>
+<p role="status" class="meta"></p>
+<footer><button type="button" data-dismiss>Cancel</button><button type="submit" class="primary">Switch agent</button></footer>
+</form></dialog>
 <dialog id="session-editor" aria-labelledby="session-title">
 <form id="session-form">
  <header><h2 id="session-title">Change Claude Code session</h2><button type="button" data-dismiss class="icon" aria-label="Close">×</button></header>
  <p class="meta">Current session</p>
  <p id="previous-reference"></p>
  <label>New session ID<input id="session-reference" required maxlength="200" autocomplete="off" spellcheck="false" placeholder="Paste the full session ID" aria-describedby="session-help session-error"></label>
- <p id="session-help" class="meta">Open and progress checks will use this exact saved session. Your timeline, selected sources and working folder stay in place. The previous session loses live access.</p>
+ <p id="session-help" class="meta">Open will use this saved session. Your sources and working folder stay in place. The previous session loses live access.</p>
  <p id="session-error" class="check-error" role="alert" hidden></p>
  <footer><button type="button" data-dismiss>Cancel</button><button type="submit" class="primary">Switch session</button></footer>
 </form>

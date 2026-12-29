@@ -17,7 +17,17 @@ export async function saveMode(chrome,tab,mode='auto',options={}){
  }
  if(mode==='print'&&['claude-artifact','voyager'].includes(browserSource(tab.url)))return saveDesktopPage(chrome,tab,options);
  if(mode==='print'&&sourceUrl.protocol==='https:'&&sourceUrl.hostname==='huggingface.co'&&/^\/spaces\/[^/]+\/[^/]+\/?$/.test(sourceUrl.pathname))return saveDesktopPage(chrome,tab,options);
- if(mode==='auto'){try{return await saveDesktopPage(chrome,tab,options);}catch(error){if(error.code!=='GOOGLE_EXPORT_UNAVAILABLE')throw error;return saveMode(chrome,tab,'scroll-screenshot',{...options,googleFallback:true});}}
+ if(mode==='auto'){
+  // A fallback is still the same capture. Keep the user's destination.
+  const send=options.request||((m)=>nativeRequest(chrome,m));
+  let destination;
+  const request=m=>m.action==='capabilities'?(destination??=send(m)):send(m);
+  try{return await saveDesktopPage(chrome,tab,{...options,request});}
+  catch(error){
+   if(error.code!=='GOOGLE_EXPORT_UNAVAILABLE')throw error;
+   return saveMode(chrome,tab,'scroll-screenshot',{...options,request,googleFallback:true});
+  }
+ }
  const metadata=captureMetadata(tab),request=options.request||((m)=>nativeRequest(chrome,m));
  if(mode==='scroll-screenshot'){
   const cap=await request({action:'capabilities'});if(!cap.customCapture)throw Error('Update Atlas desktop to use scrolling screenshots.');

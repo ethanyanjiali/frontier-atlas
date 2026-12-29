@@ -32,3 +32,30 @@ test('Grok progress exports only the exact saved session without prompting a mod
  let directory;const sessions=agentSessions({env:{XAI_API_KEY:'not-real'},runner:async(_binary,args,options)=>{assert.deepEqual(args.slice(0,2),['export',id]);assert.equal(args.length,3);assert.equal(options.input,undefined);assert.equal(options.env.XAI_API_KEY,undefined);directory=options.cwd;await writeFile(args[2],'old history\n'.repeat(8000)+'Latest: drafted the resume; review remains.');return {code:0};}});
  const reply=await sessions.ask({client:'grok',reference:id},'Recent progress?');assert.equal(reply.client,'grok');assert.equal(reply.sessionId,id);assert.ok(reply.text.length<=48000);assert.match(reply.text,/earlier history omitted/);assert.match(reply.text,/review remains/);await assert.rejects(stat(directory),e=>e.code==='ENOENT');
 });
+
+test('custom Dream reader verifies prefixes and isolated questions never resume or check progress',async()=>{
+ const session={client:'plugin:fixture',directory:tmpdir(),reference:'caseSensitive'};
+ let history=[{role:'user',text:'First'}],identity=session.reference,complete=true,isolated=true;
+ const driver={openSession:assert.fail,checkProgress:assert.fail,readMemory:async()=>({sessionId:identity,complete,updatedAt:'2026-12-28T00:00:00Z',messages:history})};
+ const sessions=agentSessions({clients:[{id:session.client,label:'Local',protocol:'custom',driver}]});
+ assert.equal(sessions.canConsult(session),false);
+ const reader=()=>sessions.pluginReader(session);
+ const from=await reader().boundary();
+ history.push({role:'assistant',text:'Second'});
+ const to=await reader().boundary();
+ assert.deepEqual((await reader().range({from,to})).messages,history.slice(1));
+ history[0].text='Other';
+ await assert.rejects(reader().range({from,to}),/changed/);
+ complete=false;await assert.rejects(reader().activity(),/Incomplete/);complete=true;
+ driver.consultMemory=async(_,r)=>({sessionId:identity,isolated,text:'Q1: inventory'});
+ assert.equal(sessions.canConsult(session),true);
+ const ask=signal=>sessions.consult(session,'[]',signal||new AbortController().signal);
+ assert.equal(await ask(),'Q1: inventory');
+ isolated=false;await assert.rejects(ask(),/isolated/);isolated=true;
+ identity='wrong';await assert.rejects(ask(),/isolated/);await assert.rejects(reader().boundary(),/changed/);
+ let transport;
+ driver.consultMemory=(_,r)=>{transport=r.signal;return new Promise(()=>{});};
+ const stop=new AbortController(),pending=ask(stop.signal);
+ await Promise.resolve();stop.abort(Error('cancelled'));await assert.rejects(pending,/cancelled/);
+ assert.ok(transport.aborted);
+});

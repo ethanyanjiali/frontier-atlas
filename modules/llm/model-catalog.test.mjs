@@ -15,3 +15,13 @@ test('public model catalog resolves a named default and switching models stays o
   const catalog=await llm.models();assert.equal(catalog.defaultModel,'first');assert.ok(!JSON.stringify(catalog).includes('private'));assert.equal((await llm.status()).model,'first');
   await llm.generateText({model:'second',input:'test'});assert.deepEqual(calls,['second']);
 });
+
+test('only numeric reported model windows reach the generation catalog',async()=>{
+ const models=codexModelCatalog({reader:async()=>JSON.stringify({models:[
+  {visibility:'list',slug:'first',context_window:272000},
+  {visibility:'list',slug:'bad',context_window:'bogus'},
+  {visibility:'list',slug:'absent'}
+ ]})});
+ const client=createLlmClient({providers:{codex:{models}},readConfig:async()=>({provider:'codex',model:'codex-default'})});
+ assert.deepEqual((await client.models()).models.map(m=>m.contextWindow),[272000,undefined,undefined]);
+});

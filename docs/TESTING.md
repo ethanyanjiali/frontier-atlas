@@ -396,3 +396,33 @@ Subscription images — modules/llm/subscription.test.mjs and image-session.test
 Run `node --test modules/studies/calibre.test.mjs modules/artifacts/calibre.test.mjs` and `./node_modules/.bin/electron scripts/desktop-calibre-smoke.mjs`. The synthetic desktop check covers a cross-chapter footnote and Find, single-section rendering, figure loading, previous/next, reopening and linked PDF mode switching without an organization request.
 
 Calibre integration tests simulate a cloud-only catalogue, concurrent selected-format downloads, a later iCloud eviction, timeout and size rejection without touching a live iCloud library.
+
+### 2026-12-26 — Project memory and dreaming
+
+Use the [local verification command](AGENT-MEMORY-PLAN.md#local-verification-2026-12-26) with temporary graph roots, mock generation, local Git, generated session logs and loopback only. The scheduler fixture injects time, power and activity. The Electron Projects fixture uses a private temporary profile and exercises the review controls. It does not evaluate real extraction quality. Separate all live-provider experiments from regression checks.
+
+### Agents and memory · 2026-12-26
+
+Run `node --test architecture.test.mjs modules/llm/*.test.mjs modules/projects/*.test.mjs modules/agent-sessions/*.test.mjs modules/memory/*.test.mjs modules/library/transfer.test.mjs modules/agents/*.test.mjs modules/workspace/*.test.mjs` with loopback access. The portable fixture runs against a temporary directory and injected evidence. Check legacy review, protected replacements, revoke and reinstate, scoped sharing, activity records and partial availability.
+
+Use `./node_modules/.bin/electron scripts/desktop-projects-smoke.mjs` for the isolated desktop navigation and five Memory views. Set `ATLAS_MEMORY_FIXTURE_SCREENSHOT` to a temporary PNG path for captures. Use synthetic data and a fake provider. This verifies behavior and layout. Inference quality still needs separate assessment.
+
+### Project memory lifecycle · 2026-12-26
+
+Run `node --test modules/projects/*.test.mjs modules/memory/*.test.mjs` using temporary stores. The lifecycle fixtures cover import without a transcript archive, duplicate attachment, incremental completion, closed legacy setup, failed switch analysis and preserving handwritten text on revocation. `./node_modules/.bin/electron scripts/desktop-projects-smoke.mjs` exercises automatic memory, evidence, menu dismissal, rebuild preview and scoped Agents views with a fake provider. No personal conversations or production generation are required.
+
+The desktop Projects smoke simulates an Antigravity project using Claude Code for memory and advances a four-batch rebuild from zero to one completed batch. Check the fill, motion preference, provider labels, keyboard focus and return to the idle view.
+
+The Projects fixture also supplies 40 entries across all five categories. It checks alignment at two window widths, independent pagination, hover, focus, click and Escape, and an empty handoff archive alongside a populated message range. Set `ATLAS_MEMORY_FIXTURE_SCREENSHOT` to a temporary file prefix to review the wide and narrow tooltip captures (`.help.png` and `.episode.png`).
+
+The project memory fixture also rejects a fabricated citation, reopens the source picker, and checks that previewing the same rebuild does not dispatch another request. Review the `.interrupted.png` capture at narrow width. The memory tests use a synthetic 64-message project with 68 sources to check citation resolution, atomic rejection, safe failure categories and retry options across restart.
+
+### Desktop 2.0 candidate
+
+1. Run `npm test`, `npm run test:provider-kit` and `npm --prefix modules/browser-capture test`. Use fixture servers and temporary graphs. Keep the real library closed to test writers.
+2. In `modules/projects/presentation.test.mjs`, keep the merge regression tied to independent expected counts. Twenty saved inputs rewritten as eight groups plus two independent additions must show **2 new · 8 updated**. Check all 30 rows of provenance, ten result changes and the net decrease of ten. Compare with the previous revision before judging a live report.
+3. Exercise `scripts/desktop-projects-smoke.mjs` and `scripts/desktop-presentation-smoke.mjs` with the local Electron binary. Open Projects immediately as well as after normal startup. Check the active tab, a completed run and the review details.
+4. In an isolated source copy, run `npm ci` using the lockfile. Set `ATLAS_DESKTOP_OUTPUT` to a fresh absolute output folder outside any running installation. Run `npm run desktop:pack` twice, auditing both ASAR files with `auditDesktopArchive` from `modules/desktop-release/audit.mjs`. Confirm the license matches the checkout. Use `node scripts/installed-app-smoke.mjs <path-to-Atlas.app>/Contents/MacOS/Atlas` with the candidate. The smoke creates an isolated debug profile.
+5. Compare the kit files in the ASAR with the four example sources copied by the export handler in `desktop/main.mjs`. From the exported kit root run `node --test llm-provider/verify.mjs google-drive/verify.mjs inbox/verify.mjs`. The kit must also work away from the checkout without Atlas dependencies.
+
+The [readiness review](RELEASE-2.0-READINESS.md) distinguishes these checks from live provider evaluation and distribution.

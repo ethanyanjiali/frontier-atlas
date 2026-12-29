@@ -17,6 +17,7 @@ import {sourceContent} from './content.mjs';
 const previewable=new Set(['application/pdf','image/png','image/jpeg','image/gif','image/webp','image/avif','audio/mpeg','audio/mp4','audio/wav','audio/ogg','video/mp4','video/webm','audio/webm']);
 export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=async()=>({configured:false}),pluginSupports=async()=>false,suggestLinks,podcast=null,transcription=null,openCodeviz=null,renderPdfPage=pdfPageRenderer()}){return async(req,res,path)=>{
   if(!path.startsWith('/api/artifacts'))return false;
+  if(path==='/api/artifacts/media-transcripts'&&req.method==='GET'){sendJson(res,200,{jobs:transcription?.jobs?.()||[]});return true;}
   let store;try{store=await ready;}catch{throw new HttpError('The artifact store is unavailable. Check its saved index; the graph is still available.',503);}
   async function validateLinks(input){
     if(input.nodeIds===undefined&&input.addNodeIds===undefined)return;
@@ -71,7 +72,8 @@ export function artifactRoutes({ready,resolveStore=null,getNodes,titleStatus=asy
   if(action==='media-transcript'){
    if(!transcription||!attachmentKey)throw new HttpError('Media transcription is unavailable.',503);
    if(!['GET','POST'].includes(req.method))throw new HttpError('Unsupported method.',405);
-   sendJson(res,200,await transcription(store,id,attachmentKey,req.method==='POST'?await readJson(req):null));return true;
+   const result=await transcription(store,id,attachmentKey,req.method==='POST'?await readJson(req):null);
+   sendJson(res,result.job?202:200,result);return true;
   }
   if(action==='text'&&!attachmentKey&&req.method==='PUT'){
     sendJson(res,200,{artifact:await store.reviseText(id,await readJson(req,2*1024*1024))});return true;

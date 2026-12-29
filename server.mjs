@@ -6,7 +6,11 @@ import {fredCsvReader} from './modules/dashboard/fred-download.mjs';
 import {calibreLibrary} from './modules/artifacts/calibre.mjs';
 import {artifactStudySources} from './modules/artifacts/study-source.mjs';
 import {agentSessions} from './modules/agent-sessions/index.mjs';
+import {agentsRoutes,agentTasks,AgentAccess} from './modules/agents/index.mjs';
+import {embeddingProvider,installedE5} from './modules/embeddings/index.mjs';
+import {Memory,preferencePath} from './modules/memory/index.mjs';
 import {Projects} from './modules/projects/service.mjs';
+import {summaryMaintenance} from './modules/artifacts/summary-maintenance.mjs';
 import {projectRoutes} from './modules/projects/routes.mjs';
 import {projectKnowledge} from './modules/library/project-context.mjs';
 import {podcastSupplements} from './modules/artifacts/podcast-supplements.mjs';
@@ -55,6 +59,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {GraphStore} from './store.mjs';
 import {createApplication} from './lib/application.mjs';
 import {atlasPaths} from './lib/storage-paths.mjs';
+import {writingDraftRoutes} from './modules/library/writing-drafts.mjs';
 import {PresentationStore,presentationRoutes,validateLayout,validatePreferences} from './modules/library/state.mjs';
 import {assets} from './lib/assets.mjs';
 import {snapshotAssets} from './lib/asset-snapshot.mjs';
@@ -77,7 +82,7 @@ import {extractArtifact,extractSingle} from './modules/artifacts/extract.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 let runtimeAssets;
-export async function startAtlas({configDirectory=process.env.ATLAS_CONFIG_DIR||root+'.local',graphId=process.env.ATLAS_GRAPH_ID,port=Number(process.env.PORT||4173),readConfig=localLlmConfig(root+'.env.local'),readTranscriptionKey=async()=>process.env.ATLAS_TRANSCRIPTION_KEY||'',readXToken=localXToken(root+'.env.local'),readSourceTokens=async()=>({github:process.env.GITHUB_TOKEN||'',slack:process.env.SLACK_TOKEN||''}),generationProviders,conversationProviders,sourceIntegrations=[],agentClients=[],accessToken}={}){
+export async function startAtlas({configDirectory=process.env.ATLAS_CONFIG_DIR||root+'.local',graphId=process.env.ATLAS_GRAPH_ID,port=Number(process.env.PORT||4173),readConfig=localLlmConfig(root+'.env.local'),readTranscriptionKey=async()=>process.env.ATLAS_TRANSCRIPTION_KEY||'',readXToken=localXToken(root+'.env.local'),readSourceTokens=async()=>({github:process.env.GITHUB_TOKEN||'',slack:process.env.SLACK_TOKEN||''}),generationProviders,conversationProviders,sourceIntegrations=[],agentClients=[],memorySearch,accessToken}={}){
 // Bind first, then acquire data-specific writer locks before initializing or recovering stores.
 let releaseWriter;
 let handler=(req,res)=>{res.writeHead(503);res.end('Atlas is starting.');};
@@ -85,33 +90,50 @@ const server=createServer((req,res)=>handler(req,res));
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
 port=server.address().port;
 try{
-const readRuntimeAsset=await (runtimeAssets??=snapshotAssets(assets,file=>readFile(root+'dist/'+file)));
+const [readRuntimeAsset,paths]=await Promise.all([
+ runtimeAssets??=snapshotAssets(assets,file=>readFile(root+'dist/'+file)),
+ atlasPaths(configDirectory,{graphId})
+]);
 const {codevizEnabled,autoFetchXThreads,autoRecover,route:integrationHandler}=integrationSettings(configDirectory);
-const paths=await atlasPaths(configDirectory,{graphId});
 releaseWriter=await acquireWriterLock(paths);
-const store=await new GraphStore(paths.graph).init();
+// Give the first view priority over background reads of cloud-only indexes.
+const graphReady=new GraphStore(paths.graph).init({requireExisting:!!paths.libraryId});
 const layoutStore=new PresentationStore(paths.layout,{validate:validateLayout}).init();
 const workspaceState=new PresentationStore(paths.workspace,{validate:validatePreferences}).init();
 layoutStore.catch(error=>console.error('Tile state unavailable:',error.message));
 workspaceState.catch(error=>console.error('Workspace state unavailable:',error.message));
+const store=await graphReady;
 const presentationHandler=presentationRoutes({graphId:paths.graphId,legacyBrowserImport:paths.legacyBrowserImport,layout:layoutStore,workspace:workspaceState,beforeUpdate:async(path,value)=>{if(path==='/api/presentation/workspace'&&value?.['atlas:graph-read-only']==='true'&&(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'&&await contentBusy())throw new HttpError('Wait for active agents and artifact processing before enabling read-only mode.',409);}});
-const cancellation=jobCancellation();
-const llm=cancellation.wrap(createLlmClient({readConfig,providers:generationProviders}));
+const cancellation=jobCancellation(),tasks=agentTasks();
+const projectWritable=async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true';
+const access=new AgentAccess({
+ file:join(configDirectory,'agent-access',paths.libraryId||'legacy',(paths.graphId||'default')+'.json'),
+ shared:()=>memories.shared(),summary:id=>memories.summary(id),canWrite:projectWritable,
+ change:async(id,input)=>(await projectsReady).longTerm(id,input),
+ targets:async()=> (await projectsReady).memoryScopes()
+});
+const llm=tasks.wrap(cancellation.wrap(access.wrap(createLlmClient({readConfig,providers:generationProviders}))));
 const graphHandler=graphRoutes(store,{suggestIcon:suggestGraphIcon(llm)});
 const codebaseHandler=codebaseRoutes({readGraph:()=>store.read(),readPreferences:async()=>(await (await workspaceState).read()).value||{}});
-const conversationRuntime=cancellation.wrap(createConversationClient({readConfig,providers:conversationProviders,restrictedProviders:generationProviders}));
+const conversationRuntime=tasks.wrap(cancellation.wrap(access.wrap(createConversationClient({readConfig,providers:conversationProviders,restrictedProviders:generationProviders}))));
 const podcast=podcastSupplements({research:conversationRuntime,verifier:llm,capture:captureUrl});
-const titles=artifactEnrichment(llm,{researchDate:artifactDateResearch(conversationRuntime)});
+const titles=artifactEnrichment(llm,{runTask:tasks.run,researchDate:artifactDateResearch(conversationRuntime)});
 const suggestLinks=artifactSuggestions({llm,getNodes:async()=>(await store.read()).nodes});
 const pluginSource=async url=>{const config=await readConfig(),capture=generationProviders?.[config.provider]?.capture;const matches=sourceIntegrations.filter(p=>p.capture?.supports(url));if(matches.length>1)throw new HttpError('Multiple source integrations match this URL. Enable only one for this source in Settings.',409);return matches[0]||(capture?.supports(url)?{capture,config}:null);};
 const pluginFetch=async (url,signal)=>{const selected=await pluginSource(url);if(!selected)return null;const result=await selected.capture.fetch(selected.config,url,signal);return {stream:Readable.from([Buffer.from(result.text)]),mimeType:result.mimeType,filename:result.title||'Saved source',originalUrl:url,finalUrl:url,captureMethod:'provider-plugin',sourceMetadata:result.metadata,coverage:result.coverage};};
 const captureSource=(url,{thread,savedThreadSize,readerOnly}={})=>captureArtifactUrl(url,{readerOnly,readXToken,readSourceTokens,pluginFetch,thread,savedThreadSize,autoFetchXThreads});
 const artifactReady=Promise.resolve(paths.artifacts).then(directory=>new ArtifactStore(directory,{titles,suggestLinks,makePdf:readingPdf(),recover:captureRecovery(llm,autoRecover),capture:captureSource}).init());
 artifactReady.catch(error=>console.error('Artifact storage unavailable:',error.message));
-const draftReady=artifactReady.then(saved=>new ArtifactStore(join(paths.graphRoot,'Inbox','Drafts'),{titles,suggestLinks,makePdf:readingPdf(),recover:captureRecovery(llm,autoRecover),capture:captureSource}).init().then(drafts=>({drafts,manager:inboxDrafts({drafts,saved})})));
+let movingDraft=()=>false;
+const transcription=mediaTranscripts(recordingTranscriber({readKey:readTranscriptionKey}),{canStart:id=>!movingDraft(id)});
+const draftReady=artifactReady.then(saved=>new ArtifactStore(join(paths.graphRoot,'Inbox','Drafts'),{titles,suggestLinks,makePdf:readingPdf(),recover:captureRecovery(llm,autoRecover),capture:captureSource}).init().then(drafts=>{
+ const manager=inboxDrafts({drafts,saved,beforeMove:id=>{if(transcription.busy(id))throw new HttpError('Wait for transcription to finish before moving this Inbox item.',409);}});
+ movingDraft=manager.isLocked;
+ return {drafts,manager};
+}));
 draftReady.catch(error=>console.error('Inbox drafts unavailable:',error.message));
 const resolveArtifactStore=async(id,saved)=>{const {drafts,manager}=await draftReady;if(manager.isLocked(id))throw new HttpError('Inbox item is being saved.',409);return drafts.has(id)?drafts:saved;};
-const artifactHandler=artifactRoutes({transcription:mediaTranscripts(recordingTranscriber({readKey:readTranscriptionKey})),openCodeviz:openCodebase,ready:artifactReady,podcast,resolveStore:resolveArtifactStore,pluginSupports:async url=>!!await pluginSource(url),getNodes:async()=>(await store.read()).nodes,titleStatus:()=>titles.status(),suggestLinks});
+const artifactHandler=artifactRoutes({transcription,openCodeviz:openCodebase,ready:artifactReady,podcast,resolveStore:resolveArtifactStore,pluginSupports:async url=>!!await pluginSource(url),getNodes:async()=>(await store.read()).nodes,titleStatus:()=>titles.status(),suggestLinks});
 const discussionReady=new DiscussionStore(paths.discussions).init();
 discussionReady.catch(error=>console.error('Discussions unavailable:',error.message));
 const discussionStore=new Proxy({}, {get:(_,name)=>(...args)=>discussionReady.then(s=>s[name](...args))});
@@ -142,15 +164,36 @@ const dashboardHandler=dashboardRoutes({ready:dashboardReady});
 const importReviewReady=new ImportReview({directory:join(paths.graphRoot,'Imports'),extractImage:imageExtractor(llm),correct:glossaryCorrector(llm),clean:combinedTextCleaner(llm),generateTitle:importTitleGenerator(llm),transcribe:audioTranscriber({readKey:readTranscriptionKey}),saveArtifact:async input=>saveReviewedImport(await artifactReady,input),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'}).init();
 importReviewReady.catch(error=>console.error('Import review unavailable:',error.message));
 const importReviewHandler=importReviewRoutes({ready:importReviewReady});
-const projectsReady=new Projects({directory:paths.projects,graphId:paths.graphId,automatic:true,generation:llm,sessions:agentSessions({readConfig,clients:agentClients}),knowledge:projectKnowledge({getGraph:()=>store.read(),getArtifacts:()=>artifactReady,getUnderstandings:()=>understandingStore.all()}),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'}).init();
+async function rankingModel(provider){
+ const config=await readConfig();
+ if(config.provider!==provider)return;
+ if(config.economyModel)return config.economyModel;
+ if(provider==='claude-code')return 'haiku';
+ const catalog=await llm.models();
+ if(catalog.provider===provider)return catalog.models.find(m=>m.costTier==='economy')?.id;
+}
+const projectEncoders=[embeddingProvider({mode:'local'}),embeddingProvider({...memorySearch,mode:'openai'})];
+if(memorySearch&&process.platform==='darwin'){
+ const multilingual=await installedE5(configDirectory);
+ if(multilingual)projectEncoders.push(multilingual);
+}
+const memories=new Memory({runTask:tasks.run,rankingModel,embedding:embeddingProvider(memorySearch),embeddingProviders:projectEncoders,preferenceDirectory:await preferencePath(configDirectory,paths.libraryId||'legacy'),directory:join(paths.graphRoot,'Memory'),defaultsDirectory:join(configDirectory,'dream-defaults'),scheduleDirectory:join(configDirectory,'dreaming',paths.libraryId||'legacy',paths.graphId),graphId:paths.graphId,generation:llm,provider:async()=>(await readConfig()).provider,canWrite:projectWritable});
+const projects=new Projects({memories,directory:paths.projects,graphId:paths.graphId,automatic:true,generation:llm,sessions:agentSessions({readConfig,clients:agentClients}),knowledge:projectKnowledge({getGraph:()=>store.read(),getArtifacts:()=>artifactReady,getUnderstandings:()=>understandingStore.all()}),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'});
+const projectsReady=projects.init();
 projectsReady.catch(error=>console.error('Projects unavailable:',error.message));
-const projectsHandler=projectRoutes({ready:projectsReady});
+const agentsHandler=agentsRoutes({access,tasks,graphName:paths.name,
+ scopes:async()=>(await projectsReady).memoryScopes(),summary:id=>memories.summary(id),
+ shared:()=>memories.shared(),unshare:input=>memories.unshare(input),canWrite:projectWritable,
+ change:(id,input)=>projects.longTerm(id,input)
+});
+const projectsHandler=projectRoutes({ready:projectsReady,readIndex:async()=>{await projects.indexReady;return projects;}});
 const planningReady=new PlanningService({directory:paths.planning,graphId:paths.graphId,conversation:conversationRuntime,readSource:planningContext({paths}),searchSources:planningSources({paths}),projects:{search:async(...args)=>(await projectsReady).planning.search(...args),read:async ref=>(await projectsReady).planning.read(ref)},canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true',readUrl:async (url,{signal}={})=>{const r=await pluginFetch(url,signal)||await captureUrl(url,{signal,exact:!!signal});if(signal?.aborted||!(/^(?:text\/|application\/json$)/.test(r.mimeType))){r.stream.destroy();throw Error('Unreadable source');}const bytes=await boundedBytes(r.stream,2*1024*1024),body=sourceContent(bytes.toString('utf8'),r.mimeType);return {title:r.filename||url,text:body.text.slice(0,24000),partial:!!body.partial||body.text.length>24000,capturedAt:new Date().toISOString(),provenance:r.captureMethod||'public-capture'};}}).init();
 planningReady.catch(error=>console.error('Planning unavailable:',error.message));
 const planningHandler=planningRoutes({ready:planningReady,graphId:paths.graphId});
-const contentBusy=async()=>calibre.busy()||podcast.busy()||await projectsReady.then(s=>s.busy()).catch(()=>false)||await draftReady.then(s=>s.manager.busy()).catch(()=>false)||await planningReady.then(s=>s.busy()).catch(()=>false)||await importReviewReady.then(s=>s.busy()).catch(()=>false)||await dashboardReady.then(s=>s.busy()).catch(()=>false)||await studyReady.then(s=>s.busy()).catch(()=>false)||notes.isBusy()||agent.isBusy()||(await artifactReady).isBusy()||await inboxReady.then(s=>s.busy()).catch(()=>false);
-handler=createApplication({port,accessToken,handlers:[integrationHandler,readOnlyGuard({workspace:workspaceState,listThreads:()=>discussionStore.all()}),projectsHandler,planningHandler,presentationHandler,graphHandler,codebaseHandler,notes.route,calibre.route,artifactHandler,discussionHandler,understandingHandler,recentHandler,inboxHandler,studyHandler,dashboardHandler,importReviewHandler],assets,readAsset:readRuntimeAsset});
-return {interrupt:()=>cancellation.cancel(),port,url:`http://127.0.0.1:${port}`,paths,async busy(){if(calibre.busy()||podcast.busy())return true;if(await projectsReady.then(s=>s.busy()).catch(()=>false))return true;if(await draftReady.then(s=>s.manager.busy()).catch(()=>false))return true;if(await planningReady.then(s=>s.busy()).catch(()=>false))return true;const [d,u,a]=await Promise.allSettled([discussionStore.all(),understandingStore.all(),artifactReady]);return await importReviewReady.then(s=>s.busy()).catch(()=>false)||await dashboardReady.then(s=>s.busy()).catch(()=>false)||await studyReady.then(s=>s.busy()).catch(()=>false)||await inboxReady.then(s=>s.busy()).catch(()=>false)||notes.isBusy()||agent.isBusy()||(d.status==='fulfilled'&&Object.values(d.value.threads).some(t=>t.run?.status==='running'))||(u.status==='fulfilled'&&u.value.some(x=>x.run?.status==='running'))||(a.status==='fulfilled'&&a.value.isBusy());},close:async()=>{await projectsReady.then(s=>s.close()).catch(()=>{});await calibre.settled();await podcast.settled();await planningReady.then(s=>s.close()).catch(()=>{});await importReviewReady.then(s=>s.close()).catch(()=>{});await dashboardReady.then(s=>s.close()).catch(()=>{});await inboxReady.then(s=>s.close()).catch(()=>{});await draftReady.then(s=>s.manager.settled()).catch(()=>{});await Promise.allSettled([agent.settled(),notes.settled(),studyReady.then(s=>s.settled()),artifactReady.then(s=>s.settled())]);await Promise.allSettled([discussionStore.all(),understandingStore.all()]);await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));await releaseWriter?.();}};
+const maintenance=summaryMaintenance({ready:artifactReady,llm,projectIds:items=>projects.scopedArtifactIds(items),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'});
+const contentBusy=async()=>maintenance.busy()||calibre.busy()||podcast.busy()||transcription.busy()||await projectsReady.then(s=>s.busy()).catch(()=>false)||await draftReady.then(s=>s.manager.busy()).catch(()=>false)||await planningReady.then(s=>s.busy()).catch(()=>false)||await importReviewReady.then(s=>s.busy()).catch(()=>false)||await dashboardReady.then(s=>s.busy()).catch(()=>false)||await studyReady.then(s=>s.busy()).catch(()=>false)||notes.isBusy()||agent.isBusy()||(await artifactReady).isBusy()||await inboxReady.then(s=>s.busy()).catch(()=>false);
+handler=createApplication({port,accessToken,handlers:[integrationHandler,readOnlyGuard({workspace:workspaceState,listThreads:()=>discussionStore.all()}),...(accessToken?[maintenance.route]:[]),agentsHandler,projectsHandler,planningHandler,writingDraftRoutes(paths),presentationHandler,graphHandler,codebaseHandler,notes.route,calibre.route,artifactHandler,discussionHandler,understandingHandler,recentHandler,inboxHandler,studyHandler,dashboardHandler,importReviewHandler],assets,readAsset:readRuntimeAsset});
+return {agentActive:()=>tasks.list().length>0||memories.busy(),interrupt:()=>{memories.stop();maintenance.stop();transcription.stop();return cancellation.cancel();},port,url:`http://127.0.0.1:${port}`,paths,async busy(){if(maintenance.busy()||calibre.busy()||podcast.busy()||transcription.busy())return true;if(await projectsReady.then(s=>s.busy()).catch(()=>false))return true;if(await draftReady.then(s=>s.manager.busy()).catch(()=>false))return true;if(await planningReady.then(s=>s.busy()).catch(()=>false))return true;const [d,u,a]=await Promise.allSettled([discussionStore.hasActiveRun(),understandingStore.hasActiveRun(),artifactReady]);return await importReviewReady.then(s=>s.busy()).catch(()=>false)||await dashboardReady.then(s=>s.busy()).catch(()=>false)||await studyReady.then(s=>s.busy()).catch(()=>false)||await inboxReady.then(s=>s.busy()).catch(()=>false)||notes.isBusy()||agent.isBusy()||(d.status==='fulfilled'&&d.value)||(u.status==='fulfilled'&&u.value)||(a.status==='fulfilled'&&a.value.isBusy());},close:async()=>{maintenance.stop();await maintenance.settled();await projectsReady.then(s=>s.close()).catch(()=>{});await calibre.settled();await podcast.settled();await transcription.settled();await planningReady.then(s=>s.close()).catch(()=>{});await importReviewReady.then(s=>s.close()).catch(()=>{});await dashboardReady.then(s=>s.close()).catch(()=>{});await inboxReady.then(s=>s.close()).catch(()=>{});await draftReady.then(s=>s.manager.settled()).catch(()=>{});await Promise.allSettled([agent.settled(),notes.settled(),studyReady.then(s=>s.settled()),artifactReady.then(s=>s.settled())]);await Promise.allSettled([discussionStore.settled(),understandingStore.settled()]);await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));await releaseWriter?.();}};
 }catch(error){await new Promise(resolve=>server.close(resolve));await releaseWriter?.();throw error;}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){const instance=await startAtlas();console.log(`Local graph: ${instance.url}\nSaved data: ${instance.paths.graph}`);}

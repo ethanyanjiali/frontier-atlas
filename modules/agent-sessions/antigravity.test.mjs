@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {createAntigravitySession,readAntigravityHistory} from './antigravity.mjs';
+import {createAntigravitySession,readAntigravityHistory,listAntigravity} from './antigravity.mjs';
 import {agentSessions} from './index.mjs';import {interactiveAgentArgs} from './terminal-focus.mjs';
 
 const id='11111111-2222-4333-8444-555555555555';
@@ -22,7 +22,10 @@ async function fixture(t,mode='ok'){
   if(mode==='auth'){send({jsonrpc:'2.0',id:request.id,error:{code:-32000,message:'sensitive server detail'}});continue;}
   if(request.method==='initialize'){
    if(mode==='capability-request')send({jsonrpc:'2.0',id:99,method:'fs/read_text_file',params:{path:'/private/not-authorized'}});
-   send({jsonrpc:'2.0',id:request.id,result:{protocolVersion:1,agentCapabilities:{loadSession:mode!=='unsupported'}}});
+   send({jsonrpc:'2.0',id:request.id,result:{protocolVersion:1,agentCapabilities:{loadSession:mode!=='unsupported',sessionCapabilities:{list:{}}}}});
+  }else if(request.method==='session/list'){
+   const more=!request.params.cursor;
+   send({jsonrpc:'2.0',id:request.id,result:{sessions:more?[{sessionId:'invalid'}]:[{sessionId:id,cwd:process.cwd(),title:'My project',updatedAt:'2026-01-01T00:00:00Z'}],...(more?{nextCursor:'next'}:{})}});
   }else if(request.method==='session/new'){
    if(mode!=='not-persisted')await writeFile('session.txt',id);
    send({jsonrpc:'2.0',id:request.id,result:{sessionId:mode==='bad-id'?'latest':id}});
@@ -107,4 +110,63 @@ test('Antigravity history keeps a bounded recent tail and explicitly labels miss
 });
 for(const [mode,pattern] of [['empty',/no readable saved messages/],['missing',/could not load/],['oversized',/safe read limit/]])test('Antigravity history rejects '+mode+' without substituting another session',async t=>{
  const options=await historyFixture(t,mode);await assert.rejects(readAntigravityHistory(process.execPath,id,options),pattern);
+});
+test('explicit switch reads beyond the progress tail and labels attachment omissions',async t=>{
+ const options=await historyFixture(t,'long');
+ const data=await readAntigravityHistory(process.execPath,id,{...options,transcript:true});
+ assert.ok(data.messages.length>=100);
+ assert.ok(data.messages.some(m=>m.text.includes('Old text')));
+ assert.doesNotMatch(JSON.stringify(data),/UNRELATED|PRIVATE_REASONING|TOOL_OUTPUT/);
+});
+
+
+test('Antigravity import lists metadata across pages without loading a conversation',async t=>{
+ const options=await fixture(t);
+ const rows=await listAntigravity(process.execPath,options);
+ assert.equal(rows.length,1);assert.equal(rows[0].id,id);assert.equal(rows[0].title,'My project');
+ const calls=(await readFile(join(options.cwd,'calls.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
+ assert.deepEqual(calls.map(c=>c.method),['initialize','session/list','session/list']);
+ assert.equal(calls[2].params.cursor,'next');
+});
+test('Antigravity tracks exact visible messages, validates prefixes and leaves appended chat unread',async()=>{
+ const messages=[{role:'user',text:'开始'}];
+ let calls=0;
+ const adapters=agentSessions({listAntigravitySessions:async()=>[{id,cwd:'/fixture',updated:'2026-01-01',title:'Campaign'}],
+  readAntigravity:async(binary,ref,opts)=>{
+   assert.equal(ref,id);assert.equal(opts.transcript,true);calls++;
+   return {messages:structuredClone(messages),partial:false};
+  }});
+ const importer=adapters.importers.get('antigravity');
+ assert.deepEqual(await importer.search('campaign'),[{id,title:'Campaign',updated:'2026-01-01'}]);
+ assert.equal((await importer.inspect(id)).cwd,'/fixture');assert.equal(calls,0);
+ const reader=()=>adapters.antigravityReader({client:'antigravity',reference:id,directory:'/fixture'});
+ const from=await reader().boundary();
+ messages.push({role:'assistant',text:'🌿 completed'});
+ const r=reader(),to=await r.boundary();
+ messages.push({role:'user',text:'Next task'});
+ assert.deepEqual((await reader().range({from,to})).messages,[messages[1]]);
+ assert.deepEqual(await r.boundaryAt(to.bytes),to);
+ assert.deepEqual((await r.range({to,recent:true})).messages,messages.slice(0,2));
+ assert.equal((await reader().range({from:to,to:await reader().boundary()})).messages[0].text,'Next task');
+ await assert.rejects(reader().range({from:{...from,bytes:5},to}));
+ messages[0].text='结束';
+ await assert.rejects(reader().range({from,to}),/changed/);
+ assert.notEqual((await r.boundaryAt(to.bytes)).hash,to.hash);
+ assert.equal(adapters.canConsult({client:'antigravity'}),false);
+});
+
+
+test('an Antigravity sample excludes older attachments while tracking reads every new message',async t=>{
+ const options=await historyFixture(t,'long');
+ const adapters=agentSessions({readAntigravity:()=>readAntigravityHistory(process.execPath,id,{...options,transcript:true})});
+ const reader=adapters.antigravityReader({client:'antigravity',reference:id});
+ const to=await reader.boundary();
+ const from=await reader.boundaryAt(0);
+ const sample=await reader.range({recent:true,to});
+ assert.ok(sample.messages.length<=20&&sample.messages.length>0);
+ assert.equal(sample.omittedImages,0);
+ const tracked=await reader.range({from,to});
+ assert.equal(tracked.omittedImages,1);
+ assert.equal(tracked.messages.length,102);
+ assert.ok(tracked.messages.at(-1).text.includes('résumé 中文'));
 });

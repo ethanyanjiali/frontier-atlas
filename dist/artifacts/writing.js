@@ -1,3 +1,4 @@
+import {openDraft} from '../writing-drafts.js';
 // The same modal is used from Add artifact, topic timelines and supplements.
 // Load the editor only on demand. The caller owns persistence and navigation.
 export const writeIcon='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 10h10M5 15h5M5 20h3m4 0 1-4 7-7 3 3-7 7z"/></svg>';
@@ -24,15 +25,49 @@ export async function editText({item,file,node,supplement=false,load,save}){
  title.value=initial;
  send.textContent=editing?'Save changes':supplement?'Add text':'Save artifact';
  document.body.append(dialog);
- let editor,dirty=false,working=false,result=null;
+ const own=$('[data-own]');
+ const key=supplement?'supplement:'+item.id+':'+(file?.key||'new'):editing?'artifact:'+item.id:'new:'+(node?.id||'store');
+ const base=editing?(file?.sha256||item.sha256||''):'';
+ let editor,draft,dirty=false,working=false,result=null,restored=false;
+ title.disabled=true;
+ function changed(){
+  if(!editor||working)return;
+  draft.change(()=>{
+   const text=editor.text();
+   if(!dirty&&!restored&&title.value===initial&&own.checked)return null;
+   if(!editing&&!text.trim()&&!title.value.trim())return null;
+   return {text,title:title.value,own:own.checked,base};
+  });
+ }
+ async function finish(discard){
+  if(working)return;
+  // Let ProseMirror apply the last DOM mutation before reading the document.
+  await Promise.resolve();
+  if(!discard)changed();
+  if(working)return;
+  working=true;dialog.inert=true;
+  if(draft&&!await draft.close(discard)){
+   if(discard&&window.confirm('Could not clear the stored draft. Close anyway and discard only the changes in this window?')){
+    draft.detach();dialog.close();return;
+   }
+   working=false;dialog.inert=false;
+   status.textContent='Draft could not be saved. Keep this editor open or copy your text before closing.';
+   return;
+  }
+  dialog.close();
+ }
  function cancel(){
   if(working)return;
   if(!$('[data-link-form]').hidden){$('[data-link-form] button[type=button]').click();return;}
-  if((dirty||title.value!==initial)&&!window.confirm('Discard your unsaved text?'))return;
-  dialog.close();
+  void finish(false);
  }
  dialog.oncancel=e=>{e.preventDefault();cancel();};
- $('[data-close]').onclick=$('[data-cancel]').onclick=cancel;
+ $('[data-close]').onclick=cancel;
+ $('[data-cancel]').textContent='Discard';
+ $('[data-cancel]').onclick=()=>{
+  if((dirty||restored||title.value!==initial)&&!window.confirm('Discard this draft?'))return;
+  void finish(true);
+ };
  dialog.addEventListener('keydown',e=>{
   e.stopPropagation();
   if(e.key==='Escape'&&!e.isComposing){e.preventDefault();cancel();}
@@ -41,10 +76,19 @@ export async function editText({item,file,node,supplement=false,load,save}){
  const closed=new Promise(resolve=>dialog.onclose=()=>{editor?.destroy();dialog.remove();resolve(result);});
  dialog.showModal();
  try{
-  const [{mountEditor},markdown]=await Promise.all([import('./vendor/editor.mjs'),load?.()??'']);
+  const [{mountEditor},original,session]=await Promise.all([import('./vendor/editor.mjs'),load?.()??'',openDraft(key,message=>{if(!working)status.textContent=message;})]);
+  draft=session;
   if(!dialog.open)return closed;
-  editor=mountEditor(dialog,{markdown,onChange(empty,changed){send.disabled=empty;dirty=changed;},save:()=>send.click()});
-  status.textContent=creating?'AI will summarize the saved text and suggest topics.':'Saving updates the artifact summary.';
+  const previous=draft.value;
+  restored=!!previous;
+  if(previous&&previous.base!==base&&!window.confirm('The saved article has changed. Review your earlier draft in the editor? Saving it will replace the newer text.')){
+   dialog.close();return closed;
+  }
+  const markdown=previous?.text??original;
+  title.value=previous?.title??initial;own.checked=previous?.own??true;
+  title.disabled=false;title.oninput=own.onchange=changed;
+  editor=mountEditor(dialog,{markdown,onChange(empty,modified){send.disabled=empty;dirty=modified;if(editor)changed();},save:()=>send.click()});
+  status.textContent=!draft.available?'Autosave unavailable. Save before closing.':restored?'Draft restored · Save to finish or close to keep writing later.':creating?'AI will summarize the saved text and suggest topics.':'Saving updates the artifact summary.';
   title.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();editor.focus();}};
   if(editing)editor.focus();else title.focus();
   send.onclick=async()=>{
@@ -55,6 +99,10 @@ export async function editText({item,file,node,supplement=false,load,save}){
    title.disabled=send.disabled=$('[data-own]').disabled=true;status.textContent='Saving…';
    try{
     result=await save({title:name,text,...(creating?{authoredByUser:$('[data-own]').checked}:{})});
+    if(!await draft.close(true)){
+     draft.detach();
+     window.alert('Text saved, but the recovery draft could not be cleared. Check before saving it again.');
+    }
     dialog.close();
    }catch(error){
     working=false;dialog.removeAttribute('aria-busy');dialog.querySelector('.writing-frame').inert=false;

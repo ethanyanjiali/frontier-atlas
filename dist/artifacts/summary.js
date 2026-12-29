@@ -21,6 +21,7 @@ const reasons={
   'transcript-unavailable':'No transcript or description was available. The video title and metadata are saved.',
   'raw-media-deferred':'Use Transcribe to attach text before generating a summary.',
   'pdf-too-large':'This PDF is saved, but exceeds the current 256 MB text-extraction limit.',
+  'stopped':'Stopped from Agents. Retry to generate a summary.',
   'no-readable-text':'No readable text was found. For a scan, attach a searchable PDF or paste the text.',
   'unsupported-format':'Atlas saved the original file but cannot extract text from this format.',
   'pdf-unreadable':'The original PDF is saved, but its text could not be extracted.',
@@ -34,6 +35,7 @@ export function coverageView(item){
   if(source.captureMethod==='chrome-print')rows.push('Source · Snapshot of loaded, printable content. The original page may contain more.');
   else if(source.coverage||source.captureMethod==='provider-plugin')rows.push('Source · '+(source.captureMethod==='provider-plugin'?'Connected reader · ':'')+(source.coverage||'Coverage unknown'));
   if(Number.isInteger(info?.totalPages)&&Number.isInteger(info.pagesRead))rows.push('PDF extraction · '+info.pagesRead+' of '+info.totalPages+' saved pages processed');
+  if(info?.transcriptChars)rows.push('Transcript in summary · '+info.includedTranscriptChars.toLocaleString('en-US')+' of '+info.transcriptChars.toLocaleString('en-US')+' extracted characters'+(info.includedTranscriptChars<info.transcriptChars?' · excerpts':''));
   if(Number.isInteger(info?.inputChars)&&info.inputChars>0)rows.push('Summary text '+(info.status==='ready'?'input':'prepared')+' · '+info.inputChars.toLocaleString('en-US')+' characters'+(info.inputLimit?' (limit '+info.inputLimit.toLocaleString('en-US')+')':'')+(info.inputTruncated?' · text shortened':''));
   return rows.length?'<div class="artifact-help">'+rows.map(escape).join('<br>')+'</div>':'';
 }

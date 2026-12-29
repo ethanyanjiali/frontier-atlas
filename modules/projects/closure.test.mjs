@@ -42,7 +42,7 @@ test('unavailable, unsaved, invalid and duplicate output IDs fail without closin
 test('closing with no outputs and reopening preserve each historical final entry',async t=>{
  const {service,project:p}=await fixture(t);
  let saved=await service.closeProject(p.id,{version:p.version,status:'abandoned'});assert.deepEqual(saved.progress[0].artifacts,[]);
- await assert.rejects(service.progress(p.id,{text:'Late update'}),e=>e.status===409);await assert.rejects(service.checks.start(p.id),e=>e.status===409);
+ await assert.rejects(service.progress(p.id,{text:'Late update'}),e=>e.status===409);
  saved=await service.update(p.id,{version:saved.version,status:'planned'});assert.equal(saved.status,'planned');
  saved=await service.closeProject(p.id,{version:saved.version,status:'completed',artifactIds:['resume']});assert.deepEqual(saved.progress.map(e=>e.outcome),['abandoned','completed']);
 });

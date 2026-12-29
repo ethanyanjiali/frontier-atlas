@@ -156,3 +156,24 @@ Local intake catalog (2026-12-10): `intake-catalog.mjs` reads graph names and pe
 Planning source projection resolves canonical or legacy .pdf object filenames, lists associated files, and supports fileKey, offset/limit and pageStart for originals and supplements. Responses supply continuation and explicit partial-coverage notices rather than silently clipping at 24k characters. It remains read-only and graph-scoped.
 
 Planning artifact reads expose sourceCoverage, pagesRead and totalPages separately from text continuation limits when available. Existing library files need no migration.
+
+### Writing drafts
+`writing-drafts.mjs` and `dist/writing-drafts.js` share the graph-scoped recovery API for Journal, Markdown artifacts and text supplements. GET/PUT `/api/writing-drafts/:key` uses graph ID and optimistic revision checks. Each key has a private atomic `Workspace/Writing/<hashed-key>.json` record. Clearing writes a null value with a new revision to reject stale updates. Drafts are working copies in the selected graph directory and are excluded from graph transfer archives, public snapshots, AI enrichment and project context. First input saves immediately, then 900 ms after a pause or within four seconds of continuous edits. Blur, hide and editor exit flush pending changes. Check with `node --test modules/library/writing-drafts.test.mjs` and the notes, writing and capture desktop probes.
+
+Private library transfer includes versioned Projects/conversation-<project UUID>-<revision UUID>.json transcript archives. Treat these backups as sensitive. Working-folder files and live connection files remain external. Project metadata also passes through explicit authoredByUser for ranking within selected scope.
+
+The project catalog passes derived agent excerpts separately from source records. Projects filters the map by resolved scope before rendering a handoff. Cache changes alone do not invalidate source revisions.
+
+The project catalog prefers generated shortSummary over fallback excerpts. Both forms stay outside the revision fingerprint and the detailed source page.
+
+Startup and settings use registeredGraphs for registry labels and IDs without reading sibling graph contents. listGraphs reconciles labels for the sidebar. Project knowledge exposes scopeCatalog(items) for maintenance using only live hierarchy, aliases and candidate artifact links, avoiding file inspection and Understanding reads. See catalog.test.mjs and project-sync.test.mjs.
+
+### 2026-12-26 — Private project memory transfer
+
+Private library transfer includes graph-local `Memory/<UUID>.json` and the matching initialization marker to preserve review, recovery and history across moves. These records can contain sensitive text, including unfinished proposals. Temporary files, machine-local dreaming opt-ins and shared preference directories stay outside the archive. No public snapshot interface is added. See transfer.test.mjs for a private round trip and [Memory](../memory/README.md) for schema ownership.
+
+## 2026-12-28 · Transfers and graph activity
+
+`graph-move.mjs` exposes list, preview and apply to the desktop host. It receives project and memory transfer adapters. A preview key covers the source selection and destination revisions. Apply rechecks the plan under ordered writer locks. Project moves clear context. Topic and artifact transfers keep originals by default, preserve links inside the selection, and reject conflicting IDs. The optional archive step protects project references. `move-files.mjs` owns file preparation, backups, verified object copying and rollback. See `graph-move.test.mjs` for both transfers and injected write failures.
+
+`dist/library/sidebar.js` groups sibling shortcuts and the active graph in one control and polls graphActivity for active graph IDs while visible. Project source catalogs and reads include authorship and read flags. A missing read mark makes no assertion about offline reading.

@@ -27,3 +27,11 @@ test('a URL already saved warns in Inbox without creating a draft or modifying t
  await assert.rejects(manager.ingest(input),error=>error.duplicateArtifactId===existing.id);
  assert.equal(Object.keys(drafts.data.artifacts).length,0);assert.equal(JSON.stringify(saved.data),before);
 }));
+test('a recording in use stays in the Inbox until its transcript is attached',()=>fixture(async({drafts,saved})=>{
+ let busy=true;
+ const manager=inboxDrafts({drafts,saved,beforeMove:()=>{if(busy)throw Error('transcribing');}});
+ const {id}=await manager.ingest(input);
+ await assert.rejects(manager.keep(id),/transcribing/);await assert.rejects(manager.discard(id),/transcribing/);
+ assert.equal(manager.isLocked(id),false);assert.ok(drafts.has(id));assert.ok(!saved.has(id));
+ busy=false;await manager.keep(id);assert.ok(saved.has(id));
+}));

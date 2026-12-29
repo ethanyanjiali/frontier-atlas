@@ -151,7 +151,7 @@ test('auto capture reuses the root, skips ordinary posts, and saves one complete
  assert.equal(updated.source.threadSize,6);assert.equal(updated.source.threadExpected,undefined);
 });
 
-test('manual X capture keeps recent direct replies separate and protects the saved version',async t=>{
+test('manual X capture keeps earliest direct replies separate and protects the saved version',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'atlas-replies-'));
  const root={id:'123456789',text:'Original',author_id:'42'};
  const reply={id:'53',text:'Short',author_id:'17',note_tweet:{text:'Full reply'},referenced_tweets:[{type:'replied_to',id:root.id}]};
@@ -168,7 +168,7 @@ test('manual X capture keeps recent direct replies separate and protects the sav
  const updated=await store.refetch(saved.id,{thread:true});await store.settled();
  assert.equal(updated.source.commentCount,1);
  const raw=await readFile(join(dir,'objects',updated.contentKey),'utf8');
- assert.match(sourceContent(raw,'application/json').text,/Original[\s\S]*Recent direct replies[\s\S]*@reader[\s\S]*Full reply/);
+ assert.match(sourceContent(raw,'application/json').text,/Original[\s\S]*Earliest available direct replies[\s\S]*@reader[\s\S]*Full reply/);
  rows=[];
  await assert.rejects(store.refetch(saved.id,{thread:true}),/No direct replies/);
  assert.equal((await store.get(saved.id)).sha256,updated.sha256);
@@ -185,6 +185,28 @@ test('manual lookup of an already complete thread excludes its own continuation 
  assert.equal(result.threadSize,2);assert.equal(result.commentCount,1);
  let raw='';for await(const chunk of result.stream)raw+=chunk;
  const {text}=sourceContent(raw,'application/json');
- assert.match(text,/Last 2\/2[\s\S]*Recent direct replies[\s\S]*Comment/);
+ assert.match(text,/Last 2\/2[\s\S]*Earliest available direct replies[\s\S]*Comment/);
  assert.equal(text.split('Last 2/2').length,2);
+});
+
+test('explicit X capture traverses newest-first pages to recover early author replies and preserves large IDs',async()=>{
+ const first='2135821781680509089',link='https://x.com/bcherny/status/'+first+'?s=12';
+ const reply=i=>({id:String(BigInt(first)+BigInt(i)),text:i===1?'Author continuation':'Reply '+i,
+  author_id:i===1?'a':'b',referenced_tweets:[{type:'replied_to',id:first}]});
+ const root={data:{id:first,author_id:'a',text:'Post'}};
+ const fetcher=async endpoint=>{
+  if(endpoint.pathname.endsWith(first))return Response.json(root);
+  assert.equal(endpoint.searchParams.get('sort_order'),'recency');
+  if(!endpoint.searchParams.has('next_token'))return Response.json({data:Array.from({length:50},(_,i)=>reply(54-i)),meta:{next_token:'older'}});
+  assert.equal(endpoint.searchParams.get('next_token'),'older');
+  return Response.json({data:[5,4,3,2,1].map(reply),includes:{users:[{id:'a',username:'author'}]}});
+ };
+ const result=await captureXPost(link,first,'fixture',{fetcher,thread:true});
+ const chunks=[];for await(const b of result.stream)chunks.push(b);
+ const {comments}=JSON.parse(Buffer.concat(chunks));
+ assert.equal(comments.length,50);
+ assert.equal(comments[0].username,'author');
+ assert.equal(comments[0].text,'Author continuation');
+ assert.equal(comments.at(-1).id,reply(50).id);
+ await assert.rejects(captureXPost(link,first,'fixture',{thread:true,fetcher:async u=>Response.json(u.pathname.endsWith(first)?root:{data:[reply(5)],meta:{next_token:'loop'}})}),/repeated/);
 });

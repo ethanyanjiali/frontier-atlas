@@ -88,3 +88,49 @@ An X thread keeps its root in atlas.x.v1 data and adds an ordered thread array c
 ### 2026-12-19 — Recording transcripts
 
 A transcript is an ordinary supplemental text/plain object. Optional transcriptOf identifies the source attachment key or primary content key (artifact ID when no content key exists). transcriptLanguage is en or zh. These are provenance fields, not new blob ownership. Removing a transcript leaves the source intact. Temporary WAV chunks live outside the library and are removed when extraction finishes or fails. No schema migration or credentials in the artifact.
+
+### Project memory and activity
+
+Each v2 project's graph-local `Memory/<project UUID>.json` ledger and sibling `.initialized` marker travel together in private library transfers. Revisions retain wording and source references. Revocation keeps history. Forget removes the editing lineage from retained snapshots. Up to 200 run records per project reference entries by ID and retain usage and coverage. The Agents view has no parallel store. A ledger is capped at 64 MiB. Machine-local preference copies and scheduling settings stay outside the transfer. See [Memory](../modules/memory/README.md) for recovery and deletion limits.
+
+Atlas role grants are machine-local in `agent-access/<library>/<graph>.json`. Schema 2 stores a version and scoped entry references per role. Old assignments and all grants for those roles are inactive and preserved under `retired` on save. `pausedRoles` identifies roles awaiting a fresh selection. Schema 1 grants remain inactive in a legacy field on first save. No widening from one conversation to an entire role. They stay outside library transfer. The consolidation selection travels inside its own project ledger as `priorIds`. Missing or null preserves earlier access and an empty list excludes all prior claims from synthesis.
+
+New shared preferences live under `atlas-memory-preferences/<library>/` in the local profile. Existing real `preferences/` directories remain in use. On case-insensitive filesystems Electron's `Preferences` file takes precedence over a lowercase folder name. Atlas leaves the file intact.
+
+New Dream Flow records extend the existing run history with phase, trigger, source counts, entry IDs and outcomes. Supporting citations retain the source range needed for revalidation. No second transcript store. The local schedule holds enrollment, scope identity, call reservations, optional partial-range fingerprint and latest note sync status. The installation’s dream-defaults directory holds model, effort, threshold and optional per-step numeric limits. The local checkpoint holds the successful run ID, source range and page, batch fingerprint, revision pointers and the prior cursor or retirement hashes needed for safe replay. It contains no chat or memory text. A rerun appends revisions and links its activity to the prior run through `flow.replays`. Neither settings store travels with the library.
+
+Project memory policy 8 adds optional designState metadata to decisions. Earlier decisions display as design intent without rewriting stored records. Existing schedules keep their threshold keys. New readiness snapshots use the character target alone. Historical run measurements remain unchanged. No task query, code index or credential is stored in the working notes.
+
+A manually requested recent-chat dream records trigger `once`. Its projection status can exist without a schedule. New manual runs, including tracked batches with trigger `manual`, update history without reserving a background call. Only automatic dispatch records a timestamp in `calls`. Existing reservations can expire normally and affect automatic dispatch only. Recent citations carry a pinned upper boundary and a recent flag. Run metadata optionally includes message count, character count, first and last evidence timestamps, partial coverage and working note keys. Existing runs without those fields remain readable. Previews create no transcript copy or schedule. Optional `flow.omittedImages` records the number of images excluded from the scanned chat range. Multiple batches of one range may show the same count. Earlier records need no migration.
+
+Dreams completed from this revision add an optional `flow.reviewAfter` count of eligible flagged entries immediately after publication. The original review ID list records the starting set. Earlier runs have no inferred final count.
+
+The optional project ledger field `olderPercent` defaults to 25. Zero disables relative age. A flow's optional `age` stores the percentage, dated count and ID arrays by time and rank. Older records without age use time only. Optional `extracted` and inconclusive check reason codes describe results without copying evidence. Version scope is derived at read time.
+
+### Dream file checks
+
+The machine-local project schedule ledger may hold `files: {key, provider}` independently of the trigger. The key fingerprints the linked session and directory identity. No existing schedule inherits permission. Dream run metadata records search status, counts, target IDs and relative file ranges. A supported claim can reference its evidence range and content hash in its existing citation options. The ledger stores no file bodies. When access is off, files change or the link is lost, the prior citation cannot reopen the affected text. No migration is required.
+
+Supported Dream Flow file citations may also have a `verifiedAt` ISO timestamp for the successful confirmation. Older records need no migration. The original message or event retains its timestamp. Verification dates never affect rejection matching.
+
+### Project status · 2026-12-27
+
+Dream Flow may replace a project's existing currentState after publication. The optional origin value `dream` identifies the source. The optional asOf date records the newest citing chat timestamp and checkedAt records when Atlas saved it. No extra checkpoint, transcript copy or memory revision is created for status. Old progressCheck, autoProgress and activityBaseline data are inert. Existing progress and closure records remain readable. Large Codex reads use the existing schedule boundary and continuation fields.
+
+### Failed Dream Flow batches
+
+The device-local project schedule file can carry a sibling `resume` record with the failed run ID, ledger version, initial boundary hash, pinned end and batch hash. It carries no message bodies. Only the latest failed tracked batch can use it. Completing or canceling a tracked run clears it. The last successful replay checkpoint stays independent. Optional flow metadata records the original run ID, reuse counts, queued batch count, safe consultation failure code and changed range. Question text is reconstructed from permitted claim references. Raw provider replies stay in the volatile draft cache and are lost when the backend restarts.
+
+### Project Dream Flow schedule
+
+The existing device-local schedule may hold a calendar with a local time, optional weekdays or a single date, and an afterSlot timestamp. Manual and readiness policies need no calendar or migration. The graph run record adds opaque claim IDs, operator states and bounded failure labels. Unsaved claim text stays in process memory and expires with the last-run view or a version change. The schedule, file permissions and consultation opt-out remain device-local.
+
+### 2026-12-28 · Extraction checkpoints
+
+New tracked ranges mark `whole` on the verified range and failed-run receipt. Rebuild `stage.parts` and split Dream `flow.extraction.parts` store ordered fragment counts. The source digest and revision checks still apply. Legacy paused builds, partial continuations and replay receipts preserve their old page boundaries. There is no migration of project memory or raw chat.
+
+## Transfer within the current library
+
+A project transfer rebinds the project memory ledger to the destination graph, including its initialization marker. The local schedule moves within the same library on this machine. Resume caches are cleared. Explicit graph context is cleared. The external project folder stays in place.
+
+Before replacing records, Atlas copies prior library files under `Backups/Before-move-<id>` in the library root and machine-local files under `move-backups/<id>` in desktop configuration. The library backup includes a relative file manifest. Object copies are hash checked. A caught write failure rolls back installed files. A hard process or machine failure can interrupt a multi-file operation. Use the backup to inspect both sides before retrying.

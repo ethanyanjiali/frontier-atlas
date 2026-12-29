@@ -61,3 +61,18 @@ for(const id of ['antigravity','grok-build'])test(id+' sends ACP images with sel
  assert.deepEqual(JSON.parse(result.text),{ok:true});
  await assert.rejects(stat(dir),{code:'ENOENT'});
 });
+
+test('Claude Code reports usage including cached inputs without retaining other response metadata',async()=>{
+ const adapter=subscriptionProvider('claude-code',{runner:async()=>JSON.stringify({result:'ok',
+  usage:{input_tokens:10,cache_creation_input_tokens:25,cache_read_input_tokens:15,output_tokens:3,extra:'private'}})});
+ const response=await adapter.generateText({model:'opus'},{input:'sample',reasoningEffort:'high'});
+ assert.deepEqual(response.usage,{input_tokens:50,output_tokens:3});
+ assert.equal(response.reasoningEffort,'high');
+});
+
+test('Claude Code reports context exhaustion without leaking the diagnostic',async()=>{
+ const adapter=subscriptionProvider('claude-code',{home:'/fixture',runner:async(_bin,_args,{input})=>JSON.stringify(input?
+  {is_error:true,result:'Prompt is too long: private text'}:{loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',subscriptionType:'pro'})});
+ const client=createLlmClient({readConfig:async()=>({provider:'claude-code',model:'fixture'}),providers:{'claude-code':adapter}});
+ await assert.rejects(client.generateText({input:'example'}),err=>err.code==='context-length'&&!err.message.includes('private text'));
+});

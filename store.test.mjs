@@ -109,3 +109,10 @@ test('no-op edits preserve history and a failed disk write leaves memory/disk us
     assert.equal((await new GraphStore(file).init().then(s=>s.read())).revision,1);
   }finally{await rm(folder,{recursive:true,force:true});}
 });
+
+test('opening an existing library never seeds a missing graph',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'atlas-existing-')),file=join(dir,'graph.json');
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ await assert.rejects(new GraphStore(file).init({requireExisting:true}),{code:'ENOENT'});
+ await assert.rejects(readFile(file),{code:'ENOENT'});
+});

@@ -64,7 +64,7 @@ test('missing key, duplicate submit, missing audio and failed chunks never save 
 test('primary audio upload and supplemental audio share the same guarded path',()=>fixture(async({store})=>{
  const audio=await store.put(Readable.from(['local recording']),{title:'Recording',autoSummary:false},{filename:'voice.mp3',mimeType:'audio/mpeg'});
  const item=await store.addSupplement(audio.id,Readable.from(['more']),{filename:'extra.m4a',mimeType:'audio/mp4'});
- const handle=mediaTranscripts({rate:approval.rate,label:approval.label,available:async()=>true,extract:async()=>({text:'Example recording'})},{probe:async()=>720,extract:async(p,s,consume)=>consume(Buffer.from('wav'))});
+ const handle=mediaTranscripts({rate:approval.rate,label:approval.label,available:async()=>true,extract:async()=>({text:'Example recording'})},{probe:async()=>720,extract:async(p,s,consume)=>{await consume(Buffer.from('wav'));await consume(Buffer.from('more'));}});
  await assert.rejects(handle(store,audio.id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',approval),{status:404});
  await handle(store,audio.id,audio.id,approval);
  const {artifact}=await handle(store,audio.id,item.source.attachments[0].key,approval);
@@ -72,4 +72,57 @@ test('primary audio upload and supplemental audio share the same guarded path',(
  const {extractArtifact}=await import('./extract.mjs');
  const context=await extractArtifact(artifact,store.objectPath(audio.id));
  assert.equal(context.basis,'transcript');assert.match(context.text,/Example recording/);
+}));
+
+test('background route returns once accepted, tracks real parts, and finishes once without an open request',()=>fixture(async({store,id,key})=>{
+ const second=Promise.withResolvers(),release=Promise.withResolvers();
+ let calls=0;
+ const service=mediaTranscripts({...approval,available:async()=>true,extract:async()=>{
+  if(++calls===2){second.resolve();await release.promise;}
+  return {text:'private part '+calls};
+ }},{probe:async()=>720,extract:async(p,s,consume)=>{await consume('one');await consume('two');}});
+ const route=artifactRoutes({ready:Promise.resolve(store),transcription:service});
+ const api=createArtifactApi({fetcher:async(path,options)=>{
+  const req=Object.assign(Readable.from([Buffer.from(options.body||'')]),{method:options.method||'GET'});
+  let body;
+  assert.ok(await route(req,{writeHead(status){assert.equal(status,options.method==='POST'?202:200);},end(data){body=JSON.parse(data);}},path));
+  return {ok:true,json:async()=>body};
+ }});
+ const {job}=await api.mediaTranscript(id,key,{...approval,background:true});
+ try{
+  assert.equal(job.status,'transcribing');assert.equal(job.total,2);
+  assert.ok(service.busy(id));assert.equal(service.busy('other'),false);
+  await second.promise;
+  const [active]=await api.transcriptionJobs();
+  assert.equal(active.id,job.id);assert.equal(active.completed,1);
+  assert.doesNotMatch(JSON.stringify(active),/private part/);
+  assert.equal((await store.get(id)).source.attachments.length,1);
+  await assert.rejects(api.mediaTranscript(id,key,{...approval,background:true}),{status:409});
+ }finally{release.resolve();await service.settled();}
+ const [done]=await api.transcriptionJobs();
+ assert.equal(done.status,'completed');assert.equal(done.completed,2);
+ assert.equal(calls,2);assert.equal(service.busy(),false);
+ assert.equal((await store.get(id)).source.attachments.length,2);
+}));
+
+test('failed, missing and interrupted parts never auto-retry, expose private errors or attach partial text',()=>fixture(async({store,id,key})=>{
+ for(const reason of ['short','failure','stop','removed']){
+  let calls=0;
+  const service=mediaTranscripts({...approval,available:async()=>true,extract:async()=>{
+   if(++calls===2)throw Error('private provider data');
+   return {text:'private data'};
+  }},{probe:async()=>720,extract:async(p,s,consume)=>{
+   await consume('one');
+   if(reason==='stop')service.stop();
+   if(reason==='removed')await store.removeSupplement(id,key);
+   if(reason!=='short')await consume('two');
+  }});
+  await service(store,id,key,{...approval,background:true});
+  await service.settled();
+  assert.equal(calls,reason==='failure'?2:1);
+  assert.equal(service.jobs()[0].status,'failed');
+  assert.doesNotMatch(JSON.stringify(service.jobs()),/private/);
+  assert.equal(service.busy(),false);
+  assert.ok(!(await store.get(id)).source.attachments.some(a=>a.transcriptOf));
+ }
 }));

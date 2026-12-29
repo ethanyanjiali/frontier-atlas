@@ -109,3 +109,14 @@ User messages accept up to 100,000 characters. Pending messages share a 200,000-
 2026-12-11 — Mention pickers share the pure row renderer `dist/mention-view.js` and `presentation/mentions.css`: leading type icon, single-line title and right-aligned readable type. @ inserts a query in the composer; typed mentions do not add a redundant search input. Catalogs, keyboard handling and saved references remain host-owned.
 
 The view uses presentation/activity.js pollView to pause refreshes while hidden and reduce polling on battery or in an unfocused window. This only affects display refreshes. Verify with modules/presentation/activity.test.mjs.
+
+Planning validates saved model and effort choices against the active provider catalogue in the composer and before dispatching chat, closure and priority review requests. A stale model falls back to the configured default. Historical messages keep their original model. Run errors expose only fixed recovery guidance.
+
+### Opening Planning
+The first saved-state request uses the shared library loading status. While the index is pending, the task and priority pane remains inert and the archive action stays disabled. This avoids presenting a slow cloud download as an empty plan. A failed read offers Retry. No schema change. Verify with scripts/desktop-planning-smoke.mjs.
+
+### 2026-12-26 · Agent roles and memory access
+
+The default Planning agent uses explicit shared preferences and selected project entries across model changes. Priority matching and closure enrichment have fixed inputs. See [Agents](../agents/README.md) for the contract and tests.
+
+The chat transcript clips its own paint and scrolls in a separate grid row above the composer. The desktop Planning smoke checks the input hit target with a partially scrolled tall message.

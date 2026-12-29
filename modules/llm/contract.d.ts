@@ -1,6 +1,6 @@
 /** Atlas provider API v1: feature modules depend on this service, never a vendor SDK. */
-export type Purpose = 'projects.progress-question' | 'projects.progress-summary' | 'projects.final-analysis' | 'planning.closure' | 'planning.turn' | 'planning.priorityLinks' | 'import.title' | 'import.extract' | 'import.cleanup' | 'import.correct' | 'dashboard.table-plan' | 'dashboard.table-data' | 'dashboard.research-plan' | 'dashboard.research' | 'dashboard.render' | 'dashboard.icon' | 'dashboard.routine' | 'study.images' | 'study.structure' | 'study.turn' | 'artifact.enrich' | 'artifact.read-images' | 'artifact.capture-recovery' | 'artifact.suggest-topics' | 'artifact.research-date' | 'artifact.find-podcast-transcript' | 'artifact.verify-podcast-transcript' | 'journal.title' | 'discussion.title' | 'discussion.turn' | 'graph.icon' | 'understanding.revise' | 'understanding.diagram';
-export interface Model { id:string; label?:string; efforts?:string[]; costTier?:'economy' }
+export type Purpose = 'memory.investigate' | 'memory.rank' | 'memory.reconcile' | 'memory.consolidate' | 'projects.progress-question' | 'projects.progress-summary' | 'projects.final-analysis' | 'planning.closure' | 'planning.turn' | 'planning.priorityLinks' | 'import.title' | 'import.extract' | 'import.cleanup' | 'import.correct' | 'dashboard.table-plan' | 'dashboard.table-data' | 'dashboard.research-plan' | 'dashboard.research' | 'dashboard.render' | 'dashboard.icon' | 'dashboard.routine' | 'study.images' | 'study.structure' | 'study.turn' | 'artifact.enrich' | 'artifact.short-summaries' | 'artifact.read-images' | 'artifact.capture-recovery' | 'artifact.suggest-topics' | 'artifact.research-date' | 'artifact.find-podcast-transcript' | 'artifact.verify-podcast-transcript' | 'journal.title' | 'discussion.title' | 'discussion.turn' | 'graph.icon' | 'understanding.revise' | 'understanding.diagram';
+export interface Model { id:string; label?:string; efforts?:string[]; contextWindow?:number; costTier?:'economy' }
 export interface Activity { id:string; tool:'web_search'|'open_page'|'internal_search'|'internal_read'; status:'running'|'complete'; query?:string; url?:string; sources?:{title:string;url:string}[] }
 export interface AgentPolicy { webSearch:boolean; internalTools:boolean; toolAccess:'all-available'|'none'; instructions:string }
 export interface FollowUp { id:string; text:string; images?:string[]; intent?:string; items?:unknown[]; pills?:unknown[]; bindings?:Record<string,string>; insert?:boolean }
@@ -9,7 +9,7 @@ export interface Config {provider:string;model:string;economyModel?:string;apiKe
 export interface Result {text:string;model:string;provider:string;reasoningEffort?:string;usage?:unknown}
 export interface Adapter {models(config:Config):Promise<Model[]>|Model[];available?(config:Config):Promise<boolean>|boolean;requiresKey?:boolean;defaultEffort?:string;generateText(config:Config,request:Request):Promise<Result>}
 export interface Plugin {createProvider(host:{apiVersion:1}):Promise<ProviderAdapters>|ProviderAdapters}
-export interface ModelService {models():Promise<{provider:string;defaultModel:string;economyModel:string;defaultEffort:string;models:Model[];capabilities:{webSearch:boolean}}>;status():Promise<{configured:boolean;provider:string;model:string}>;generateText(request:Request):Promise<Result>}
+export interface ModelService {models():Promise<{provider:string;configuredOnly?:boolean;defaultModel:string;economyModel:string;defaultEffort:string;models:Model[];capabilities:{webSearch:boolean}}>;status():Promise<{configured:boolean;provider:string;model:string}>;generateText(request:Request):Promise<Result>}
 
 /** Optional third createProvider result. Manifest capture.hosts lists exact hosts. */
 export interface SourcePerson {name?:string;email?:string}
@@ -29,6 +29,8 @@ export interface ProjectSessionRequest extends ProjectAgentRequest {sessionId:st
 export interface ProjectAgent {
  createSession(config:ProjectAgentConfig, request:ProjectAgentRequest & {name:string}):Promise<{sessionId:string}>;
  openSession(config:ProjectAgentConfig, request:ProjectSessionRequest & {contextFile:string;fresh:boolean}):Promise<{sessionId:string;opened:true}>;
+ readMemory?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<{sessionId:string;updatedAt:string;complete:true;messages:Array<{role:'user'|'assistant';text:string;at?:string}>}>;
+ consultMemory?(config:ProjectAgentConfig, request:ProjectSessionRequest & {question:string}):Promise<{sessionId:string;isolated:true;text:string}>;
  checkProgress?(config:ProjectAgentConfig, request:ProjectSessionRequest & {question:string}):Promise<{sessionId:string;text:string}>;
  isRunning?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<boolean>;
  focusSession?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<boolean>;

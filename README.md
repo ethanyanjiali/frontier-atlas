@@ -2,11 +2,13 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
-A local-first AI knowledge workspace with two independent graph presentations, saved sources and entity-owned discussions.
+A local-first AI knowledge workspace with graphs, saved sources, discussions and project memory.
+
+[Download Desktop 2.0.0 for Apple Silicon](https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v2.0.0) · [What’s new](docs/releases/2.0.0.md)
 
 ## Documentation
 
-Start with the [documentation map](docs/README.md), [current feature guide](docs/FEATURES.md), and [provider/platform compatibility](docs/COMPATIBILITY.md). The [demo and article outline](docs/PUBLISHING-GUIDE.md) organizes features into reproducible user journeys. The [December 19 audit](docs/REVIEW-2026-12-19.md) separates verified coverage from remaining release checks. These describe the working tree; they do not imply a new published build.
+Start with the [documentation map](docs/README.md), [current feature guide](docs/FEATURES.md), and [provider/platform compatibility](docs/COMPATIBILITY.md). The [demo and article outline](docs/PUBLISHING-GUIDE.md) organizes features into reproducible user journeys. Read the [memory retrospective](docs/MEMORY-RETROSPECTIVE.md) and [2.0 readiness review](docs/RELEASE-2.0-READINESS.md) for design decisions, verified coverage and open release checks.
 
 ## Desktop app
 
@@ -36,7 +38,8 @@ Open http://127.0.0.1:4173. Requires Node.js 24+. Browser modules are buildless;
 - **Study and Excerpts:** read saved material, ask contextual questions, save personal notes, or explicitly highlight excerpts collected across artifacts.
 - **Planning:** graph-scoped priorities and task sections, shared assistant, linked source pills, context timeline and searchable archive.
 - **Dashboard:** saved visual tiles with conversations and entry-triggered refresh intervals.
-- **Projects:** curate live graph/artifact context for one external Codex, Claude Code, Grok Build, Antigravity or compatible launcher session; focus/resume it and inspect LLM-generated progress. Work files stay in the external workspace.
+- **Projects** can carry context between external agents. Import a supported conversation, connect working notes and use Dream Flow to keep decisions, preferences, procedures, facts and episodes current. Inspect a run before relying on it.
+- **Agents** shows running tasks by role, optional memory access and activity across your projects.
 - **Import & Review:** extract photos/audio into editable drafts, apply glossary corrections, then explicitly save an artifact.
 - **Mobile Reader:** separate read-only iPhone/iPad app for saved graph content and Planning; no mobile assistant or task writes.
 

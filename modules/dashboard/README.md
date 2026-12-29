@@ -118,3 +118,7 @@ A read-only copy of the saved Economy chart fetched eight public series and rend
 2026-12-10: Frame-height messages are handled once by the shared HTML renderer, which checks the originating frame window. Dashboard retains content-sized previews and external-link behavior; Understanding and discussions now reuse the same sizing contract.
 
 The view uses presentation/activity.js pollView to pause refreshes while hidden and reduce polling on battery or in an unfocused window. This only affects display refreshes. Verify with modules/presentation/activity.test.mjs.
+
+### 2026-12-26 · Agent roles and memory access
+
+Directory no longer requests tile assignments. Chat and refresh have separate roles. Research retrieval workers and table requests have no optional memory. See [Agents](../agents/README.md) for the contract and tests.

@@ -8,13 +8,28 @@ import {createAntigravitySession} from './antigravity.mjs';
 import {focusRunningTerminal,runningAgentTerminals} from './terminal-focus.mjs';
 
 export const shellQuote=value=>"'"+String(value).replaceAll("'","'\\''")+"'";
-export function terminalCommand({binary,directory,client,reference,contextFile,fresh=false,prefixArgs=[]}){
- const prompt='Read the Atlas project context at '+contextFile+'. Fetch its live CONTEXT.md before working, review the objective and sources, then help me continue this project. Keep project files in the working folder.';
+export function terminalCommand({binary,directory,client,reference,contextFile,fresh=false,handoff=false,memory=true,prefixArgs=[]}){
+ const prompt='Read the Atlas project context at '+contextFile+'. Check its live revision before working, review the objective and sources, then help me continue this project. Keep project files in the working folder.'+(memory?' Follow the project memory instructions in CONTEXT.md. Read the latest handoff and update STATE.md, DECISIONS.md and PREFERENCES.md as work changes.':'');
  const args=client==='codex'?['resume',reference,'-C',directory]:client==='antigravity'?['--conversation',reference]:[fresh?'--session-id':'--resume',reference];
- if(fresh)args.push(...(client==='antigravity'?['--prompt-interactive',prompt]:[prompt]));
+ if(fresh||handoff)args.push(...(client==='antigravity'?['--prompt-interactive',prompt]:[prompt]));
  return 'cd -- '+shellQuote(directory)+' && exec '+[binary,...prefixArgs,...args].map(shellQuote).join(' ');
 }
-const chooser='on run argv\ntry\nreturn POSIX path of (choose folder with prompt (item 1 of argv))\non error number -128\nreturn ""\nend try\nend run';
+const chooser=`on run argv
+set initialFolder to missing value
+if (count of argv) > 1 then
+ try
+  set initialFolder to (POSIX file (item 2 of argv)) as alias
+ end try
+end if
+try
+ if initialFolder is missing value then
+  return POSIX path of (choose folder with prompt (item 1 of argv))
+ end if
+ return POSIX path of (choose folder with prompt (item 1 of argv) default location initialFolder)
+on error number -128
+ return ""
+end try
+end run`;
 const openTerminal='on run argv\ntell application "Terminal"\nset targetTab to do script (item 1 of argv)\nactivate\nreturn tty of targetTab\nend tell\nend run';
 
 const defaultContextRoot=()=>join(homedir(),'Library','Application Support','frontier-atlas','agent-context');
@@ -68,19 +83,27 @@ export function terminalLauncher({custom,readConfig,runner,resolveBinary,session
    catch(error){for(const restore of undo.reverse())await restore();throw error;}
    return {contextFile:paths[0]};
   },
-  async prepare({client,session,name}){
-   const binary=await executable(client),reference=session&&(session.reference||session.url)?sessionReference(session):null;let directory=session?.directory;
-   if(!directory){const picked=await runner('/usr/bin/osascript',['-e',chooser,'Choose a working folder for '+name],{timeout:180000});if(picked.code!==0)throw Error('Could not choose the project working folder.');directory=picked.stdout.replace(/\r?\n$/,'');if(!directory)return null;}
+  async prepare({client,session,name,directory:workingFolder,suggestedDirectory,folderOnly}){
+   if(folderOnly&&(platform!=='darwin'||(await readConfig()).provider==='debug-disabled'))throw Error('Folder selection unavailable.');
+   const binary=folderOnly?null:await executable(client),reference=session&&(session.reference||session.url)?sessionReference(session):null;let directory=session?.directory||workingFolder;
+   if(!directory){
+    const args=['-e',chooser,'Choose a working folder for '+name];
+    if(suggestedDirectory)args.push(suggestedDirectory);
+    const picked=await runner('/usr/bin/osascript',args,{timeout:180000});
+    if(picked.code!==0)throw Error('Could not choose the project working folder.');
+    directory=picked.stdout.replace(/\r?\n$/,'');
+    if(!directory)return null;
+   }
    if(!isAbsolute(directory))throw Error('Choose an absolute working folder.');directory=await realpath(directory);if(!(await stat(directory)).isDirectory())throw Error('The project working folder is unavailable.');return {client,binary,directory,reference};
   },
-  async create(prepared,name){if(custom)return custom.create(prepared.directory,name);const options={cwd:prepared.directory,name,env,prefixArgs:profile.args||[]};return prepared.client==='codex'?createThread(prepared.binary,options):prepared.client==='antigravity'?createAntigravity(prepared.binary,options):randomUUID();},
-  async open(prepared,session,{markdown,fresh=false}){
+  async create(prepared,name,source){if(custom)return custom.create(prepared.directory,name,source);const options={cwd:prepared.directory,name,env,prefixArgs:profile.args||[]};return prepared.client==='codex'?createThread(prepared.binary,options):prepared.client==='antigravity'?createAntigravity(prepared.binary,options):randomUUID();},
+  async open(prepared,session,{markdown,fresh=false,handoff=false,memory=true}){
    const remembered=contextPaths(session)[0],directory=remembered?dirname(remembered):await mkdtemp(join(await privateRoot(contextRoot),'atlas-agent-context-'));
    if(!remembered)await chmod(directory,0o700);
    const contextFile=remembered||join(directory,'CONTEXT.md');let restore;
    try{restore=await replaceContext(contextFile,markdown,contextRoot);
-    if(custom){await custom.open(session,contextFile,fresh);return {opened:true,contextFile};}
-    const command=terminalCommand({...prepared,reference:session.reference,contextFile,fresh,prefixArgs:profile.args||[]});const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});if(result.code!==0)throw Error('Could not open Terminal. Allow Atlas to control Terminal in macOS Automation settings, then retry.');const key=session.client+':'+session.reference;if(!session.pinned)contexts.set(key,[contextFile]);const tty=result.stdout?.trim();if(/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty||''))starting.set(key,{tty,at:now()});return {opened:true,contextFile};}
+    if(custom){await custom.open(session,contextFile,fresh,handoff);return {opened:true,contextFile};}
+    const command=terminalCommand({...prepared,reference:session.reference,contextFile,fresh,handoff,memory,prefixArgs:profile.args||[]});const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});if(result.code!==0)throw Error('Could not open Terminal. Allow Atlas to control Terminal in macOS Automation settings, then retry.');const key=session.client+':'+session.reference;if(!session.pinned)contexts.set(key,[contextFile]);const tty=result.stdout?.trim();if(/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty||''))starting.set(key,{tty,at:now()});return {opened:true,contextFile};}
    catch(error){if(restore)await restore();if(!remembered)await rm(directory,{recursive:true,force:true});throw error;}
   },
   // Projects replaces live credentials with an offline notice before closing.

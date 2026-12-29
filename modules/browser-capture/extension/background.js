@@ -16,7 +16,11 @@ async function run(tab,mode,selection){if(mode==='updates'){await chrome.tabs.cr
  if(mode==='custom'){const id=crypto.randomUUID();await chrome.storage.session.set({[id]:{url:tab.url,title:tab.title||'',text:selection||''}});await chrome.tabs.create({url:chrome.runtime.getURL('custom.html')+'#'+id});await badge('');return;}
  if(mode==='selection')await saveCustom(chrome,{url:tab.url,title:tab.title||'',text:selection,mode:'selection',files:[]});else await saveMode(chrome,tab,mode);
  await badge('✓');await chrome.action.setTitle({tabId:tab.id,title:'Saved to Atlas. Choose topics in the opened artifact.'});
- }catch(error){if(error.code==='ALREADY_SAVED'){await badge('!');await chrome.action.setTitle({tabId:tab.id,title:'Already saved in Atlas.'}).catch(()=>{});return;}await badge('!');await chrome.action.setTitle({tabId:tab.id,title:'Save failed: '+error.message}).catch(()=>{});await chrome.tabs.create({url:chrome.runtime.getURL('error.html')+'#'+new URLSearchParams({message:error.message})}).catch(()=>{});}finally{active.delete(tab.id);}}
+ }catch(error){
+  if(error.message==='Capture canceled.'){
+   await badge('');await chrome.action.setTitle({tabId:tab.id,title:'Save to Atlas'}).catch(()=>{});return;
+  }
+  if(error.code==='ALREADY_SAVED'){await badge('!');await chrome.action.setTitle({tabId:tab.id,title:'Already saved in Atlas.'}).catch(()=>{});return;}await badge('!');await chrome.action.setTitle({tabId:tab.id,title:'Save failed: '+error.message}).catch(()=>{});await chrome.tabs.create({url:chrome.runtime.getURL('error.html')+'#'+new URLSearchParams({message:error.message})}).catch(()=>{});}finally{active.delete(tab.id);}}
 chrome.action.onClicked.addListener(async tab=>{let mode='auto';try{const defaults=(await chrome.storage.local.get('siteModes')).siteModes||{};mode=defaults[new URL(tab.url).hostname]||'auto';}catch{}await run(tab,mode);});
 chrome.contextMenus.onClicked.addListener(async(info,tab)=>{if(info.menuItemId.startsWith('default-')){try{const host=new URL(tab.url).hostname,siteModes=(await chrome.storage.local.get('siteModes')).siteModes||{};if(!host)return;siteModes[host]=info.menuItemId.slice(8);await chrome.storage.local.set({siteModes});await chrome.action.setTitle({tabId:tab.id,title:'Save to Atlas · '+siteModes[host]+' for '+host});}catch{}return;}await run(tab,info.menuItemId,info.selectionText);});
 

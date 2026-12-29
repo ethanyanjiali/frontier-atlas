@@ -14,7 +14,7 @@ Example manifest:
 
 Entry exports `createProvider({apiVersion})`, returning `{generation,conversation}`. Each adapter implements:
 
-- `models(config) → [{id,label,efforts?:['low','high',…]}]` (no credential data).
+- `models(config) → [{id,label,contextWindow?:number,efforts?:['low','high',…]}]` (no credential data). Report the available context window in tokens when known. Atlas uses it to size extraction requests before calling a provider.
 - `available(config) → boolean` (optional; no billing-producing probes).
 - `defaultEffort` (optional, defaults to `none`).
 - `generateText(config, request) → {text,model,provider,reasoningEffort?,usage?}`.
@@ -89,3 +89,10 @@ API v1 is unchanged. Capture wrappers classify known `code`, HTTP `status`/`stat
 Planning completion overrides normal conversation capabilities. The host fetches the exact links through capture before synthesis. Honor cancellation and toolAccess none. See the private provider kit and feature-compatibility.test.mjs.
 
 Custom Projects protocol — An approved agent manifest with `{"protocol":"custom"}` requires createSession and openSession on the returned agent adapter. Optional status, focus and read-only progress callbacks use a scoped plugin configuration and a cancellation signal. See [the custom CLI kit](../../examples/private-provider/custom-agent/README.md) and custom-agent.test.mjs for the executable fixture and exact-session checks.
+
+### Optional custom project agent history hooks
+A trusted custom agent driver can implement exportHistory(config, {directory, sessionId, signal}) returning {sessionId, messages:[{role:'user'|'assistant',text,at?}],partial?:boolean}. Only export the requested session, oldest first, without credentials, reasoning or tool output. The response identity must match. On the first switch to this agent in a folder, importHistory(config,{directory,name,source:{client,sessionId},signal}) can copy a compatible native history without altering the original and return {sessionId} for the new session. Return {unsupported:true} to use createSession and the Atlas handoff. An import failure aborts the switch. openSession receives handoff:true on a switch. Read the private context file and follow its memory instructions. Never inject into a running terminal. Returning to a previously used client resumes its saved ID without importing again.
+
+Project memory uses API v1 generation with per-request schemas for extraction, assessment, ranking, investigation, reconciliation, synthesis and fidelity checks. Return the configured provider ID. Only explicit capacity codes survive plugin error sanitization for memory requests so the host can split eligible work. See `examples/private-provider/README.md` for transport requirements.
+
+Custom agent drivers can opt into readMemory and consultMemory. Consultations require the reader and an isolated reply. A stateless request over a read-only snapshot is supported. Generation providers alone need no fork API. See the kit's custom-agent guide.

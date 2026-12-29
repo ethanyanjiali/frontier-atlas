@@ -76,3 +76,90 @@ test('completed summaries offer regeneration while pending summaries prevent dup
  assert.doesNotMatch(pending,/data-analyze/);assert.match(pending,/Existing summary/);
  assert.match(summaryView({id:'new'}),/Generate summary/);
 });
+
+test('one enrichment request produces separate full and short summaries, a manual edit invalidates the short one',()=>fixture(async dir=>{
+ const calls=[],shortSummary='Cache reuse cuts time to first token.',summary='The evaluation compares two servers. Prefix caching cuts latency on repeated inputs.';
+ const titles=artifactEnrichment({status:async()=>({configured:true}),generateText:async request=>{
+  calls.push(request);return {...reply,text:JSON.stringify({title:'Cache test',summary,shortSummary,eventDate:null})};
+ }});
+ const store=await new ArtifactStore(dir,{titles}).init();
+ const {id}=await store.text({text:'Cache reuse in the benchmark.',autoTitle:true});
+ await store.settled();
+ assert.equal(calls.length,1);
+ assert.ok(calls[0].jsonSchema.required.includes('shortSummary'));
+ const restored=await new ArtifactStore(dir).init();
+ const saved=await restored.get(id);
+ assert.equal(saved.summary,summary);assert.equal(saved.shortSummary,shortSummary);
+ assert.equal(saved.agentSummaries,undefined);
+ await restored.update(id,{summary:'Manual correction.'});
+ const edited=await restored.get(id);
+ assert.equal(edited.shortSummary,undefined);
+ assert.equal(edited.agentSummaries.brief,'Manual correction.');
+}));
+
+test('overlong generated short summaries fall back locally while retaining the full summary',()=>fixture(async dir=>{
+ const titles=artifactEnrichment({status:async()=>({configured:true}),generateText:async()=>({...reply,text:JSON.stringify({title:'Test',summary:'Useful summary.',shortSummary:'x'.repeat(101)})})});
+ const store=await new ArtifactStore(dir,{titles}).init();
+ const {id}=await store.text({text:'Example.',autoTitle:true});await store.settled();
+ const saved=await store.get(id);
+ assert.equal(saved.summary,'Useful summary.');assert.equal(saved.shortSummary,undefined);
+ assert.equal(saved.agentSummaries.brief,'Useful summary.');
+}));
+
+test('the first summary saves a visible arXiv date even when the model omits it, without browsing again',()=>fixture(async dir=>{
+ const {default:PDFDocument}=await import('pdfkit');
+ const pdf=new PDFDocument(),bytes=[];
+ const complete=new Promise(resolve=>{pdf.on('data',b=>bytes.push(b));pdf.on('end',resolve);});
+ pdf.text('Online scheduling methods').text('arXiv:2306.12345v1 [cs.LG] 7 Jun 2023');
+ pdf.addPage().text('Training uses a wall-clock publication timestamp updated on 2022-11-10.');
+ pdf.end();await complete;
+ let request,research=0,calls=0;
+ const titles=artifactEnrichment({status:async()=>({configured:true}),generateText:async r=>{
+  request=JSON.parse(r.input);calls++;
+  return {...reply,text:JSON.stringify({title:'Methods',summary:'Scheduling methods.',shortSummary:'Scheduling methods.',eventDate:null})};
+ }},{researchDate:async()=>{research++;return null;}});
+ const store=await new ArtifactStore(dir,{titles}).init();
+ const item=await store.put(Readable.from([Buffer.concat(bytes)]),{autoTitle:true},{filename:'paper.pdf',mimeType:'application/pdf',
+  source:{type:'url',originalUrl:'https://arxiv.org/pdf/2306.12345',captureMethod:'arxiv-pdf'}});
+ await store.settled();
+ const saved=await store.get(item.id);
+ assert.equal(calls,1);assert.equal(research,0);
+ assert.equal(saved.summaryGeneration.status,'ready');
+ assert.equal(request.paperPublication.value,'2023-06-07');
+ assert.deepEqual(saved.eventDate,request.paperPublication);
+ assert.equal(saved.eventDate.precision,'day');assert.equal(saved.eventDate.basis,'publication');
+ assert.equal(saved.eventDate.method,'source');assert.match(saved.eventDate.evidence,/2306.12345v1/);
+}));
+
+test('only the first summary and explicit Estimate Date can request date research',()=>fixture(async dir=>{
+ const roles=[],requests=[];
+ let lookups=0;
+ const titles=artifactEnrichment({
+  status:async()=>({configured:true}),
+  generateText:async request=>{
+   requests.push(request);
+   return {...reply,text:JSON.stringify({...JSON.parse(reply.text),eventDate:null})};
+  }
+ },{
+  runTask:(meta,run)=>{roles.push(meta.role);return run();},
+  researchDate:async()=>{lookups++;return null;}
+ });
+ const store=await new ArtifactStore(dir,{titles}).init();
+ const {id}=await store.text({text:'Undated evidence',title:'Title'});
+ await store.settled();
+ assert.equal(lookups,1);
+ assert.ok(requests[0].jsonSchema.properties.eventDate);
+ const before=await store.inspect(id);
+ const reopened=await new ArtifactStore(dir,{titles}).init();
+ await reopened.settled();
+ assert.deepEqual(roles,['summary']);
+ await reopened.analyze(id);await reopened.settled();
+ assert.equal(lookups,1);
+ assert.equal(requests[1].jsonSchema.properties.eventDate,undefined);
+ assert.doesNotMatch(requests[1].instructions,/eventDate/);
+ assert.deepEqual((await reopened.inspect(id)).eventDateGeneration,before.eventDateGeneration);
+ await reopened.estimateDate(id);
+ assert.equal(lookups,2);
+ assert.deepEqual(roles,['summary','summary','dates']);
+ assert.ok(requests[2].jsonSchema.properties.eventDate);
+}));

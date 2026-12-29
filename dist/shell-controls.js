@@ -7,6 +7,8 @@ if(navigation){
  const setExpanded=value=>{navigation.dataset.expanded=String(value);expand.setAttribute('aria-expanded',String(value));expand.setAttribute('aria-label',value?'Collapse navigation':'Expand navigation');expand.title=expand.getAttribute('aria-label');};
  try{setExpanded(localStorage.getItem('atlas.navigation-expanded')==='true');}catch{setExpanded(false);}
  expand.onclick=()=>{const next=navigation.dataset.expanded!=='true';setExpanded(next);try{localStorage.setItem('atlas.navigation-expanded',String(next));}catch{}};navigation.prepend(expand);
+ // Reveal the rail only after its styles and saved layout are ready.
+ navigation.closest('.graph-shell-rail').hidden=false;
  navigation.addEventListener('pointerdown',()=>{navigation.dataset.input='pointer';});
  document.addEventListener('keydown',()=>{navigation.dataset.input='keyboard';},true);
  const theme=document.createElement('button');theme.type='button';theme.className='artifact-float nav-appearance';theme.style.order='7';theme.innerHTML=icon('sun')+'Appearance';theme.title='Appearance';theme.setAttribute('aria-label','Appearance');navigation.append(theme);

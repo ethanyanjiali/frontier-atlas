@@ -1,3 +1,4 @@
+import {generatePlanning} from './provider.mjs';
 import {randomUUID} from 'node:crypto';
 import {applyAction,itemById,stamp,text} from './store.mjs';
 import {HttpError} from '../../lib/http.mjs';
@@ -103,7 +104,7 @@ export class ClosureEnrichment{
   signal.throwIfAborted();
   const state=await this.store.read();
   setStage('provider');
-  const result=await this.conversation.generateText({purpose:'planning.closure',agentPolicy:{webSearch:false,internalTools:false,toolAccess:'none',instructions:''},model:state.model||undefined,reasoningEffort:state.effort||undefined,signal,instructions,input:JSON.stringify({date:stamp(),graphId:this.graphId,item:{id:item.id,title:item.title,status:item.status,summary:item.summary,situation:item.situation,timeline:item.timeline.slice(-12)},completionNote:item.enrichment.note,sources}),jsonSchema:schema,maxOutputTokens:5000});
+  const result=await generatePlanning(this.conversation,{purpose:'planning.closure',agentPolicy:{webSearch:false,internalTools:false,toolAccess:'none',instructions:''},model:state.model||undefined,reasoningEffort:state.effort||undefined,signal,instructions,input:JSON.stringify({date:stamp(),graphId:this.graphId,item:{id:item.id,title:item.title,status:item.status,summary:item.summary,situation:item.situation,timeline:item.timeline.slice(-12)},completionNote:item.enrichment.note,sources}),jsonSchema:schema,maxOutputTokens:5000});
   signal.throwIfAborted();
   setStage('validate');
   let output;try{output=JSON.parse(result.text);}catch{throw new HttpError('The provider returned an invalid context update. Retry.',502);}

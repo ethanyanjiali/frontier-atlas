@@ -1,3 +1,4 @@
+import {syncAgentSummaries} from './agent-summaries.mjs';
 import {repairCapture} from './repair-capture.mjs';
 import {canRecover} from './capture-recovery.mjs';
 import {reviseText,validateText} from './text-content.mjs';
@@ -8,7 +9,7 @@ import {saveCapturedAttachments,removeCapturedAttachments} from './captured-atta
 import {addSupplement,removeSupplement} from './supplements.mjs';
 import {createNote,readNote,writeNote,titleNote} from './note-content.mjs';
 import {suggestionJobs} from './suggestion-jobs.mjs';
-import {eventDate} from './event-date.mjs';
+import {eventDate,needsInitialDate} from './event-date.mjs';
 import {readFile,writeFile,mkdir,rename,unlink} from 'node:fs/promises';
 import {createWriteStream} from 'node:fs';
 import {join} from 'node:path';
@@ -44,7 +45,7 @@ export class ArtifactStore {
     catch(e){if(e.code!=='ENOENT')throw e;this.data={schema:1,revision:0,artifacts:{}};await this.persist(this.data);}
     validateArtifactIndex(this.data);
     if(!resume)return this;
-    let patched=false;
+    let patched=syncAgentSummaries(this.data.artifacts)>0;
     // Retry failures from the former 20 MiB cap once, without blocking startup on models.
     for(const item of Object.values(this.data.artifacts))if(this.titles&&!item.deletedAt&&!item.source.calibre&&item.mimeType==='application/pdf'&&item.size<=FILE_LIMIT&&item.summaryGeneration?.reason==='pdf-too-large'&&!item.pdfExtractionRecoveryVersion){
       item.pdfExtractionRecoveryVersion=1;item.summaryGeneration={status:'pending'};
@@ -55,13 +56,7 @@ export class ArtifactStore {
     const pending=Object.values(this.data.artifacts).filter(item=>item.titleGeneration?.status==='pending'||item.summaryGeneration?.status==='pending');
     for(const item of pending)if(!item.summaryGeneration){item.summaryGeneration={status:'pending'};patched=true;}
     if(patched)await this.persist(this.data);
-    // Provider discovery must never hold the local index (or capture routes) hostage.
-    if(this.titles?.status){
-      const recovery=Promise.resolve().then(()=>this.titles.status()).then(status=>{
-        if(status.configured)for(const item of Object.values(this.data.artifacts))if(!item.deletedAt&&!item.source.calibre&&(!item.eventDateGeneration||(this.titles.dateResearchVersion&&item.eventDateGeneration.researchVersion!==this.titles.dateResearchVersion&&(!item.eventDate||['year','month'].includes(item.eventDate.precision))))&&!item.eventDateManual&&!pending.some(p=>p.id===item.id))this.scheduleTitle(item);
-      }).catch(()=>{}).finally(()=>this.jobs.delete(recovery));
-      this.jobs.add(recovery);
-    }
+    // Resume pending summaries only. A missing or coarse date is never a startup job.
     for(const item of pending)this.scheduleTitle(item);
     for(const item of Object.values(this.data.artifacts))if(item.pdf?.status==='pending'&&this.makePdf)this.schedulePdf(item);
     for(const item of Object.values(this.data.artifacts))if(item.topicSuggestions?.status==='pending')this.suggestionTasks.schedule(item);
@@ -74,6 +69,11 @@ export class ArtifactStore {
   }
   processing(item){return [...(this.activeJobs.has(item.id)||item.summaryGeneration?.status==='pending'||item.titleGeneration?.status==='pending'?['summary']:[]),...(this.dateJobs.has(item.id)?['date']:[]),...(this.suggestionTasks.isPending(item.id)||item.topicSuggestions?.status==='pending'?['topics']:[])];}
   present(item){const processing=this.processing(item);return {...structuredClone(item),...(processing.length?{processing}:{})};}
+  async agentArtifacts(){
+    await this.queue;
+    return Object.values(this.data.artifacts).filter(a=>!a.deletedAt&&a.inboxState!=='pending')
+      .map(a=>({id:a.id,name:a.title||a.filename})).reverse();
+  }
   async all({deleted=false,includeInbox=false}={}){await this.queue;return structuredClone(Object.values(this.data.artifacts).filter(item=>!!item.deletedAt===deleted&&(deleted||includeInbox||item.inboxState!=='pending')).sort((a,b)=>(b.textEditedAt||b.createdAt).localeCompare(a.textEditedAt||a.createdAt)).map(item=>this.present(item)));}
   async get(id){await this.queue;const item=this.data.artifacts[id];if(!item||item.deletedAt)throw new HttpError('Artifact not found.',404);return this.present(item);}
   remove(id){return this.commit(items=>{const item=items[id];if(!item)throw new HttpError('Artifact not found.',404);item.deletedAt??=new Date().toISOString();return item;});}
@@ -88,22 +88,35 @@ export class ArtifactStore {
   }
   objectPath(id){if(!/^[0-9a-f-]{36}$/.test(id))throw new HttpError('Invalid artifact ID.',404);return objectFile(this.directory,this.data?.artifacts[id]?.contentKey||id,this.data?.artifacts[id]?.mimeType);}
   commit(change){
-    const operation=this.queue.then(async()=>{const next=structuredClone(this.data),item=change(next.artifacts);next.revision++;await this.persist(next);this.data=next;return structuredClone(item);});
+    const operation=this.queue.then(async()=>{const next=structuredClone(this.data),item=change(next.artifacts);syncAgentSummaries(next.artifacts,this.data.artifacts);next.revision++;await this.persist(next);this.data=next;return structuredClone(item);});
     this.queue=operation.catch(()=>{});return operation;
   }
   scheduleTitle(item){
     if(item.deletedAt||item.source?.note)return;
     if(this.activeJobs.has(item.id))return;this.activeJobs.add(item.id);
     const job=Promise.resolve().then(async()=>{
+      const includeDate=needsInitialDate(item);
       let generated;
-      try{generated=this.titles?await this.titles.generate(item,this.objectPath(item.id)):{title:item.title,titleGeneration:{status:'fallback',method:'source',reason:'not-configured'},summaryGeneration:{status:'error',reason:'not-configured'}};}
-      catch{generated={title:item.title,titleGeneration:{status:'fallback',method:'source',reason:'provider-unavailable'},summaryGeneration:{status:'error',reason:'provider-unavailable'}};}
+      try{generated=this.titles?await this.titles.generate(item,this.objectPath(item.id),{includeDate}):{title:item.title,titleGeneration:{status:'fallback',method:'source',reason:'not-configured'},summaryGeneration:{status:'error',reason:'not-configured'}};}
+      catch(error){
+        const stopped=error?.code==='agent-stopped';
+        if(stopped&&item.summaryGeneration?.status!=='pending'&&item.titleGeneration?.status!=='pending')return;
+        const reason=stopped?'stopped':'provider-unavailable';
+        generated={title:item.title,titleGeneration:{status:'fallback',method:'source',reason},summaryGeneration:{status:'error',reason}};
+      }
       await this.commit(items=>{
         const current=items[item.id];
         if(!current||current.deletedAt||evidenceKey(current)!==evidenceKey(item))return current;
         if(current?.titleGeneration?.status==='pending'&&current.title===item.title){current.title=generated.title;current.titleGeneration=generated.titleGeneration;}
-        if(current?.summaryGeneration?.status==='pending'){if(generated.summary!==undefined)current.summary=generated.summary;current.summaryGeneration=generated.summaryGeneration||{status:'unavailable',reason:'no-summary-returned'};}
-        if(current&&!current.eventDate&&!current.eventDateManual){if(generated.eventDate!==undefined)current.eventDate=generated.eventDate;current.eventDateGeneration={status:generated.eventDate===undefined?'failed':'ready',model:generated.summaryGeneration?.model,researchVersion:this.titles?.dateResearchVersion||0};}
+        if(current?.summaryGeneration?.status==='pending'){
+          if(generated.summary!==undefined){
+            current.summary=generated.summary;
+            if(generated.shortSummary)current.shortSummary=generated.shortSummary;
+            else delete current.shortSummary;
+          }
+          current.summaryGeneration=generated.summaryGeneration||{status:'unavailable',reason:'no-summary-returned'};
+        }
+        if(includeDate&&!current.eventDate&&!current.eventDateManual&&generated.summaryGeneration?.reason!=='stopped'){if(generated.eventDate!==undefined)current.eventDate=generated.eventDate;current.eventDateGeneration={status:generated.eventDate===undefined?'failed':'ready',model:generated.summaryGeneration?.model,researchVersion:this.titles?.dateResearchVersion||0};}
         if(current)current.updatedAt=new Date().toISOString();
         return current;
       });
@@ -277,5 +290,5 @@ export class ArtifactStore {
     const item=await this.commit(items=>{const record=items[id];record.summaryGeneration={status:'pending'};if(record.titleGeneration?.method!=='manual')record.titleGeneration={status:'pending',method:'source'};if(retryTopics)record.topicSuggestions={status:'pending'};return record;});
     this.scheduleTitle(item);if(retryTopics)this.suggestionTasks.schedule(item);return item;
   }
-  update(id,input){return this.commit(items=>{const item=items[id];if(!item||item.deletedAt)throw new HttpError('Artifact not found.',404);if(input.addNodeIds!==undefined||input.removeNodeIds!==undefined){const add=metadata({nodeIds:input.addNodeIds||[]}).nodeIds,remove=new Set(metadata({nodeIds:input.removeNodeIds||[]}).nodeIds);input={...input,nodeIds:[...new Set([...item.nodeIds,...add])].filter(id=>!remove.has(id))};}const renamed=input.title!==undefined&&input.title!==item.title;Object.assign(item,metadata({...item,...input}));if(input.eventDate!==undefined){item.eventDate=eventDate(input.eventDate,{manual:true});item.eventDateManual=true;}if(input.summary!==undefined){if(typeof input.summary!=='string'||input.summary.length>20000)throw new HttpError('Use a summary of at most 20000 characters.');item.summary=input.summary;item.summaryGeneration={status:'ready',method:'manual',basis:'edited'};}if(renamed)item.titleGeneration={status:'ready',method:'manual'};item.updatedAt=new Date().toISOString();return item;});}
+  update(id,input){return this.commit(items=>{const item=items[id];if(!item||item.deletedAt)throw new HttpError('Artifact not found.',404);if(input.addNodeIds!==undefined||input.removeNodeIds!==undefined){const add=metadata({nodeIds:input.addNodeIds||[]}).nodeIds,remove=new Set(metadata({nodeIds:input.removeNodeIds||[]}).nodeIds);input={...input,nodeIds:[...new Set([...item.nodeIds,...add])].filter(id=>!remove.has(id))};}const renamed=input.title!==undefined&&input.title!==item.title;Object.assign(item,metadata({...item,...input}));if(input.eventDate!==undefined){item.eventDate=eventDate(input.eventDate,{manual:true});item.eventDateManual=true;}if(input.summary!==undefined){if(typeof input.summary!=='string'||input.summary.length>20000)throw new HttpError('Use a summary of at most 20000 characters.');if(input.summary!==item.summary)delete item.shortSummary;item.summary=input.summary;item.summaryGeneration={status:'ready',method:'manual',basis:'edited'};}if(renamed)item.titleGeneration={status:'ready',method:'manual'};item.updatedAt=new Date().toISOString();return item;});}
 }

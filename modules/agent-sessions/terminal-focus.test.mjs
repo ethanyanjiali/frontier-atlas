@@ -81,9 +81,9 @@ test('a second click during Terminal startup focuses its returned TTY; the grace
 
 test('a restarted launcher restores only the private original handoff file, without sending input to the running agent',async t=>{
  const contextRoot=await mkdtemp(join(tmpdir(),'atlas-context-root-'));t.after(()=>rm(contextRoot,{recursive:true,force:true}));let contextFile;
- const original=terminalLauncher({contextRoot,readConfig:async()=>({}),platform:'darwin',runner:async(_b,args)=>{contextFile=args.at(-1).match(/Read the Atlas project context at (.*?)\. Fetch/)[1];return {code:0,stdout:'/dev/ttys001'};}});
+ const original=terminalLauncher({contextRoot,readConfig:async()=>({}),platform:'darwin',runner:async(_b,args)=>{contextFile=args.at(-1).match(/Read the Atlas project context at (.*?)\. Check its live revision/)[1];return {code:0,stdout:'/dev/ttys001'};}});
  await original.open({client:'codex',directory:tmpdir(),binary:'/bin/codex'},{client:'codex',reference:id},{markdown:'Old credential',fresh:true});await original.close();
- const f=runnerFixture({list:'101 s001 /bin/codex',detail:'101 s001 /bin/codex resume '+id+' Read the Atlas project context at '+contextFile+'. Fetch its live CONTEXT.md before working, review the objective and sources.'});
+ const f=runnerFixture({list:'101 s001 /bin/codex',detail:'101 s001 /bin/codex resume '+id+' Read the Atlas project context at '+contextFile+'. Check its live revision before working, review the objective and sources.'});
  const restarted=terminalLauncher({contextRoot,readConfig:async()=>({}),platform:'darwin',runner:f.runner});t.after(()=>restarted.close());
  assert.equal(await restarted.focus({client:'codex',reference:id}),true);assert.deepEqual(await restarted.refreshContext({client:'codex',reference:id},'Fresh credential'),{contextFile});
  assert.equal(await readFile(contextFile,'utf8'),'Fresh credential');assert.equal((await stat(contextFile)).mode&0o777,0o600);

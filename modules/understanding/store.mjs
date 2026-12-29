@@ -13,6 +13,11 @@ export class UnderstandingStore{
  async persist(data){await mkdir(dirname(this.file),{recursive:true});const temp=this.file+'.'+randomUUID()+'.tmp';await writeFile(temp,JSON.stringify(data),{mode:0o600});await rename(temp,this.file);}
  change(fn){const p=this.queue.then(async()=>{const next=structuredClone(this.data),result=fn(next);await this.persist(next);this.data=next;return structuredClone(result);});this.queue=p.catch(()=>{});return p;}
  async get(id){await this.queue;return structuredClone(this.data.documents[id]||blank(id));}
+ settled(){return this.queue;}
+ async hasActiveRun(){
+   await this.settled();
+   return Object.values(this.data.documents).some(item=>item.run?.status==='running');
+ }
  async all(){await this.queue;return structuredClone(Object.values(this.data.documents));}
  update(id,fn){return this.change(data=>{const d=data.documents[id]??=blank(id);fn(d);return d;});}
  start(id,instruction,settings){if(typeof instruction!=='string'||!instruction.trim()||instruction.length>12000)throw new HttpError('Enter instructions up to 12,000 characters.');return this.update(id,d=>{if(d.run?.status==='running')throw new HttpError('A revision is already being prepared.',409);if(settings)d.settings=structuredClone(settings);d.activityAt=new Date().toISOString();d.conversation.push({role:'user',text:instruction,at:new Date().toISOString()});d.run={id:randomUUID(),status:'running',startedAt:d.activityAt,settings:structuredClone(d.settings||{}),baseRevisionId:d.revisions.at(-1)?.id||null};});}

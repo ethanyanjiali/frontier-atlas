@@ -104,6 +104,10 @@
 
 
 .workspace[data-empty="true"]>.details{display:none!important}
+.graph-shell-rail[hidden]{display:none}
+.graph-library-actions .desktop-refresh[aria-busy=true]{opacity:1;color:var(--ui-accent);background:var(--ui-selected);cursor:progress}
+@keyframes atlas-refresh-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.desktop-refresh[aria-busy=true] svg{animation:atlas-refresh-spin 1s linear infinite}}
 .desktop-refresh-notice{position:fixed;z-index:50;bottom:84px;right:24px;max-width:390px;padding:10px 14px;border:1px solid var(--ui-line);border-radius:9px;background:var(--ui-surface);box-shadow:0 3px 16px var(--ui-shadow-color);font-size:12px;line-height:1.5;color:var(--ui-text)}
 
 /* Graph editing lock leaves viewing, discussion and artifact controls available. */

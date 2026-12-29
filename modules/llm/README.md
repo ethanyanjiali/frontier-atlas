@@ -121,3 +121,43 @@ OpenAI Responses uses automatic detail for screenshots. Muse, Claude, Gemini and
 `projects.final-analysis` uses the configured economy generation model with a strict outcome, decisions and followUp schema. It receives bounded saved project evidence and linked output summaries, with no tools or agent session access.
 
 The shared plugin types include an optional ProjectAgent independent of model adapters. Its custom session methods are used by Projects only. The same types ship in the integration kit.
+
+Model catalogues report configuredOnly when a provider has no discovery method. Its default is not an exhaustive list of valid plugin models. Planning preserves explicit overrides in that case.
+
+artifact.enrich requests title, summary, shortSummary and eventDate together. artifact.short-summaries is a separate economy generation purpose for user-initiated batches of saved summaries.
+
+### 2026-12-26 — Memory synthesis
+
+The generation-only purpose `memory.consolidate` requests structured changes referencing input keys. As of 2026-12-27 the default is the configured primary generation model. Memory can supply an explicit catalog model per build or schedule. A caller may bind `expectedProvider` to the reviewed provider ID. The host checks it at configuration read and before dispatch and removes the field from the adapter request. No automatic provider substitution. The memory caller requests no tools, web access or agent operations. Tests in contracts.test.mjs cover the private kit and a provider change during selection. Memory includes the selected model ID in each call and its checkpoint key. Provider endpoints and the underlying releases behind model aliases can change independently.
+
+### Dream usage · 2026-12-27
+
+Memory can pass the supported reasoningEffort alongside a selected model. The Claude Code adapter projects only nonnegative integer input and output token counts from reported usage, including cache reads and writes in input volume. Missing usage stays unknown. No cost or billing inference. Verify with node --test modules/llm/subscription.test.mjs.
+
+### 2026-12-27 · Dream status output
+
+The two progress purposes stay registered for SDK compatibility. Projects no longer invokes them. The memory.consolidate schema can request an overview from cited chat alongside changes and checks. Existing provider selection and effort settings apply.
+
+### Project memory ranking · 2026-12-27
+
+`memory.rank` is a tool-free generation purpose. The host selects a same-provider economy model for candidate and peer handles. It leaves the configured generation model and effort for `memory.consolidate` unchanged. Provider kit types and role checks live in `contracts.test.mjs`.
+
+### Memory investigation · 2026-12-27
+
+`memory.investigate` uses the configured generation model and effort. The Atlas application loop supplies context and previous results on each turn. The response has requested actions and findings with local evidence handles. The model has no native tools. Only the host can execute scoped read-only actions. No provider switch, session resume, unrestricted shell, plugins or web access. See `contracts.test.mjs` and the automatic agent fixture in Memory.
+
+### Cancellation · 2026-12-27
+
+Forward an optional generation abort signal to provider HTTP requests and subscription subprocesses. The caller must still guard publication against a late response. Aborting cannot retract data already sent or guarantee a billing reversal. Verify with the LLM and memory suites.
+
+`memory.rank` can nominate related or opposing project entries and screen other candidates with page-local handles. Screening can use the same provider’s economy model. `memory.consolidate` uses the project model to classify each saved pair after review findings are available. Only potential conflicts reach `memory.reconcile` for a decision with scoped citations. These calls use structured output without tools. Permissions, citations and publication stay in Memory.
+
+### 2026-12-28 · Capacity errors
+
+Adapters report explicit context overflow as `context-length` and recognized output truncation as `output-limit`. The host decides whether a request can be divided safely. Provider diagnostics stay private. Subscription usage limits and timeouts remain separate. See `subscription.test.mjs`.
+
+Project memory uses API v1 generation with per-request schemas for extraction, assessment, ranking, investigation, reconciliation, synthesis and fidelity checks. Return the configured provider ID. Only explicit capacity codes survive plugin error sanitization for memory requests so the host can split eligible work. See `examples/private-provider/README.md` for transport requirements.
+
+### 2026-12-28 · Optional model context metadata
+
+The shared catalog forwards a positive integer `contextWindow` in tokens when the adapter reports it. The Codex adapter reads `context_window` from each visible local model. Other providers and plugins may omit the field. Memory uses the selected model’s value to plan evidence batches. The adapter remains responsible for reporting runtime capacity failures. See model-catalog.test.mjs.

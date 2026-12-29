@@ -1,6 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,appendFile,readFile,rm,symlink} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {dueForCheck,ACTIVITY_COOLDOWN,QUIET_INTERVAL} from '../projects/automatic.mjs';
 import {claudeContinuation} from './claude-continuation.mjs';import {agentSessions} from './index.mjs';
 const old='11111111-2222-4333-8444-555555555555',next='22222222-2222-4333-8444-555555555555',other='33333333-2222-4333-8444-555555555555';
 const turns=(id,n=2)=>Array.from({length:n},(_,i)=>({type:i%2?'assistant':'user',uuid:`aaaaaaaa-2222-4333-8444-${String(i).padStart(12,'0')}`,parentUuid:i?`aaaaaaaa-2222-4333-8444-${String(i-1).padStart(12,'0')}`:null,sessionId:id,cwd:'/fixture/project',message:{content:'Fixture work '+i}}));
@@ -17,12 +16,13 @@ test('activity, read-only report and custom Claude clients use the continuation 
 
 test('native parent rewrites do not hide an otherwise exact continuation',async t=>{const {home,save}=await fixture(t);await save(next,turns(next,4).map(r=>({...r,parentUuid:null})));assert.equal(await claudeContinuation({home})(old),next);});
 
-test('continued conversation growth triggers the existing automatic policy without a manual refresh',async t=>{
+test('a proven continuation preserves the conversation identity and reports its own growth',async t=>{
  const {home,save}=await fixture(t),session={id:'connection',client:'claude-code',reference:old,createdAt:'2026-12-01T00:00:00Z'};
  const initial=agentSessions({home});const base=await initial.activity(session);const rows=turns(next,4);rows.at(-1).message.content='New implementation work. '.repeat(2000);await save(next,rows);
- const continued=agentSessions({home}),activity=await continued.activity(session),now=activity.modifiedAt+QUIET_INTERVAL;
- const project={status:'active',currentSessionId:session.id,sessions:[session],progress:[],currentState:{sessionId:session.id,checkedAt:new Date(now-ACTIVITY_COOLDOWN).toISOString()},activityBaseline:{...base,sessionId:session.id}};
- assert.equal(dueForCheck(project,now,activity),true);project.currentState={...project.currentState,checkedAt:new Date(now-1000).toISOString(),evidence:{sessionId:old}};assert.equal(dueForCheck(project,now,activity),true,'Recover an outdated native checkpoint without waiting another hour');project.currentState.evidence.sessionId=next;assert.equal(dueForCheck(project,now,activity),false,'The recovery exception ends after the first current-session report');assert.equal(dueForCheck(project,now,{...base,modifiedAt:activity.modifiedAt}),false);
+ const continued=agentSessions({home}),activity=await continued.activity(session);
+ assert.equal(activity.nativeSessionId,next);
+ assert.equal(activity.identity,base.identity);
+ assert.ok(activity.bytes>base.bytes);
 });
 
 test('multiple native restarts follow a proven linear continuation chain',async t=>{const {home,save}=await fixture(t);await save(next,turns(next,4));await save(other,turns(other,6));assert.equal(await claudeContinuation({home})(old),other);});

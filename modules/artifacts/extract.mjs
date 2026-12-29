@@ -1,7 +1,9 @@
+import {transcriptContext} from './transcript-context.mjs';
 import {objectFile} from './object-file.mjs';
 import {svgPreview} from './svg-preview.mjs';
 import {join,dirname} from 'node:path';
 import {open,readFile} from 'node:fs/promises';
+import {arxivPublication} from './arxiv.mjs';
 import {Worker} from 'node:worker_threads';
 import {wordFormat,extractWord} from './word.mjs';
 import {sourceContent} from './content.mjs';
@@ -15,13 +17,18 @@ async function pdfText(path,pageStart=1){return new Promise((resolve,reject)=>{
   worker.once('message',value=>value.error?finish(Error(value.error)):finish(null,value));worker.once('error',()=>finish(Error('pdf-unreadable')));worker.once('exit',code=>{if(!done)finish(Error('pdf-unreadable'));});
 });}
 
-export async function extractArtifact(item,path,{maxImages=4,includeImages=true}={}){
+export async function extractArtifact(item,path,{maxImages=4,includeImages=true,forSummary=false}={}){
  if(!Number.isInteger(maxImages)||maxImages<1||maxImages>32)throw Error('Use an image limit from 1 to 32.');
  const result=await extractSingle(item,path,{includeImages});
+ if(item.mimeType==='application/pdf'){
+  const publication=arxivPublication(item.source,result);
+  if(publication)result.paperPublication=publication;
+ }
  const attachments=(item.source?.attachments||[]).filter(a=>!a.reviewEvidence&&!a.calibreEdition);
  if(!attachments.length)return result;
  const isImage=a=>/^image\/(png|jpeg|webp)$/.test(a.mimeType);
  const documents=attachments.filter(a=>!a.mediaKey&&!isImage(a));
+ const transcriptParts=forSummary&&documents.some(a=>a.transcriptOf)?[{file:item,content:result}]:null;
  const budget=Math.max(1000,Math.floor(MAX_CONTEXT_CHARS/(documents.length+1))-400);
  const pieces=['Original: '+item.filename+'\n'+(result.text||'').slice(0,budget)],images=[...(result.images||[])];
  const imageEvidence=[...(result.imageEvidence||[])];
@@ -29,16 +36,24 @@ export async function extractArtifact(item,path,{maxImages=4,includeImages=true}
   if(!includeImages&&isImage(attachment))continue;
   if(isImage(attachment)&&images.length>=maxImages){imageEvidence.push({filename:attachment.filename,status:'omitted',reason:'image-count-limit'});continue;}
   const extra=await extractSingle({...attachment,source:{type:'upload'}},attachment.mimeType==='application/pdf'?objectFile(dirname(dirname(path)),attachment.key,attachment.mimeType):join(dirname(path),attachment.key));
-  if(!attachment.mediaKey&&!isImage(attachment))pieces.push('Attachment: '+attachment.filename+'\n'+(extra.text||'[No text extracted: '+(extra.reason||'unsupported file')+']').slice(0,budget));
+  if(transcriptParts&&documents.includes(attachment))transcriptParts.push({file:attachment,content:extra});
+  else if(!attachment.mediaKey&&!isImage(attachment))pieces.push('Attachment: '+attachment.filename+'\n'+(extra.text||'[No text extracted: '+(extra.reason||'unsupported file')+']').slice(0,budget));
   images.push(...(extra.images||[]));imageEvidence.push(...(extra.imageEvidence||[]));
  }
  const combined={...result,text:documents.length?pieces.join('\n\n').slice(0,MAX_CONTEXT_CHARS):result.text,images:images.slice(0,maxImages),imageEvidence,partial:!!documents.length||!!result.partial||imageEvidence.some(i=>i.status!=='provided')};
+ if(transcriptParts){
+  Object.assign(combined,transcriptContext(transcriptParts,MAX_CONTEXT_CHARS));
+  combined.basis='transcript';
+  combined.partial=combined.inputTruncated||imageEvidence.some(i=>i.status!=='provided')||
+   transcriptParts.some(({file,content})=>content.partial||(!content.text&&!documents.some(a=>a.transcriptOf===(file.key||item.contentKey||item.id))));
+ }
  if(result.reason==='raw-media-deferred'&&documents.some(a=>a.transcriptOf===(item.contentKey||item.id))){
   combined.basis='transcript';delete combined.reason;
  }
  // Chapter offsets belong to the original text, not the prefixed/combined document.
  if(documents.length){
-  if(result.xArticle){
+  if(transcriptParts)delete combined.xArticle;
+  else if(result.xArticle){
    const shift=('Original: '+item.filename+'\n').length;
    const {start,end,tables,bold}=result.xArticle;
    combined.xArticle={start:start+shift,end:Math.min(end,budget)+shift,

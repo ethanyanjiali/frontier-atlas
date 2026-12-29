@@ -270,3 +270,7 @@ The existing per-source preference stores bookHash, passage (UTF-16 block start)
 Structured X Articles use paragraph breaks, source emphasis and embedded tables. On reopen Atlas can add layout metadata to an existing snapshot only when saved text, file digest and content key match. The text hash and all annotation offsets stay unchanged. Detached table cells have no source offsets and cannot anchor annotations. Plain view retains the original text. Regression coverage lives in `x-article.test.mjs`.
 
 New browser-print studies carry sourceCoverage and PDF page counts into the reader. Passage answers use the shared local math renderer, preserving source offsets and raw conversation history.
+
+### 2026-12-26 · Agent roles and memory access
+
+Passage replies use the Study agent assigned to the artifact. All its passages retain independent chat histories. Section and image organization have fixed inputs. See [Agents](../agents/README.md) for the contract and tests.

@@ -3,6 +3,7 @@ import {integrations} from '../integration-settings.js';
 import {renderMarkdown} from '../discussions/vendor/markdown.js';
 import {openExcerpts,mountArtifactExcerpts} from './excerpts.js';
 import {mountPodcastSupplements} from './podcast-supplements.js';
+import {transcriptionJobs} from './transcription-jobs.js';
 import {mountSupplements} from './supplements.js';
 import {filterArtifacts,storeTimelineMarkup} from './timeline.js';
 import {artifactFlags,bindArtifactFlags,displayEventDate,artifactDate,documentDetails} from './presentation.js';
@@ -27,6 +28,21 @@ export function mountArtifactStore({button,api=artifactApi}){
   function releaseDetail(){mountEpoch++;if(!embedded)return;previewToken++;detailHome.append(detail);embedded.status?.remove();embedded=null;}
 
   let artifacts=[],nodes=[],selected=null,selectedNode=null,saving=false,previewToken=0,nodesAvailable=true,suppressClose=false,disposeUpload=null,openingChat=false,detailScroll=0;
+  let refreshTranscripts;
+  const jobs=transcriptionJobs(api,async id=>{
+    document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id}}));
+    if(!isOpen())return;
+    const epoch=mountEpoch;
+    let updated;
+    try{updated=await api.get(id);}catch{return;}
+    if(!isOpen()||epoch!==mountEpoch)return;
+    artifacts=artifacts.map(a=>a.id===id?updated:a);
+    renderList();
+    if(selected===id&&refreshTranscripts?.(updated)){
+      paintSummary(updated);
+      if(summaryPending(updated))watchSummary(id,previewToken);
+    }
+  });
   document.addEventListener('atlas:node-selected',e=>{selectedNode=e.detail?.id||null;});
   const nodeName=id=>nodes.find(n=>n.id===id)?.title||id;
   const nodeLabel=id=>{const n=nodes.find(n=>n.id===id);return n?.parent?nodeName(n.parent)+' › '+n.title:nodeName(id);};
@@ -190,7 +206,7 @@ export function mountArtifactStore({button,api=artifactApi}){
       const action=document.createElement('button');
       action.type='button';action.className='artifact-button artifact-x-thread';action.dataset.editControl='';
       action.ariaLabel=threadSize?'Refresh X thread':threadExpected?'Retry X thread':commentCount?'Refresh X replies':'Fetch X thread or replies';
-      action.title=action.ariaLabel+(threadSize?' and fetch direct replies':'')+' · Last 7 days · Uses X API credits';
+      action.title=action.ariaLabel+(threadSize?' and fetch direct replies':'')+' · Earliest 50 direct replies available in the last 7 days · Uses X API credits';
       action.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M18.7 2h3.4l-7.5 8.6L23.4 22h-6.9l-5.4-7.1L4.9 22H1.5l8-9.2L1 2h7.1l4.9 6.5L18.7 2ZM17.3 20h1.9L7.1 3.9H5.05Z"/></svg>';
       action.onclick=()=>refreshSource(action,true);
       if(threadSize||commentCount)refresh.replaceWith(action);
@@ -236,7 +252,7 @@ export function mountArtifactStore({button,api=artifactApi}){
       api.preview(id).then(data=>{if(token!==previewToken)return;preview.innerHTML=(data.limited?'<p class="artifact-help">Text extracted from saved HTML. Scripts, embedded assets, and original formatting are excluded from this preview.</p>':'')+'<pre></pre>';if(item.mimeType==='text/markdown')preview.innerHTML=renderMarkdown(data.text);else preview.querySelector('pre').textContent=data.text;}).catch(error=>{if(token===previewToken)preview.textContent=error.message;});
     }else preview.innerHTML='<p class="artifact-help">This file is preserved. Download the saved original to view it in an appropriate application.</p>';
     if(item.pdf?.status==='pending'||item.pdf?.status==='error'){const note=document.createElement('p');note.className='artifact-help';note.textContent=item.pdf.status==='pending'?'Creating a local PDF with article images…':'PDF capture failed: '+item.pdf.reason;preview.prepend(note);}
-    mountSupplements({after:preview,item,api,onSaved:async updated=>{artifacts=artifacts.map(a=>a.id===id?updated:a);document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id}}));if(selected===id)await showArtifact(id);}});
+    refreshTranscripts=mountSupplements({after:preview,item,api,jobs,onSaved:async updated=>{artifacts=artifacts.map(a=>a.id===id?updated:a);document.dispatchEvent(new CustomEvent('atlas:artifact-changed',{detail:{id}}));if(selected===id)await showArtifact(id);}});
     $('.artifact-detail').scrollTop=0;if(isOpen()&&!openingChat)document.dispatchEvent(new CustomEvent('atlas:artifact-shown',{detail:{id:item.id,title:item.title}}));
   }
   button.onclick=async()=>{const loadVersion=++mountEpoch;

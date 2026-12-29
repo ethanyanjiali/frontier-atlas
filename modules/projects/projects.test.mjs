@@ -21,7 +21,7 @@ test('agent capability denies other sources/origins, supports attributed checkpo
  assert.equal((await bridgeCall(b,'/sources')).body.sources.length,2);assert.equal((await bridgeCall(b,'/source?type=artifact&id=unlinked')).status,403);assert.equal((await bridgeCall(b,'/context',{origin:'https://evil.test'})).status,403);assert.equal((await bridgeCall(b,'/context',{host:'evil.test'})).status,403);assert.equal((await bridgeCall(b,'/context',{token:'wrong'})).status,401);
  assert.equal((await bridgeCall(b,'/progress',{method:'POST',body:{text:'Finished draft',status:'completed'}})).status,201);const saved=await service.store.get(p.id);assert.equal(saved.status,'active');assert.equal(saved.progress[0].sessionId,p.currentSessionId);assert.equal((await bridgeCall(b,'/projects',{method:'POST',body:{name:'No'}})).status,404);await service.revoke(p.id);assert.equal((await bridgeCall(b,'/context')).status,401);
 });
-test('handoff describes summaries, scope, file retrieval, status and truthful session capabilities',()=>{const p={...project(),name:'Resume',objective:'Write my resume',status:'active',id:'project'},c=resolveContext(p,catalog());const md=contextMarkdown(p,c,{url:'http://127.0.0.1:1234',token:'fixture',expiresAt:'2026-12-11'});assert.match(md,/Existing summary direct/);assert.match(md,/original.pdf/);assert.match(md,/POST \/progress/);assert.match(md,/Keep drafts, code and output files in your external workspace/);assert.doesNotMatch(md,/unlinked/);});
+test('handoff describes summaries, scope, file retrieval, status and truthful session capabilities',()=>{const p={...project(),name:'Resume',objective:'Write my resume',status:'active',id:'project'},c=resolveContext(p,catalog());const md=contextMarkdown(p,c,{url:'http://127.0.0.1:1234',token:'fixture',expiresAt:'2026-12-11'});assert.match(md,/Existing summary direct/);assert.doesNotMatch(md,/original.pdf/);assert.equal(contextMarkdown(p,c),md.replaceAll('http://127.0.0.1:1234','ATLAS_URL').replaceAll('fixture','PROJECT_TOKEN').replaceAll('2026-12-11','CONNECTION_EXPIRY'));assert.match(md,/POST \/progress/);assert.match(md,/Keep drafts, code and output files in your external workspace/);assert.doesNotMatch(md,/unlinked/);});
 test('invalid existing project data is not overwritten',async t=>{const {directory}=await fixture(t);const path=join(directory,'projects.json');await writeFile(path,'broken JSON');await assert.rejects(new ProjectStore(directory).init());assert.equal(await readFile(path,'utf8'),'broken JSON');});
 
 test('one handoff discovers newly selected branches and new or changed artifacts throughout the session',async t=>{
@@ -46,6 +46,10 @@ test('one handoff discovers newly selected branches and new or changed artifacts
  const ids=[];let offset=0;
  do{const page=(await get('/sources?limit=2&offset='+offset)).body;ids.push(...page.sources.map(s=>s.id));offset=page.nextOffset;}while(offset!==null);
  for(const id of ['roadmap','benchmark','highlights']){assert.ok(ids.includes(id));assert.equal((await get('/source?type=artifact&id='+id)).body.text,'Evidence '+id);}
+ const exact=(await get('/sources?type=artifact&id=benchmark')).body;
+ assert.deepEqual(exact.sources.map(s=>s.id),['benchmark']);
+ assert.equal(exact.sources[0].files[0].name,'original.pdf');
+ assert.equal((await get('/sources?type=node&id=benchmark')).body.total,0);
  const prior=(await get('/context')).body.revision;
  c.artifacts.find(a=>a.id==='benchmark').summary='Revised decode analysis';setCatalog(c);
  assert.match((await get('/context.md')).body,/Revised decode analysis/);assert.notEqual((await get('/context')).body.revision,prior);
@@ -99,9 +103,9 @@ test('replacing a connection immediately revokes the old session capability',asy
 
 test('live document preview follows selections and current sources without creating a handoff or writing state',async t=>{
  const {service,setCatalog,setWritable}=await fixture(t);let p=await service.create({name:'Preview',objective:'Use selected evidence'});p=await service.update(p.id,{version:p.version,scope:[{type:'node',id:'root',descendants:true}]});const before=await readFile(service.store.file,'utf8');setWritable(false);
- const first=await service.preview(p.id);assert.equal(first.filename,'CONTEXT.md');assert.equal(first.credentialsIncluded,false);assert.match(first.markdown,/Include root .*with subtopics/);assert.match(first.markdown,/Existing summary nested/);assert.match(first.markdown,/PROJECT_TOKEN/);assert.equal(service.bridge.server,undefined);assert.equal(service.bridge.tokens.size,0);
- const data=catalog();data.nodes[0].title='Renamed branch';data.artifacts[0].summary='New verified evidence';data.artifacts[0].files.push({key:'notes',name:'new-notes.txt'});setCatalog(data);const next=await service.preview(p.id);assert.notEqual(next.revision,first.revision);assert.match(next.markdown,/Renamed branch/);assert.match(next.markdown,/New verified evidence/);assert.match(next.markdown,/new-notes.txt/);assert.equal(await readFile(service.store.file,'utf8'),before);
- setWritable(true);p=await service.update(p.id,{version:p.version,scope:[{type:'node',id:'root',descendants:false}],excluded:[{type:'artifact',id:'direct'}]});const narrowed=await service.preview(p.id);assert.match(narrowed.markdown,/this topic only/);assert.match(narrowed.markdown,/Exclude direct/);assert.doesNotMatch(narrowed.markdown,/New verified evidence|Existing summary nested/);
+ const first=await service.preview(p.id);assert.equal(first.filename,'CONTEXT.md');assert.equal(first.credentialsIncluded,false);assert.match(first.markdown,/★ root \[node:root\]/);assert.match(first.markdown,/Existing summary nested/);assert.match(first.markdown,/PROJECT_TOKEN/);assert.equal(service.bridge.server,undefined);assert.equal(service.bridge.tokens.size,0);
+ const data=catalog();data.nodes[0].title='Renamed branch';data.artifacts[0].summary='New verified evidence';data.artifacts[0].files.push({key:'notes',name:'new-notes.txt'});setCatalog(data);const next=await service.preview(p.id);assert.notEqual(next.revision,first.revision);assert.match(next.markdown,/Renamed branch/);assert.match(next.markdown,/New verified evidence/);assert.doesNotMatch(next.markdown,/new-notes.txt/);assert.equal(await readFile(service.store.file,'utf8'),before);
+ setWritable(true);p=await service.update(p.id,{version:p.version,scope:[{type:'node',id:'root',descendants:false}],excluded:[{type:'artifact',id:'direct'}]});const narrowed=await service.preview(p.id);assert.match(narrowed.markdown,/1 selection, 1 exclusion/);assert.doesNotMatch(narrowed.markdown,/\[artifact:direct\]|\[node:child\]/);assert.doesNotMatch(narrowed.markdown,/New verified evidence|Existing summary nested/);
 });
 test('the existing agent connection serves live Markdown and source revisions without rotating its token',async t=>{
  const {service,setCatalog}=await fixture(t);let p=await service.create({name:'Live handoff'});p=await service.update(p.id,{version:p.version,scope:project().scope});p=await service.addSession(p.id,{version:p.version,client:'codex',reference:'session'});
@@ -110,4 +114,57 @@ test('the existing agent connection serves live Markdown and source revisions wi
  const updated=await bridgeCall(b,'/context.md');assert.match(updated.body,/Updated source/);assert.match(updated.body,/GET \/context.md/);assert.match(updated.body,/re-read changed sources/);assert.notEqual((await bridgeCall(b,'/sources')).body.sources.find(s=>s.id==='direct').revision,prior);assert.equal(b.tokens.size,1);
  await service.preview(p.id);assert.equal(b.tokens.size,1);p=await service.store.get(p.id);await service.update(p.id,{version:p.version,excluded:[{type:'artifact',id:'direct'}]});assert.doesNotMatch((await bridgeCall(b,'/context.md')).body,/Updated source/);assert.equal((await bridgeCall(b,'/source?type=artifact&id=direct')).status,403);
  await service.revoke(p.id);assert.equal((await bridgeCall(b,'/context.md')).status,401);
+});
+
+test('handoff uses scoped cached excerpts without changing revisions or sending metadata up front',()=>{
+ const p=project(),c=catalog(),a=c.artifacts[0];
+ Object.assign(a,{topicPaths:['hidden-path'],summaryStatus:'hidden-status',eventDate:'hidden-date',coverage:'hidden-coverage',originalUrl:'https://hidden.example',contentRevision:'hidden-hash'});
+ const before=resolveContext(p,c);
+ c.agentSummaries=new Map(c.artifacts.map(s=>[s.id,{brief:'Brief '+s.id,recommended:'Extended '+s.id}]));
+ const context=resolveContext(p,c);
+ assert.equal(context.revision,before.revision);
+ assert.deepEqual([...context.agentSummaries.keys()],['direct']);
+ const md=contextMarkdown(p,context,{token:'fixture'});
+ assert.match(md,/Brief direct/);
+ assert.doesNotMatch(md,/hidden-|hidden\.example|original\.pdf|Extended direct|Existing summary direct/);
+ assert.equal(sourcePage(context,{id:a.id}).sources[0].originalUrl,a.originalUrl);
+ p.scope.push({type:'artifact',id:a.id});
+ const updated=contextMarkdown(p,resolveContext(p,c),{token:'fixture'});
+ assert.match(updated,/★ direct \[artifact:direct\] — Extended direct/);
+ assert.equal(updated.split('[artifact:direct]').length,2);
+});
+
+test('saved list, details and sources can load during connection restore, mutations wait',async t=>{
+ const {service}=await fixture(t);
+ const project=await service.create({name:'Restoring'});
+ const gate=Promise.withResolvers();
+ const route=projectRoutes({ready:gate.promise,readIndex:async()=>{await service.indexReady;return service;}});
+ const base='/api/projects',detail=base+'/'+project.id;
+ async function request(url,patch){
+  const req=Readable.from(patch?[JSON.stringify(patch)]:[]);
+  req.method=patch?'PATCH':'GET';req.url=url;
+  let result;
+  await route(req,{writeHead(code){assert.equal(code,200);},end(body){result=JSON.parse(body);}},url);
+  return result;
+ }
+ assert.equal((await request(base)).projects[0].id,project.id);
+ assert.equal((await request(detail)).project.name,'Restoring');
+ assert.deepEqual((await request(detail+'/sources')).sources,[]);
+ const change=request(detail,{version:project.version,name:'Ready'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal((await service.store.get(project.id)).name,'Restoring');
+ gate.resolve(service);await change;
+ assert.equal((await service.store.get(project.id)).name,'Ready');
+});
+
+test('agent handoffs distinguish authorship, reading and familiarity without implying agreement',()=>{
+ const p={...project(),name:'Reading',objective:'Research',id:'example',status:'active'},c=catalog();
+ c.artifacts.push({...artifact('written',['root']),authoredByUser:true},{...artifact('reviewed',['root']),read:true});
+ const ctx=resolveContext(p,c);
+ assert.deepEqual(ctx.sources.filter(s=>s.type==='artifact').map(s=>s.id),['written','reviewed','direct']);
+ const md=contextMarkdown(p,ctx,{url:'http://127.0.0.1:1234',token:'test',expiresAt:'2027'});
+ assert.match(md,/\[My writing\] ★ written/);
+ assert.match(md,/\[Marked read\] ★ reviewed/);
+ assert.match(md,/\[Not marked read\] direct/);
+ assert.match(md,/never endorsement/);
 });

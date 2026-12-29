@@ -1,3 +1,4 @@
+import {assets} from './lib/assets.mjs';
 import {execFileSync} from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +9,9 @@ import {fileURLToPath} from 'node:url';
 const root=dirname(fileURLToPath(import.meta.url));
 async function sources(directory){const out=[];for(const entry of await readdir(resolve(root,directory),{withFileTypes:true})){const path=directory+'/'+entry.name;if(entry.isDirectory())out.push(...await sources(path));else if(/\.(?:mjs|js)$/.test(path)&&!path.endsWith('.test.mjs'))out.push(path);}return out;}
 function owner(path){
+ if(path.startsWith('modules/agents/')||path.startsWith('dist/agents/'))return 'agents';
+ if(path.startsWith('modules/embeddings/'))return 'embeddings';
+ if(path.startsWith('modules/memory/'))return 'memory';
  if(path.startsWith('modules/presentation/')||path.startsWith('dist/presentation/'))return 'presentation';
  if(path==='test/calibre-fixture.mjs')return 'testFixture'; // Disposable catalogue and Study for the isolated Calibre probe.
  if(path==='test/pdf-type3-fixture.mjs')return 'testFixture'; // Synthetic PDF bytes for isolated native probes; never a production dependency.
@@ -41,14 +45,14 @@ function owner(path){
   if(path.startsWith('modules/llm/'))return 'llm';
   if(path.startsWith('modules/release/')||path.startsWith('scripts/')||path.startsWith('dist/server/'))return 'release';
   if(path.startsWith('modules/graph/')||['store.mjs','seed.mjs','dist/app.js','dist/graph-camera.js','dist/graph-codebase.js','dist/graph-codebase-link.js','dist/graph-search.js','dist/graph-icons.js','dist/graph-view.js','dist/graph-drag.js','dist/graph-map.js','dist/graph-map-worker.js','dist/graph-layout-session.js','dist/graph-map-render.js','dist/graph-tiles.js','dist/graph-tiles-render.js','dist/graph-mind.js','dist/graph-compact.js','dist/graph-radial.js','dist/graph-city.js','dist/graph-theme.js'].includes(path))return 'graph';
-  if(path==='dist/mention-view.js'||path==='dist/integration-settings.js'||path==='dist/codeviz-integration.js'||path==='dist/html-visual.js'||path==='dist/page-routes.js'||path==='dist/portable-state.js')return 'http';
+  if(path==='dist/mention-view.js'||path==='dist/integration-settings.js'||path==='dist/codeviz-integration.js'||path==='dist/html-visual.js'||path==='dist/page-routes.js'||path==='dist/writing-drafts.js'||path==='dist/portable-state.js')return 'http';
   if(path.startsWith('modules/library/')||path.startsWith('dist/library/'))return 'library';
   if(path.startsWith('modules/workspace/')||path==='dist/navigation.js'||path==='dist/panel-layout.js'||path==='dist/shell-controls.js')return 'workspace';
   if(path.startsWith('lib/'))return 'http';
   if(path==='server.mjs'||path.startsWith('desktop/')||path==='dist/desktop-settings.js')return 'composition';
   return null;
 }
-const allowed={presentation:new Set(['presentation']),agentSessions:new Set(['agentSessions']),projects:new Set(['projects','http']),planning:new Set(['planning','http']),importReview:new Set(['importReview','http']),dashboard:new Set(['dashboard','http']),studies:new Set(['studies','http']),notes:new Set(['notes','http']),updates:new Set(['updates']),inbox:new Set(['inbox','http']),desktopProbe:new Set(['testFixture','importReview','composition','desktop','llm','studies','discussions','dashboard','planning','projects','http']),desktop:new Set(['desktop']),plugins:new Set(['plugins','http']),library:new Set(['library','graph','artifacts','http']),understanding:new Set(['understanding','http']),revision:new Set(['revision','http']),recent:new Set(['recent','understanding','http']),capture:new Set(['capture']),conversation:new Set(['conversation','llm','http']),discussions:new Set(['discussions','http']),graph:new Set(['graph','http']),artifacts:new Set(['artifacts','http']),llm:new Set(['llm','http']),workspace:new Set(['workspace','http']),http:new Set(['http']),release:new Set(['release','graph','artifacts','library','http'])};
+const allowed={embeddings:new Set(['embeddings']),agents:new Set(['agents','http']),memory:new Set(['memory','http']),presentation:new Set(['presentation']),agentSessions:new Set(['agentSessions']),projects:new Set(['projects','http']),planning:new Set(['planning','http']),importReview:new Set(['importReview','http']),dashboard:new Set(['dashboard','http']),studies:new Set(['studies','http']),notes:new Set(['notes','http']),updates:new Set(['updates']),inbox:new Set(['inbox','http']),desktopProbe:new Set(['testFixture','importReview','composition','desktop','llm','studies','discussions','dashboard','planning','projects','http']),desktop:new Set(['desktop']),plugins:new Set(['plugins','http']),library:new Set(['library','graph','artifacts','http']),understanding:new Set(['understanding','http']),revision:new Set(['revision','http']),recent:new Set(['recent','understanding','http']),capture:new Set(['capture']),conversation:new Set(['conversation','llm','http']),discussions:new Set(['discussions','http']),graph:new Set(['graph','http']),artifacts:new Set(['artifacts','http']),llm:new Set(['llm','http']),workspace:new Set(['workspace','http']),http:new Set(['http']),release:new Set(['release','graph','artifacts','library','http'])};
 function dependencyPath(file,specifier){
   const path=specifier.split(/[?#]/,1)[0];
   if(file.startsWith('dist/')&&path.startsWith('/')&&!path.startsWith('//'))return relative(root,resolve(root,'dist','.'+path));
@@ -72,6 +76,16 @@ test('browser absolute and cache-versioned imports cannot bypass dependency boun
     assert.equal(dependency,'dist/artifacts/index.js');assert.equal(allowed.projects.has(owner(dependency)),false);
   }
 });
+test('each local browser import resolves to a served JavaScript asset',async()=>{
+  for(const [url,[file,type]] of assets){
+    if(!type.includes('javascript')||file.includes('/vendor/'))continue;
+    const source=await readFile(resolve(root,'dist',file),'utf8');
+    for(const [,specifier] of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)['"]([./][^'"]+)['"]/g)){
+      const dependency=new URL(specifier,'http://local'+url).pathname;
+      assert.ok(assets.get(dependency)?.[1].includes('javascript'),url+' imports an unserved script '+dependency);
+    }
+  }
+});
 test('feature dependencies remain behind declared module boundaries',async()=>{
   const files=['store.mjs','seed.mjs',...await sources('modules'),...(await sources('dist')).filter(p=>!p.startsWith('dist/server/')&&!p.startsWith('dist/discussions/vendor/')),...await sources('lib'),...await sources('scripts')];
   for(const file of files){
@@ -82,14 +96,17 @@ test('feature dependencies remain behind declared module boundaries',async()=>{
       const dependency=dependencyPath(file,specifier);
       if(dependency===null){if(file.startsWith('dist/'))assert.ok(!specifier.startsWith('node:'),`${file} cannot import a server runtime`);continue;}
       const to=owner(dependency);
-      if(file.startsWith('dist/')&&['dist/presentation/icons.js','dist/presentation/theme.js','dist/presentation/activity.js'].includes(dependency))continue; // Public presentation-only entry points; no feature state access.
+      if(file.startsWith('dist/')&&['dist/presentation/icons.js','dist/presentation/entry.js','dist/presentation/theme.js','dist/presentation/activity.js'].includes(dependency))continue; // Public presentation-only entry points; no feature state access.
       assert.ok(to,`${file} imports an unregistered module: ${dependency}`);
       if(file==='scripts/desktop-codebase-smoke.mjs'&&['store.mjs','modules/graph/codebase.mjs','modules/library/state.mjs','modules/library/read-only.mjs'].includes(dependency))continue; // Isolated public graph/preferences/navigation integration.
-      if(file==='scripts/desktop-projects-smoke.mjs'&&dependency==='modules/library/state.mjs')continue; // Real public preferences persistence in the Projects integration probe.
+      if(['scripts/desktop-notes-smoke.mjs','scripts/desktop-writing-smoke.mjs'].includes(file)&&dependency==='modules/library/writing-drafts.mjs')continue; // Exercise the shared draft API with a temporary graph.
+      if(file==='scripts/desktop-tiles-startup-smoke.mjs'&&['modules/library/location.mjs','dist/graph-layout-session.js'].includes(dependency))continue; // Disposable library with an existing tile layout.
+      if(file==='scripts/desktop-projects-smoke.mjs'&&['modules/library/state.mjs','modules/memory/index.mjs','modules/agents/index.mjs'].includes(dependency))continue; // Real preferences and memory in the isolated Projects probe.
       if(file==='scripts/desktop-study-sources-smoke.mjs'&&['modules/artifacts/study-source.mjs','modules/artifacts/routes.mjs'].includes(dependency))continue; // Isolated integration of public PDF-source and page interfaces.
       if(file==='dist/dashboard/index.js'&&dependency==='dist/discussions/index.js')continue; // Public injected chat component only.
       if(file==='modules/desktop-release/install.mjs'&&dependency==='modules/desktop/app-bundle.mjs')continue; // Shared verified bundle-copy contract.
       if(file==='dist/projects/view.js'&&dependency==='dist/discussions/message-view.js')continue; // Public safe Markdown renderer for project timeline.
+      if(file==='dist/desktop-settings.js'&&dependency==='dist/agents/host.js')continue; // Agents presentation.
       if(file==='dist/desktop-settings.js'&&dependency==='dist/projects/host.js')continue; // Public Projects presentation.
       if(file==='dist/desktop-settings.js'&&dependency==='dist/planning/host.js')continue; // Public Planning presentation.
       if(file==='dist/planning/index.js'&&['dist/discussions/message-view.js','dist/discussions/model-controls.js'].includes(dependency))continue; // Shared safe message renderer only.

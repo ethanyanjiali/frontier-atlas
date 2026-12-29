@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {createLibrary} from './location.mjs';import {listGraphs,addGraph} from './catalog.mjs';import {atlasPaths} from '../../lib/storage-paths.mjs';
+import {createLibrary} from './location.mjs';import {listGraphs,addGraph,registeredGraphs} from './catalog.mjs';import {atlasPaths} from '../../lib/storage-paths.mjs';
 test('new graph has independent identity and stores, preserves existing library bytes and default',async()=>{
  const temp=await mkdtemp(join(tmpdir(),'atlas-catalog-'));
  try{
@@ -25,6 +25,7 @@ test('central-node rename repairs stale catalog labels without moving graph stor
   const {GraphStore}=await import('../../store.mjs');const {defaultIcon}=await import('../../dist/graph-icons.js');
   const {location}=await createLibrary(temp,'My knowledge'),paths=await atlasPaths('',{config:{dataRoot:location.path}}),before=JSON.parse(await readFile(join(location.path,'atlas.json'))),store=await new GraphStore(paths.graph).init();
   const original=await store.read();await store.rename('world',{title:'Technology'});
+  assert.equal((await registeredGraphs(location)).graphs[0].name,before.graphs[0].name);
   const catalog=await listGraphs(location);assert.equal(catalog.graphs[0].name,'Technology');assert.equal(defaultIcon(catalog.graphs[0].name),'chip');assert.equal((await store.read()).nodes[0].icon,'chip');
   const saved=JSON.parse(await readFile(join(location.path,'atlas.json')));assert.equal(saved.graphs[0].name,'Technology');assert.equal(saved.graphs[0].directory,before.graphs[0].directory);assert.equal(saved.graphs[0].id,before.graphs[0].id);assert.equal(saved.libraryId,before.libraryId);
   assert.equal((await atlasPaths('',{config:{dataRoot:location.path}})).graph,paths.graph);

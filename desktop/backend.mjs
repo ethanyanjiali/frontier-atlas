@@ -29,9 +29,9 @@ process.parentPort.on('message',async({data})=>{
      const config=providerConfig({...settings,provider:approved.id},secrets);
      agentClients.push({...plugin.agent,config:{settings:config.settings,credentials:config.credentials}});
     }}catch{/* Unavailable launchers cannot replace an installed client or stop graph startup. */}}
-   instance=await startAtlas({sourceIntegrations,agentClients,port,graphId:settings.graphId,configDirectory,accessToken:token,readConfig:async()=>debug?{provider:'debug-disabled',model:''}:providerConfig(settings,secrets),readTranscriptionKey:async()=>debug?'':secrets['capture:transcriptionToken']||'',readXToken:async()=>debug?'':secrets['capture:xToken']||'',readSourceTokens:async()=>debug?{}:{github:secrets['capture:githubToken']||'',slack:secrets['capture:slackToken']||''},generationProviders:debug?{}:generation,conversationProviders:debug?{}:conversation});
+   instance=await startAtlas({memorySearch:debug?{mode:'keywords'}:{mode:settings.memoryEmbedding,key:secrets['capture:embeddingToken']},sourceIntegrations,agentClients,port,graphId:settings.graphId,configDirectory,accessToken:token,readConfig:async()=>debug?{provider:'debug-disabled',model:''}:providerConfig(settings,secrets),readTranscriptionKey:async()=>debug?'':secrets['capture:transcriptionToken']||'',readXToken:async()=>debug?'':secrets['capture:xToken']||'',readSourceTokens:async()=>debug?{}:{github:secrets['capture:githubToken']||'',slack:secrets['capture:slackToken']||''},generationProviders:debug?{}:generation,conversationProviders:debug?{}:conversation});
    process.parentPort.postMessage({type:'ready',url:instance.url});
-  }else if(data.type==='busy')process.parentPort.postMessage({type:'busy',requestId:data.requestId,busy:await instance?.busy()});
+  }else if(data.type==='busy')process.parentPort.postMessage({type:'busy',requestId:data.requestId,busy:data.agentsOnly?!!instance?.agentActive?.():await instance?.busy()});
   else if(data.type==='stop'){if(data.interrupt)instance?.interrupt();await instance?.close();process.exit(0);}
  }catch(error){process.parentPort.postMessage({type:'error',message:error.code==='EADDRINUSE'?'Could not allocate a local backend port. Try opening Atlas again.':String(error.message).slice(0,300)});}
 });

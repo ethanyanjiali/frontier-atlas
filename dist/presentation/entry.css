@@ -1,0 +1,21 @@
+.entry-line{display:flex;align-items:flex-start;gap:12px}
+.entry-copy{flex:1;min-width:0;overflow-wrap:anywhere}
+.entry-body{font-size:16px;line-height:1.55;white-space:pre-wrap}
+.entry-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:13px;line-height:1.5;color:var(--ui-secondary);margin-top:5px}
+button.entry-more{display:grid;place-items:center;padding:0;width:36px;min-height:34px;border:none;color:var(--ui-secondary);background:transparent;flex:none}
+button.entry-more:is(:hover,:focus-visible){background:var(--ui-soft);color:var(--ui-text)}
+.entry-menu{position:fixed;inset:auto;margin:0;background:var(--ui-raised);padding:5px;border:1px solid var(--ui-line);border-radius:12px;box-shadow:var(--ui-shadow);width:min(215px,90vw);max-height:calc(100vh - 24px);overflow:auto}
+.entry-menu button{display:block;text-align:left;width:100%;border:0;background:transparent;color:var(--ui-text);font-size:14px;font-weight:450;padding:8px 12px;min-height:36px;border-radius:7px}
+.entry-menu button:is(:hover,:focus-visible){background:var(--ui-hover);outline-offset:-2px}
+.entry-menu :is(.danger,[data-do=revoke],[data-do=forget]){color:var(--ui-danger)}
+.entry-menu hr{margin:4px 8px;border:0;border-top:1px solid var(--ui-line)}
+.entry-meta button{color:var(--ui-accent);background:transparent;border:0;min-height:28px;padding:0;font-size:13px;max-width:100%;text-align:left;overflow-wrap:anywhere}
+.entry-meta button:hover{text-decoration:underline;background:none}
+
+/* Allow the chip-free label line to wrap in narrow project sidebars. */
+details.memory-attributes{margin:6px 0 0;border:0;padding:0}
+details.memory-attributes>summary{display:flex;align-items:center;flex-wrap:wrap;gap:3px 16px;cursor:pointer;font-size:13px;font-weight:400;line-height:1.55;color:var(--ui-secondary);padding:3px 0}
+details.memory-attributes>summary::before{margin:0 -6px 0 2px}
+.memory-attributes b{color:var(--ui-text);font-weight:550;margin-left:3px}
+.memory-attributes p{margin:4px 0 7px;padding-left:12px;border-left:2px solid var(--ui-line);color:var(--ui-secondary);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.memory-attributes .check-due{color:var(--ui-accent)}

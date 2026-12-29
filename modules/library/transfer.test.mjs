@@ -72,8 +72,22 @@ test('Planning belongs to the exported graph, including archive and continuous c
 
 test('Projects transfer exact context, session references and checkpoints without connection files',()=>fixture(async({dir,location,paths})=>{
  const projects={schema:1,projects:[{id:randomUUID(),name:'Resume',status:'active',scope:[{type:'node',id:'topic',descendants:true}],excluded:[],sessions:[{client:'codex',reference:'session-1'}],progress:[{text:'Outline finished'}]}]};
+ const archive='conversation-'+projects.projects[0].id+'-'+randomUUID()+'.json';
+ await save(join(paths.projects,archive),{messages:[]});
  await save(join(paths.projects,'projects.json'),projects);await save(join(paths.projects,'connections.json'),{token:'DO NOT EXPORT'});await save(join(paths.projects,'projects.json.tmp'),'DO NOT EXPORT');
  const file=join(dir,'projects.atlas-library');await exportLibrary({location,graphIds:[paths.graphId],destination:file});assert.ok(!gunzipSync(await readFile(file)).includes(Buffer.from('DO NOT EXPORT')));
  const restored=await importLibrary({file,parent:dir}),target=await atlasPaths('',{config:{dataRoot:restored.location.path}});assert.deepEqual(await readFile(join(target.projects,'projects.json')),await readFile(join(paths.projects,'projects.json')));
- assert.deepEqual(await readdir(target.projects),['projects.json']);
+ assert.deepEqual((await readdir(target.projects)).sort(),[archive,'projects.json']);
+}));
+
+test('private project memory travels with its graph and excludes staging files',()=>fixture(async({dir,location,paths})=>{
+ const name='Memory/'+randomUUID()+'.json';
+ await save(join(paths.graphRoot,name),{schema:1,graphId:paths.graphId,revisions:[]});
+ await save(join(paths.graphRoot,name+'.initialized'),'');
+ await save(join(paths.graphRoot,'Memory','stale.tmp'),'NOT COMMITTED');
+ const file=join(dir,'mem.atlas-library');await exportLibrary({location,graphIds:[paths.graphId],destination:file});
+ assert.ok(!gunzipSync(await readFile(file)).includes(Buffer.from('NOT COMMITTED')));
+ const restored=await importLibrary({file,parent:dir}),target=await atlasPaths('',{config:{dataRoot:restored.location.path}});
+ assert.equal((await readFile(join(target.graphRoot,name+'.initialized'))).length,0);
+ assert.deepEqual(await readFile(join(target.graphRoot,name)),await readFile(join(paths.graphRoot,name)));
 }));

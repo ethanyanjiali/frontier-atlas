@@ -31,3 +31,12 @@ dist/presentation/activity.js exports animateRoads(graph) and pollView(callback,
 Mark a full-window surface that covers the graph with `data-full-view` on the dialog or section directly under the shell body. The shell derives coverage from native dialog open state or the section’s hidden attribute. While any covering view remains open, it hides the underlying workspace and removes the SVG scene from painting and animation. The measured SVG stays in place to preserve camera dimensions. The shared shell stylesheet supplies opaque dialog, backdrop and iframe surfaces. Contain overscroll on each view’s primary scroll panes. Leave partial dialogs unmarked so that the map remains visible around them.
 
 The presentation smoke test scrolls Projects, Planning, Workspace and Dashboard, checks stacked Planning over Workspace, and verifies map restoration.
+
+### Delayed library reads
+`loadLibraryView({main,status,read})` in activity.js owns the initial loading state for Projects and Planning. Start with an inert, busy main region and a visible status outside it. The helper keeps a slow read alive, explains the wait after five seconds and restores interaction on success. Retry is explicit after a rejected read. Only use this for initial reads. No data is stored. The isolated desktop Projects and Planning smoke tests delay these reads.
+
+### Entry rows and contextual actions
+
+`dist/presentation/entry.js` and `entry.css` share rows and native popover menus across Projects and Agents. Callers escape content before composing row markup and own authorization, data and confirmation. Call `bindEntryMenus(document)` once per document. The Projects desktop smoke checks keyboard dismissal inside the parent dialog.
+
+2026-12-27 · `entry.js` exports `memoryAttributes(attributes,escape)`. Projects and Agents share the compact disclosure, responsive label style in `entry.css` and an explanation of evidence and review timing. Hosts supply values and text escaping. This renderer performs no retrieval or state changes. Check the desktop Projects fixture at both widths.

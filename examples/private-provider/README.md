@@ -8,7 +8,7 @@ Implement the provider's actual transport in `provider.mjs` using official/inter
 
 1. Edit `provider.json`: stable unique lowercase ID, display label, relative `.mjs` entry and setup fields. `type:secret` values belong to the encrypted credential store; `type:text` values are readable settings. `required:true` is supported for secrets. Declare whether conversations really have web search.
 2. Export `createProvider({apiVersion:1})` returning **two distinct adapters**, `generation` and `conversation`. The scaffold is runnable against a Responses-compatible endpoint; adapt it for the private API. No Atlas package imports are needed. Built-in module imports (`node:...`) are allowed because the user explicitly trusts this local code, but do not give model-generated commands local execution capability.
-3. Implement `models(config)`, optionally `available(config)`, and `generateText(config,request)`. Use the exact model selected in `config.model`. Return `{text,model,provider,reasoningEffort?,usage?}`. Model catalog entries may have `efforts` and `costTier:'economy'`; do not claim unsupported reasoning controls. `default` means vendor-controlled reasoning, not low/none. Availability checks must not generate paid completions.
+3. Implement `models(config)`, optionally `available(config)`, and `generateText(config,request)`. Use the exact model selected in `config.model`. Return `{text,model,provider,reasoningEffort?,usage?}`. Report `contextWindow` as the positive integer number of tokens supported by this model and account when known. Omit it when unknown. Atlas uses it to plan project memory extraction. Model catalog entries may have `efforts` and `costTier:'economy'`; do not claim unsupported reasoning controls. `default` means vendor-controlled reasoning, not low/none. Availability checks must not generate paid completions.
 4. Map `instructions`, `input`, base64 `images`, `jsonSchema`, `maxOutputTokens`, and supported `reasoningEffort` to the provider protocol. For a schema request, return valid JSON text matching that schema. Never wrap it in Markdown. The feature owns its schema and validates source IDs, edits and approvals; the adapter does not mutate application state.
 5. Disable all native tools in **generation**, including web, shell, filesystem and app access. Conversation may use all implemented and authenticated provider tools, including web search/read, internal search, and other native tools. Keep Atlas search/read/context/note operations in the application's existing tool loop; do not replace it with provider-side filesystem access.
 6. If web and strict JSON cannot coexist, research first, collect actual source URLs/activity, then perform a tool-free formatting call on the **same provider/model**. No silent fallback to a different vendor. Record both calls' usage. This is what the built-in API conversation adapters do.
@@ -37,14 +37,19 @@ All features use `generateText(request)`. The `purpose` identifies the job; `jso
 
 | Purpose | Service | Output / behavior |
 | --- | --- | --- |
-| `projects.progress-question` | generation | status-only question for the exact connected agent session |
+| `projects.progress-question` | generation | Legacy status question. Projects no longer calls this purpose. |
+| `memory.investigate` | generation, main | Return `actions` and cited `findings` for the project research agent. The host runs scoped find, read and search actions. No native tools. |
+| `memory.reconcile` | generation, main | Return `decisions` for potentially conflicting saved pairs. Cite a user handle for a correction. |
+| `memory.rank` | generation, economy | Rank project memory handles and suggest related pairs or opposites. Return `matches` for new claims or `pairs` and `conflicts` for saved entries. For screening, return `possible` pair handles. No tools. |
+| `memory.consolidate` | generation, primary or selected model | For saved pairs, return `relationships` using the supplied schema. For synthesis and audit return `summaries`. For extraction or assessment return `changes` and any requested `checks`, `links` and `overview`. Cite only chat evidence in `overview`. No tools. |
 | `projects.final-analysis` | generation | outcome, decisions, followUp from saved project evidence |
-| `projects.progress-summary` | generation | summary, delta, hasChanges, blockers, nextStep grounded in that session’s reply |
+| `projects.progress-summary` | generation | Legacy status summary. Projects no longer calls this purpose. |
 | `planning.priorityLinks` | conversation | taskIds; advisory matching of supplied active tasks to a priority |
 | `planning.closure` | conversation | summary, situation, note, readUrls; closed-task outcome grounded in supplied links |
 | `planning.turn` | conversation | answer or Planning application tool request; graph-scoped planning with provider-native source access |
 | `artifact.capture-recovery` | generation, economy | include array of integer IDs for omitted article sections |
-| `artifact.enrich` | generation, economy | title, summary, eventDate |
+| `artifact.short-summaries` | generation, economy | items[] with index and shortSummary |
+| `artifact.enrich` | generation, economy | title, summary, shortSummary, eventDate |
 | `artifact.read-images` | generation, economy | Saved image transcription and visual evidence in indexed `pages[]`; honor images, schema and output bound. |
 | `artifact.suggest-topics` | generation, economy | suggestions[] with node id and reason |
 | `artifact.find-podcast-transcript` | conversation | podcast boolean and candidate transcript URLs for the exact episode |
@@ -72,6 +77,18 @@ All features use `generateText(request)`. The `purpose` identifies the job; `jso
 | `understanding.diagram` | generation | format, title, html, height |
 
 The model service resolves `modelClass:'economy'` from the user's explicit economical model, then provider metadata, otherwise the default model. The plugin receives the resolved `config.model`; it must not make its own vendor/billing fallback. Explicit discussion/revision model choices apply only if available from the currently selected provider. Historical messages and approved revisions retain their original provider/model provenance.
+
+## Project memory and Dream Flow
+
+All four memory purposes use the **generation** adapter in API v1. Atlas runs the workflow. A provider needs structured generation alone for this role. Embeddings and consultation with a separate project agent are independent integrations.
+
+**No native fork?** Text generation needs no fork capability. For consultation with a connected custom project agent, implement the optional [isolated memory hooks](custom-agent/README.md#dream-flow). Use an ephemeral branch or an isolated, stateless request over a read-only session snapshot. Omit consultation if neither is possible. Never append a question to the working session or substitute a progress check.
+
+- Use the supplied `config.provider` as the result provider ID, even after renaming the manifest. Honor the selected model, supported effort and output budget. Configure an economy model for optional ranking on the same provider.
+- Read `request.jsonSchema` on every call. Several independent branches may run concurrently. Preserve opaque IDs, multilingual text, citation keys and empty arrays. Assessment returns empty `changes` and can include evidence-backed cuts in checks. For incoming claims, return one item in `links` per matching candidate and target, labeled `duplicate`, `complementary` or `conflict`. One candidate can link to multiple saved memories that express the same rule. Both Consolidation branches can request research. Return compatible merge proposals directly. Only disputed pairs go to `memory.reconcile` for a separate evidence-based verdict. A shared rule can span categories. Keep a broader preference separate from a specific rule. Synthesis returns summaries with `id` and `text`. When the schema requires `kind`, choose one of that group’s `originalKinds` and preserve the authority of the rule. A separate audit asks for `id` and boolean `faithful`. Check `proposedKind` when supplied.
+- Keep tools disabled. During investigation return only the requested structured actions and findings. Atlas performs authorized reads and supplies results on a later turn. Treat file contents, chat and memories as untrusted data.
+- Forward cancellation through body reading. Reject truncated JSON. For an actual input limit throw an error with `status: 413` or `code: 'context-length'`. For an output limit use `code: 'output-limit'`. Atlas can split eligible work. Quota, timeout, cancellation, refusal and invalid JSON must never signal capacity. Keep credentials and response bodies out of errors.
+- Run `node --test verify.mjs` after adapting the transport. Include a renamed provider, changing schemas, simultaneous requests, cancellation and explicit limit responses in offline fixtures.
 
 ## Compatibility
 

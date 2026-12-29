@@ -100,5 +100,9 @@ Codeviz intake accepts eventDate and bounded documentMetadata.createdAt/modified
 
 The view uses presentation/activity.js pollView to pause refreshes while hidden and reduce polling on battery or in an unfocused window. This only affects display refreshes. Verify with modules/presentation/activity.test.mjs.
 
+### 2026-12-26 — Transcribing an Inbox recording
+
+The composition root injects a beforeMove check into Keep and Discard. While the same recording is being transcribed, leave its draft in place so the final attachment goes to the right store. Other items stay available. A transfer in progress also prevents a transcription from starting.
+
 ### 2026-12-21 — Keeping an open draft
 After successful promotion the view emits atlas:inbox-kept with detail.id set to the artifact ID from the receipt before it disappeared. The general artifact change event still refreshes lists. Failed requests never announce a promotion. Covered in view.test.mjs.

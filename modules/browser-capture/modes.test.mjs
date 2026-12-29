@@ -22,6 +22,7 @@ test('unavailable Google export falls back to labeled scrolling pixels, not a fa
  const source={...tab,url:'https://docs.google.com/document/d/abc/edit'},messages=[];let top=0;
  const chrome={tabs:{get:async()=>source,captureVisibleTab:async()=> 'data:image/png;base64,YQ=='},scripting:{executeScript:async ({func,args})=>{if(func.name==='originalPdf')return [{result:null}];if(args[0]==='move')top=args[2];return [{result:args[0]==='restore'?true:{x:0,y:0,width:800,height:600,total:600,top,viewportWidth:800,viewportHeight:600,dpr:1}}];}}};
  await saveMode(chrome,source,'auto',{request:async m=>{messages.push(m);return m.action==='capabilities'?{version:2,graphId,maxBytes:32000000,customCapture:true}:m.action==='import-url'?{unsupported:true}:{id};},scrollOptions:{wait:async()=>{},decode:async()=>({width:800,height:600,close(){}}),makeCanvas:()=>({getContext:()=>({drawImage(){}}),convertToBlob:async()=>new Blob(['png'])})}});
+ assert.equal(messages.filter(m=>m.action==='capabilities').length,1);
  const saved=messages.at(-1);assert.equal(saved.action,'custom-capture');assert.equal(saved.mode,'scrolling-screenshot');assert.match(saved.files[0].name,/google-export-unavailable/);assert.ok(!messages.some(m=>m.action==='upload'));
 });
 

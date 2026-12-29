@@ -35,7 +35,7 @@ export async function runningAgentTerminals({client,reference,processNames=[],pr
  if(detail.code===1&&!detail.stdout?.trim())return []; // All candidates exited during lookup.
  if(detail.code!==0)throw Error('Could not check the running agent. Retry before opening another Terminal.');
  const known=new Map(candidates.map(p=>[p.pid,p]));
- return processRows(detail.stdout).filter(p=>known.has(p.pid)&&p.tty===known.get(p.pid).tty&&interactiveAgentArgs(client,reference,p.value,known.get(p.pid).value,{processNames,prefixArgs})).sort((a,b)=>b.pid-a.pid).map(p=>({pid:p.pid,tty:ttyPath(p.tty),contextFile:p.value.match(/Read the Atlas project context at (.+?)\. Fetch its live CONTEXT\.md before working[,.]/)?.[1]}));
+ return processRows(detail.stdout).filter(p=>known.has(p.pid)&&p.tty===known.get(p.pid).tty&&interactiveAgentArgs(client,reference,p.value,known.get(p.pid).value,{processNames,prefixArgs})).sort((a,b)=>b.pid-a.pid).map(p=>({pid:p.pid,tty:ttyPath(p.tty),contextFile:p.value.match(/Read the Atlas project context at (.+?)\. (?:Fetch its live CONTEXT\.md|Check its live revision) before working[,.]/)?.[1]}));
 }
 
 export const focusTerminalScript=`on run argv

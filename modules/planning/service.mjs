@@ -1,3 +1,4 @@
+import {generatePlanning,planningFailure} from './provider.mjs';
 import {MESSAGE_MAX_CHARS,conversationHistory} from '../../lib/conversation-input.mjs';
 import {pendingMessages,enqueueMessage,deliverMessages,followUpPort} from '../../lib/conversation-queue.mjs';
 import {ClosureEnrichment,closureJob} from './closure-enrichment.mjs';
@@ -72,7 +73,7 @@ export class PlanningService{
  let followUps=0;try{for(let turn=0;turn<9;turn++){
  await this.store.change(d=>{deliverMessages(d);absorb(d);});
  const s=await this.store.read();if(s.run?.id!==runId)throw Error('Planning run changed.');
- const result=await Promise.race([this.conversation.generateText({purpose:'planning.turn',model:s.model||undefined,reasoningEffort:s.effort||undefined,signal:controller.signal,instructions,input:JSON.stringify({date:stamp(),graphId:this.graphId,submittedReferences:bindings,currentList:catalog(s),conversation:conversationHistory(s.messages,{maxMessages:24}).map(m=>({role:m.role,text:m.text,intent:m.intent,items:m.items})),sources:[...evidence].map(([key,v])=>({sourceKey:key,...v})),steps}),...followUpPort(()=>this.store.read(),fn=>this.store.change(d=>{fn(d);absorb(d);})),jsonSchema:schema,maxOutputTokens:5000}),aborted]);
+ const result=await Promise.race([generatePlanning(this.conversation,{purpose:'planning.turn',memoryInstance:{role:'planning',id:'current'},model:s.model||undefined,reasoningEffort:s.effort||undefined,signal:controller.signal,instructions,input:JSON.stringify({date:stamp(),graphId:this.graphId,submittedReferences:bindings,currentList:catalog(s),conversation:conversationHistory(s.messages,{maxMessages:24}).map(m=>({role:m.role,text:m.text,intent:m.intent,items:m.items})),sources:[...evidence].map(([key,v])=>({sourceKey:key,...v})),steps}),...followUpPort(()=>this.store.read(),fn=>this.store.change(d=>{fn(d);absorb(d);})),jsonSchema:schema,maxOutputTokens:5000}),aborted]);
  if(pendingMessages(await this.store.read()).length){if(++followUps>20)throw Error('Follow-up limit reached.');turn--;continue;}
  const output=JSON.parse(result.text);if(output.kind==='answer'){
  let queued=false;await this.store.change(d=>{if(pendingMessages(d).length){queued=true;return;}d.messages.push({id:randomUUID(),role:'assistant',text:text(output.text,30000),model:result.model,at:stamp()});d.run={...d.run,status:'complete',finishedAt:stamp()};});if(queued){if(++followUps>20)throw Error('Follow-up limit reached.');turn--;continue;}return;
@@ -94,7 +95,7 @@ export class PlanningService{
  }else throw new HttpError('Unknown planning tool.');
  steps.push({tool:output.tool,arguments:args,result:value});
  }catch(e){steps.push({tool:output.tool,error:e.status?e.message:'Could not read that source or complete this operation. Existing records were preserved.'});}
- }}catch(e){await this.store.change(s=>{if(s.run?.id===runId){s.run={...s.run,status:'error',error:'The planning assistant could not finish. Saved changes and your message were kept. Check your provider and retry.',finishedAt:stamp()};}});}finally{clearTimeout(timer);}
+ }}catch(e){await this.store.change(s=>{if(s.run?.id===runId){s.run={...s.run,status:'error',error:planningFailure(e),finishedAt:stamp()};}});}finally{clearTimeout(timer);}
  }
  async busy(){return this.jobs.size>0||await this.store.agentActive();}
  async close(){this.closed=true;await this.closures.close();await Promise.allSettled([...this.jobs]);}

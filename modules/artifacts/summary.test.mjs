@@ -57,3 +57,31 @@ test('long sources are marked partial and PDFs extract real text without externa
     worker.on('error',reject);worker.on('exit',code=>code===0?resolve():reject(Error('PDF worker exit '+code)));
   });
 }));
+
+test('summary allocates space to transcript text instead of raw media, retains the closing, and marks excerpts',()=>fixture(async dir=>{
+ const store=await new ArtifactStore(dir).init();
+ const base=await store.text({title:'Talk',text:'Event page. '.repeat(3000),autoSummary:false});
+ const video=await store.addSupplement(base.id,Readable.from(['raw bytes']),{filename:'video.mp4',mimeType:'video/mp4'});
+ const key=video.source.attachments[0].key;
+ let last,call;
+ const titles=artifactEnrichment({status:async()=>({configured:true}),generateText:async request=>{call=JSON.parse(request.input);return reply;}});
+ for(const size of [46882,96000]){
+  if(last)await store.removeSupplement(base.id,last);
+  const text='开场'+'讲'.repeat(size-4)+'再见';
+  const saved=await store.addSupplement(base.id,Readable.from([text]),{filename:'Mandarin transcript.txt',mimeType:'text/plain'},{mediaKey:key,language:'zh'});
+  last=saved.source.attachments.at(-1).key;
+  const result=await titles.generate(saved,store.objectPath(base.id)),info=result.summaryGeneration;
+  assert.equal(info.status,'ready');assert.equal(info.transcriptChars,size);
+  assert.ok(call.content.length<=48000);assert.match(call.content,/Event page/);
+  assert.match(call.content,/开场/);assert.match(call.content,/再见$/);assert.doesNotMatch(call.content,/raw bytes/);
+  assert.ok(info.inputTruncated); // the event page was shortened in both cases
+  if(size<48000){
+   assert.ok(call.content.includes(text));assert.equal(info.includedTranscriptChars,size);
+   assert.match(summaryView({...saved,summaryGeneration:info}),/46,882 of 46,882/);
+  }else{
+   assert.ok(info.includedTranscriptChars<size);assert.match(call.content,/omitted from summary input/);
+   assert.match(summaryView({...saved,summaryGeneration:info}),/excerpts/);
+  }
+ }
+ await store.settled();
+}));

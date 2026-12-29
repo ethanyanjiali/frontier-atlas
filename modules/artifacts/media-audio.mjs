@@ -27,13 +27,14 @@ export async function duration(path){
  return seconds;
 }
 
+export const chunkSeconds=600;
 export async function extractAudio(path,seconds,consume){
  const dir=await mkdtemp(join(tmpdir(),'atlas-audio-'));
  try{
   // Ten minutes of 16 kHz mono PCM is about 19.2 MB, below the 25 MB request limit.
   const part=join(dir,'part.wav');
-  for(let start=0;start<seconds;start+=600){
-   await mediaTool('ffmpeg',['-y','-nostdin',...inputOptions,'-ss',String(start),'-i',path,'-map','0:a:0','-map_metadata','-1','-vn','-ac','1','-ar','16000','-c:a','pcm_s16le','-t',String(Math.min(600,seconds-start)),part]);
+  for(let start=0;start<seconds;start+=chunkSeconds){
+   await mediaTool('ffmpeg',['-y','-nostdin',...inputOptions,'-ss',String(start),'-i',path,'-map','0:a:0','-map_metadata','-1','-vn','-ac','1','-ar','16000','-c:a','pcm_s16le','-t',String(Math.min(chunkSeconds,seconds-start)),part]);
    const {size}=await stat(part);
    if(size<=78||size>25000000)throw new HttpError('Could not prepare this audio for transcription.',422);
    await consume(await readFile(part));

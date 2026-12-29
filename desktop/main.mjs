@@ -1,3 +1,9 @@
+import {graphMove} from '../modules/library/graph-move.mjs';
+import {transferProjects,planProjectMove} from '../modules/projects/transfer.mjs';
+import {planMemoryMove} from '../modules/memory/transfer.mjs';
+import {startScheduledGraphs,scheduleSwitch} from '../modules/memory/scheduled-graphs.mjs';
+import {captureDestination} from '../modules/desktop/capture-destination.mjs';
+import {copyPlainText} from '../modules/desktop/plain-text.mjs';
 import {subscriptionProviders} from '../modules/llm/providers/subscription.mjs';
 import {startLocalIntake} from '../modules/inbox/local-intake.mjs';
 import {intakeCatalog} from '../modules/library/intake-catalog.mjs';
@@ -19,13 +25,13 @@ import {credentialCrypto} from '../modules/desktop/safe-storage.mjs';
 import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {deleteGraph} from '../modules/library/delete.mjs';
-import {listGraphs,addGraph} from '../modules/library/catalog.mjs';
+import {listGraphs,registeredGraphs,addGraph} from '../modules/library/catalog.mjs';
 import {developerSettings,shellSignature,shellUpdateAction,settingsPage,inspectSourceFolder,runtimePlan,refreshWhenIdle} from '../modules/desktop/development.mjs';
 import {initializeDebugProfile} from './debug-session.mjs';
 import {discoverModels,modelChoices} from '../modules/desktop/model-discovery.mjs';
 import {codexModelCatalog} from '../modules/llm/model-catalog.mjs';
 import {providerDefinitions,prepareProviderSettings} from '../modules/desktop/providers.mjs';
-import {app,powerMonitor,autoUpdater,BrowserWindow,webContents,nativeTheme,Menu,Notification,dialog,ipcMain,shell,safeStorage,session} from 'electron';
+import {app,clipboard,powerMonitor,autoUpdater,BrowserWindow,webContents,nativeTheme,Menu,Notification,dialog,ipcMain,shell,safeStorage,session} from 'electron';
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFile,writeFile,unlink,access,mkdir,cp} from 'node:fs/promises';
@@ -77,6 +83,10 @@ async function boot(){
  ipcMain.handle('atlas:set-appearance',async(event,value)=>{trustedApp(event);const saved=await settingsStore.updateAppearance(value);nativeTheme.themeSource=saved;for(const target of BrowserWindow.getAllWindows())if(!target.isDestroyed())target.webContents.send('atlas:appearance-changed',saved);return saved;});
  ipcMain.handle('atlas:open-settings',event=>openSettings(trustedApp(event)));
  ipcMain.handle('atlas:new-window',event=>newWindow(trustedApp(event)));
+ ipcMain.handle('atlas:graph-activity',async event=>{
+  const runtime=windowSessions.get(trustedApp(event));
+  return runtime&&!starting&&!quitting?pool.activity(runtime.libraryPath):[];
+ });
  ipcMain.handle('atlas:graphs',async event=>{const owner=trustedApp(event),saved=await settingsStore.read();const catalog=await listGraphs(saved.library,windowSessions.get(owner)?.graphId||saved.graphId);for(const window of BrowserWindow.getAllWindows()){const runtime=windowSessions.get(window);if(!runtime||runtime.libraryPath!==saved.library.path)continue;const graph=catalog.graphs.find(g=>g.id===runtime.graphId);if(graph){runtime.name=graph.name;if(!window.isDestroyed())updateWindowTitle(window);}}return catalog;});
  ipcMain.handle('atlas:switch-graph',async(event,id)=>{return changeGraph(trustedApp(event),id);});
  ipcMain.handle('atlas:create-graph',async(event,name)=>{return changeGraph(trustedApp(event),null,name);});
@@ -87,12 +97,20 @@ async function boot(){
   const owner=trustedApp(event);if(event.senderFrame.url!==settingsUrl(owner))throw Error('Settings are available only in the Atlas setup window.');
   return fn(owner,...args);
  });
+ handle('atlas:summary-maintenance',async(owner,input)=>{
+  const runtime=windowSessions.get(owner);
+  if(!runtime?.origin)throw Error('Open a graph before running maintenance.');
+  const response=await fetch(runtime.origin+'/api/maintenance/short-summaries',{method:'POST',headers:{'X-Atlas-Session':runtime.token,'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(8000)});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Could not check short summaries.');
+  return {...data,graph:runtime.name,provider:runtime.provider};
+ });
  handle('atlas:intake-status',async()=>localIntake?localIntake.status():{enabled:false,apps:[],unavailable:true});
  handle('atlas:intake-configure',async(_window,enabled)=>localIntake.configure(enabled));
  handle('atlas:intake-rotate',async()=>localIntake.rotate());
  handle('atlas:settings',async(window)=>{const s=await settingsStore.public();let suggestedLibrary=null;if(!app.isPackaged){try{suggestedLibrary=JSON.parse(await readFile(join(here,'../.local/storage.json'),'utf8')).dataRoot;}catch{}}
   let codexBinary=s.codexBinary;for(const path of [join(homedir(),'.local/bin/codex'),'/opt/homebrew/bin/codex','/usr/local/bin/codex']){if(codexBinary)break;try{await access(path);codexBinary=path;}catch{}}
-  return {...s,sidecarStatus:sidecars.status(s.provider),integrationStatuses:Object.fromEntries((s.plugins||[]).filter(p=>p.manifest.capture).map(p=>[p.id,sidecars.status(p.id)])),debugMode,application:{location:app.isPackaged?process.execPath.split('/Contents/MacOS/')[0]:codeRoot,executable:process.execPath,appRoot:codeRoot,activeSourceRoot:windowSessions.get(window)?.sourceRoot||codeRoot,packaged:app.isPackaged,profile:settingsStore.directory},appRunning:!!windowSessions.get(window)?.origin,providerDefinitions:providerDefinitions(s.plugins),codexBinary,suggestedLibrary,platform:process.platform,graphCatalog:s.library?await listGraphs(s.library):null};
+  return {...s,sidecarStatus:sidecars.status(s.provider),integrationStatuses:Object.fromEntries((s.plugins||[]).filter(p=>p.manifest.capture).map(p=>[p.id,sidecars.status(p.id)])),debugMode,application:{location:app.isPackaged?process.execPath.split('/Contents/MacOS/')[0]:codeRoot,executable:process.execPath,appRoot:codeRoot,activeSourceRoot:windowSessions.get(window)?.sourceRoot||codeRoot,packaged:app.isPackaged,profile:settingsStore.directory},appRunning:!!windowSessions.get(window)?.origin,providerDefinitions:providerDefinitions(s.plugins),codexBinary,suggestedLibrary,platform:process.platform,graphCatalog:s.library?await registeredGraphs(s.library,windowSessions.get(window)?.graphId||s.graphId):null};
  });
  handle('atlas:update-status',()=>updater.status());
  handle('atlas:update-check',()=>updater.check());
@@ -119,6 +137,34 @@ async function boot(){
   return discoverModels({provider:input.provider,apiKey,baseUrl:input.baseUrl||''},{codexModels:codexModelCatalog()});
  });
  handle('atlas:return-to-app',async(window)=>{const runtime=windowSessions.get(window);if(runtime?.origin)await window.loadURL(runtime.origin+routeFor(window));});
+ handle('atlas:move-graph-items',async(owner,input)=>{
+  const saved=await settingsStore.read();
+  if(!saved.library||starting||transferJobs)throw Error('Wait for the current library operation.');
+  const move=args=>graphMove({location:saved.library,config:settingsStore.directory,input:args,projects:transferProjects,planProject:planProjectMove,planMemory:planMemoryMove});
+  if(input.action!=='apply')return move(input);
+  const plan=await move({...input,action:'preview'});
+  if(plan.key!==input.key)throw Error('Preview this selection again.');
+  const detail=plan.project?'Move “'+plan.project+'” with its working folder connection, sessions, saved conversation, memory and Dream settings. Its Context will be empty. Topics and artifacts stay in the original graph.':
+   plan.nodes.length+' topics and '+plan.artifacts.length+' artifacts. '+(input.archive?'Selected branches will be archived and the indicated artifacts moved to Trash.':'Original items will stay in place.');
+  const answer=await dialog.showMessageBox(owner,{type:'question',message:plan.source+' → '+plan.destination,detail:detail+' A backup will be saved first.',buttons:['Cancel',plan.project||input.archive?'Move':'Copy'],cancelId:0,defaultId:0});
+  if(answer.response!==1)return null;
+  if(await busy()||starting||(await settingsStore.read()).library?.path!==saved.library.path)throw Error('Wait for active tasks and imports to finish, then preview again.');
+  starting=true;transferJobs++;
+  const ids=new Set([input.source,input.destination]);
+  const targets=[...windows].filter(w=>ids.has(windowSessions.get(w)?.graphId)).map(w=>({w,id:windowSessions.get(w).graphId,settings:w.webContents.getURL()===settingsUrl(w)}));
+  try{
+   for(const {w,settings} of targets)if(!settings)await loadSettings(w);
+   for(const runtime of await pool.all())if(ids.has(runtime.graphId))await pool.remove(runtime.key);
+   return await move(input);
+  }finally{
+   try{
+    for(const {w,id,settings} of targets)if(!w.isDestroyed()){
+     const runtime=await runtimeFor(id);windowSessions.set(w,runtime);lastRoutes.set(w,'/');
+     if(!settings)await w.loadURL(runtime.origin+'/');
+    }
+   }finally{starting=false;transferJobs--;wakeScheduled();}
+  }
+ });
  handle('atlas:export-library',async(window,graphIds)=>{
   const saved=await settingsStore.read();if(!saved.library)throw Error('Open a library first.');
   if(await busy())throw Error('Wait for active agents and artifact processing before exporting.');
@@ -160,12 +206,28 @@ async function boot(){
   const plugins=input.plugins||old.plugins||[];for(const plugin of plugins){if(approvedPlugins.get(plugin.manifestFile)!==plugin.digest)throw Error('Install and approve this plugin first.');const inspected=await inspectPlugin(plugin.manifestFile);if(inspected.digest!==plugin.digest||plugin.id!==inspected.manifest.id)throw Error('Provider changed; install it again.');}
   const next=prepareProviderSettings({...input,library},old,await settingsStore.secrets(),plugins);
   if(old.projectLaunchers)next.projectLaunchers=old.projectLaunchers;
-  await settingsStore.save(next,input.secrets||{});await restartAll(old.library?.path!==next.library.path);return {ok:true};
+  const changedLibrary=old.library?.path!==next.library.path;
+  let switchDreams;
+  if(!changedLibrary&&old.provider!==next.provider){
+   const plan=await scheduleSwitch(settingsStore.directory,await registeredGraphs(next.library),next.provider,next.model);
+   if(plan.count){
+    const answer=await dialog.showMessageBox(window,{type:'question',
+     message:'Use '+next.provider+' for '+plan.count+' scheduled '+(plan.count===1?'Dream':'Dreams')+'?',
+     detail:plan.graphs.join(', ')+'\n\nSwitching uses '+(next.model||'the provider default')+' and default effort'+(plan.changeDefaults?' and updates Atlas Dream defaults':'')+'. The new provider can receive chat, memories and previously authorized project files. Schedules and unread positions stay in place. Keeping current settings pauses mismatched Dreams.',
+     buttons:['Switch scheduled Dreams','Keep Dream settings','Cancel'],defaultId:1,cancelId:2});
+    if(answer.response===2)throw Error('Provider change canceled.');
+    if(answer.response===0)switchDreams=plan.apply;
+    if(await busy())throw Error('Wait for active tasks before changing providers.');
+   }
+  }
+  await settingsStore.save(next,input.secrets||{});await restartAll(changedLibrary,switchDreams);return {ok:true};
  });
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   ...(process.platform==='darwin'?[{label:'Atlas',submenu:[{role:'about'},{label:'Settings…',accelerator:'CmdOrCtrl+,',click:()=>openSettings()},{type:'separator'},{role:'quit'}]}]:[]),
   {label:'File',submenu:[{label:'New window',accelerator:'CmdOrCtrl+N',click:()=>void newWindow()},{label:'Settings…',accelerator:'CmdOrCtrl+,',click:()=>openSettings()},{label:'Open library folder',click:async()=>{const s=await settingsStore.read();if(s.library)await shell.openPath(s.library.path);}},{role:'close'}]},
-  {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
+  {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},
+   {label:'Copy as Plain Text',accelerator:'CmdOrCtrl+Shift+C',click:()=>void copyPlainText(webContents.getFocusedWebContents()?.focusedFrame,clipboard).catch(()=>{})},
+   {role:'paste'},{role:'pasteAndMatchStyle',accelerator:'CmdOrCtrl+Shift+V'},{role:'selectAll'}]},
   {label:'View',submenu:[{role:'reload'},{role:'togglefullscreen'},...(!app.isPackaged?[{role:'toggleDevTools'}]:[])]}
  ]));
  if(app.isPackaged&&!debugMode)app.setAsDefaultProtocolClient('atlas');
@@ -177,10 +239,15 @@ async function boot(){
  ipcMain.handle('atlas:request-restart',event=>{trustedApp(event);return requestRestart();});
  app.on('before-quit',event=>{if(quitting)return;event.preventDefault();void requestQuit();});
  const existing=await settingsStore.read();let resume=[];
- if(existing.library){try{const saved=JSON.parse(await readFile(join(settingsStore.directory,'restart-session.json'),'utf8')),catalog=await listGraphs(existing.library);resume=restoredWindows(saved,existing.library.path,catalog.graphs.map(g=>g.id));}catch{} }
+ if(existing.library){try{const saved=JSON.parse(await readFile(join(settingsStore.directory,'restart-session.json'),'utf8')),catalog=await registeredGraphs(existing.library);resume=restoredWindows(saved,existing.library.path,catalog.graphs.map(g=>g.id));}catch{} }
  await unlink(join(settingsStore.directory,'restart-session.json')).catch(()=>{});
  if(resume.length){for(const [index,target] of resume.entries())await startBackend(target.route,index===0?window:createWindow(),target.graphId);}
  else if(existing.library)await startBackend();else await loadSettings(window);
+ // Previously visited graphs stay in the pool. Open only missing scheduled
+ // graphs on cold launch, and retry unavailable synced siblings periodically.
+ const timer=setInterval(wakeScheduled,300000);
+ timer.unref();
+ wakeScheduled();
  try{localIntake=await startLocalIntake({directory:debugMode?join(app.getPath('userData'),'local-intake'):join(homedir(),'Library','Application Support','Atlas'),graphs:async()=>{const saved=await settingsStore.read();return intakeCatalog(saved.library,saved.graphId);},receive:async(graphId,item)=>{
   if(starting)throw Object.assign(Error('Atlas is changing libraries. Retry shortly.'),{status:503});captureJobs++;
   try{const runtime=await runtimeFor(graphId);const response=await fetch(runtime.origin+'/api/inbox/app-items',{method:'POST',headers:{'X-Atlas-Session':runtime.token,'Content-Type':'application/json'},body:JSON.stringify(item),signal:AbortSignal.timeout(55000)});const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error||'Atlas could not save the export.'),{status:response.status});return result;}finally{captureJobs--;}
@@ -188,14 +255,45 @@ async function boot(){
  void updater.start().then(state=>{if(state.phase==='available'&&Notification.isSupported()){const notice=new Notification({title:'Atlas update available',body:'Atlas '+state.release.version+' is available. Open Settings → App to download.'});notice.on('click',async()=>{await openSettings();const owner=currentWindow();await owner?.webContents.executeJavaScript("document.getElementById('app-tab')?.click()");});notice.show();}}).catch(()=>{});
  if(process.platform==='darwin'&&(app.isPackaged&&!debugMode||debugMode&&process.argv.includes('--atlas-capture-smoke'))){
   const socketPath=debugMode?join(app.getPath('userData'),'capture.sock'):await installCaptureHost({directory:app.getPath('userData'),home:homedir(),executable:process.execPath,hostScript:join(here,'capture-host.mjs'),bundle:process.execPath.split('/Contents/MacOS/')[0]});
-  const handle=captureActions({confirmDuplicate:async()=>{const result=await dialog.showMessageBox({type:'warning',message:'This source is already saved.',buttons:['Open saved artifact','Cancel'],defaultId:0,cancelId:1});return result.response===0;},getRuntime:async id=>{if(starting)throw Error('Atlas is updating its library. Try capture again shortly.');const owner=BrowserWindow.getFocusedWindow();return runtimeFor(id||windowSessions.get(owner)?.graphId||(await settingsStore.read()).graphId);},openArtifact:async(runtime,id)=>{let owner=[...windows].find(w=>windowSessions.get(w)?.key===runtime.key);if(!owner)owner=createWindow();await startBackend('/artifact/'+id,owner,runtime.graphId);owner.show();owner.focus();}});
-  stopCaptureBridge=await startCaptureBridge({socketPath,handle:async message=>{if(starting)throw Error('Atlas is changing graphs. Retry capture shortly.');captureJobs++;try{return await handle(message);}finally{captureJobs--;}}});
+  const handle=captureActions({confirmDuplicate:async()=>{const result=await dialog.showMessageBox({type:'warning',message:'This source is already saved.',buttons:['Open saved artifact','Cancel'],defaultId:0,cancelId:1});return result.response===0;},getRuntime:async id=>{if(starting)throw Error('Atlas is updating its library. Try capture again shortly.');const owner=BrowserWindow.getFocusedWindow();return runtimeFor(id||windowSessions.get(owner)?.graphId||(await settingsStore.read()).graphId);},openArtifact:async(runtime,id)=>{let owner=[...windows].find(w=>windowSessions.get(w)?.key===runtime.key);if(owner){
+   // Do not reload the writing window or take focus away from the user.
+   const writing=await owner.webContents.executeJavaScript(`!!document.querySelector('.artifact-writing[open],#node-notes:not([hidden]) textarea')`).catch(()=>true);
+   if(writing){
+    if(Notification.isSupported())new Notification({title:'Saved to Atlas',body:'Your editor is still open. Find the new item in Artifact Store.'}).show();
+    return;
+   }
+  }else owner=createWindow();
+  await startBackend('/artifact/'+id,owner,runtime.graphId);owner.show();owner.focus();}});
+  stopCaptureBridge=await startCaptureBridge({socketPath,handle:async message=>{if(starting)throw Error('Atlas is changing graphs. Retry capture shortly.');captureJobs++;try{
+   if(message.action==='capabilities'){
+    const saved=await settingsStore.read();
+    const preferred=windowSessions.get(BrowserWindow.getFocusedWindow())?.graphId||saved.graphId;
+    const graphId=await captureDestination(await intakeCatalog(saved.library,preferred),options=>dialog.showMessageBox(options));
+    return await handle({...message,graphId});
+   }
+   return await handle(message);
+  }finally{captureJobs--;}}});
  }
 
 }
+let waking=false;
+async function wakeScheduled(){
+ if(waking||starting||quitting)return;
+ waking=true;
+ try{
+  const saved=await settingsStore.read();
+  if(!saved.library)return;
+  const catalog=await registeredGraphs(saved.library);
+  const unavailable=id=>starting||quitting||pool.has(catalog.libraryId+':'+id);
+  const failures=await startScheduledGraphs(settingsStore.directory,catalog,id=>runtimeFor(id,catalog.libraryId),unavailable);
+  if(failures)console.warn('Atlas will retry unavailable scheduled graphs.');
+ }catch{console.warn('Could not check scheduled graphs. Atlas will retry.');}
+ finally{waking=false;}
+}
 async function busy(){return starting||localIntake?.busy()||captureJobs>0||transferJobs>0||await pool.busy();}
-async function runtimeFor(graphId){
- const saved=await settingsStore.read(),catalog=await listGraphs(saved.library,graphId||saved.graphId),id=catalog.currentGraphId;
+async function runtimeFor(graphId,libraryId){
+ const saved=await settingsStore.read(),catalog=await registeredGraphs(saved.library,graphId||saved.graphId),id=catalog.currentGraphId;
+ if(libraryId&&(starting||quitting||catalog.libraryId!==libraryId))throw Error('Library changed.');
  const key=catalog.libraryId+':'+id;
  return pool.get(key,async()=>{
   const plan=runtimePlan({appRoot:codeRoot,developer:saved.developer,debug:debugMode});
@@ -206,7 +304,7 @@ async function runtimeFor(graphId){
    if(plugin.manifest.sidecar){const inspected=await inspectPlugin(plugin.manifestFile);if(inspected.digest!==plugin.digest)throw Error('Provider files changed. Approve the plugin again.');await sidecars.ensure({...inspected,id:plugin.id,config:providerConfig({...saved,provider:plugin.id},await settingsStore.secrets()),enabled:saved.sidecarEnabled?.[plugin.id]!==false,saveCredential:(field,value)=>settingsStore.updateCredential(plugin.id,field,value)});}
    return providerConfig({...saved,provider:providerId},await settingsStore.secrets());
   };
-  const runtime=await launchBackend({settings:{...saved,graphId:id},secrets:await settingsStore.secrets(),configDirectory:settingsStore.directory,sourceRoot:plan.sourceRoot,debug:debugMode,key,prepareProvider});runtime.name=catalog.graphs.find(graph=>graph.id===id).name;return runtime;
+  const runtime=await launchBackend({settings:{...saved,graphId:id},secrets:await settingsStore.secrets(),configDirectory:settingsStore.directory,sourceRoot:plan.sourceRoot,debug:debugMode,key,prepareProvider});runtime.name=catalog.graphs.find(graph=>graph.id===id).name;runtime.provider=saved.provider;return runtime;
  });
 }
 async function startBackend(route='/',owner=currentWindow(),graphId){
@@ -219,10 +317,14 @@ async function refreshGraph(owner){
  await pool.remove(previous.key);const fresh=await runtimeFor(previous.graphId);fresh.refreshedAt=new Date().toISOString();for(const w of affected)await startBackend(routes.get(w),w,previous.graphId);
  }finally{starting=false;}
 }
-async function restartAll(changedLibrary){
+async function restartAll(changedLibrary,switchDreams){
  starting=true;
- try{const saved=await settingsStore.read(),targets=[...windows].map(w=>({w,id:changedLibrary?saved.graphId:windowSessions.get(w)?.graphId,route:changedLibrary?'/':routeFor(w)}));await pool.close();await sidecars.close();for(const {w,id,route} of targets)await startBackend(route,w,id);}
- finally{starting=false;}
+ try{const saved=await settingsStore.read(),targets=[...windows].map(w=>({w,id:changedLibrary?saved.graphId:windowSessions.get(w)?.graphId,route:changedLibrary?'/':routeFor(w)}));await pool.close();await sidecars.close();
+  try{await switchDreams?.();}
+  catch{throw Error('The provider changed, but some scheduled Dreams could not switch. Check their Budget settings.');}
+  finally{for(const {w,id,route} of targets)await startBackend(route,w,id);}
+ }
+ finally{starting=false;wakeScheduled();}
 }
 
 function updateWindowTitle(window,pageTitle=window.webContents.getTitle()){

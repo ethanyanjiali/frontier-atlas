@@ -1,14 +1,20 @@
 // A stable feature contract. Transport-specific model names, secrets and SDK options never belong here.
 export const featureContracts=Object.freeze({
+ // Keep existing private provider contracts compatible. Projects no longer issues these two requests.
  'projects.progress-question':{role:'generation',modelClass:'economy',output:'question; status-only question for the exact linked agent session'},
- 'projects.final-analysis':{role:'generation',modelClass:'economy',output:'outcome, decisions, followUp based on saved project evidence'},
+ 'memory.investigate':{role:'generation',modelClass:'main',output:'actions[] for the read-only workspace agent and findings[] with evidence handles'},
+ 'memory.reconcile':{role:'generation',modelClass:'main',output:'decisions[] on existing memories with scoped correction citations'},
+ 'memory.rank':{role:'generation',modelClass:'economy',output:'matches[] for new claims, pairs[] and conflicts[] for saved entries, or possible[] for screening'},
+ 'memory.consolidate':{role:'generation',modelClass:'main',output:'relationships[] for saved pairs, summaries[] for synthesis or audit, or changes[] with evidence keys and requested checks[], links[] or chat-grounded overview'},
  'projects.progress-summary':{role:'generation',modelClass:'economy',output:'summary, delta, hasChanges, blockers, nextStep; current state and significant changes grounded in the actual agent-session reply'},
+ 'projects.final-analysis':{role:'generation',modelClass:'economy',output:'outcome, decisions, followUp based on saved project evidence'},
  'planning.priorityLinks':{role:'conversation',output:'taskIds; advisory matching of supplied active tasks to a priority'},
  'planning.closure':{role:'conversation',output:'summary, situation, note, readUrls; closed-task outcome grounded in supplied links'},
  'planning.turn':{role:'conversation',output:'answer or Planning application tool request; graph-scoped planning with provider-native source access'},
  'artifact.read-images':{role:'generation',modelClass:'economy',output:'pages[] with index, text, visualDescription, status, limitations; saved image evidence before summary synthesis'},
  'artifact.capture-recovery':{role:'generation',modelClass:'economy',output:'include array of integer IDs for omitted article sections'},
- 'artifact.enrich':{role:'generation',modelClass:'economy',output:'title, summary, eventDate'},
+ 'artifact.short-summaries':{role:'generation',modelClass:'economy',output:'items[] with index and shortSummary from saved summaries'},
+ 'artifact.enrich':{role:'generation',modelClass:'economy',output:'title, summary, shortSummary, eventDate'},
  'artifact.suggest-topics':{role:'generation',modelClass:'economy',output:'suggestions[] with node id and reason'},
  'artifact.find-podcast-transcript':{role:'conversation',output:'podcast boolean and candidate transcript URLs for the exact episode'},
  'artifact.verify-podcast-transcript':{role:'generation',output:'sameEpisode, transcript, complete, publicAccess, reason; compare complete fetched evidence without browsing'},

@@ -2,7 +2,7 @@
 import {app,BrowserWindow,dialog} from 'electron';import assert from 'node:assert/strict';import {resolve} from 'node:path';import {writeFile,mkdtemp,rm} from 'node:fs/promises';
 const packaged=process.argv.includes('--packaged-fixture');process.argv.push('--atlas-debug',...(!packaged?['--atlas-source='+resolve('.')]:[]));
 app.on('browser-window-created',(_,w)=>w.hide());
-await import(packaged?'../desktop-release/mac-arm64/Atlas.app/Contents/Resources/app.asar/desktop/main.mjs':'../desktop/main.mjs');
+await import(packaged?resolve(process.env.ATLAS_DESKTOP_OUTPUT||'desktop-release','mac-arm64/Atlas.app/Contents/Resources/app.asar/desktop/main.mjs'):'../desktop/main.mjs');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function settled(w){for(let i=0;i<200;i++){if(w.webContents.getURL().startsWith('http://127.0.0.1:')&&!w.webContents.isLoading())return;await delay(50);}throw Error('Window failed to load');}
 const js=(w,code)=>w.webContents.executeJavaScript(code);
@@ -76,6 +76,39 @@ app.whenReady().then(async()=>{app.dock?.hide();try{
   assert.equal((await js(b,'window.atlasDesktop.settings()')).graphCatalog.graphs.length,2);
   dialog.showMessageBox=async()=>({response:0});assert.deepEqual(await js(b,'window.atlasDesktop.requestRestart()'),{restarted:false});
   await writeFile('/private/tmp/atlas-library-transfer-settings.png',(await b.webContents.capturePage()).toPNG());
+  // A project can move independently without bringing its linked context.
+  await navigate(b,'window.atlasDesktop.returnToApp()');await delay(250);
+  if(await js(b,"document.body.classList.contains('graph-locked')")){
+   await js(b,"document.querySelector('#graph-lock').click()");await delay(400);
+  }
+  const project=await js(a,"fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Project move fixture'})}).then(r=>r.json())");
+  assert.ok(project.id,JSON.stringify(project));
+  await js(b,'window.atlasDesktop.openSettings()').catch(()=>{});
+  while(b.webContents.isLoading())await delay(20);
+  await js(b,"document.querySelector('#library-tab').click()");
+  assert.equal(await js(b,"document.querySelector('#graph-move').hidden"),false);
+  dialog.showMessageBox=async()=>({response:1});
+  const request={kind:'project',source:original.currentGraphId,destination:golf.currentGraphId,projectId:project.id};
+  const move=options=>js(b,'window.atlasDesktop.moveGraphItems('+JSON.stringify({...request,...options})+')');
+  await js(b,"document.querySelector('[data-transfer=items]').onclick()");
+  assert.equal(await js(b,"document.querySelector('#move-panel').hidden"),false);
+  assert.equal(await js(b,"document.querySelectorAll('#move-selection details').length"),2);
+  await js(b,"document.querySelector('[data-transfer=project]').onclick()");
+  await js(b,`(async()=>{
+   const source=document.querySelector('#move-source');
+   source.value=${JSON.stringify(request.source)};
+   await source.onchange();
+   document.querySelector('#move-selection select').value=${JSON.stringify(project.id)};
+   await document.querySelector('#move-review').onclick();
+  })()`);
+  assert.equal(await js(b,"document.querySelector('#move-target').value"),request.destination);
+  assert.match(await js(b,"document.querySelector('#move-preview').textContent"),/Project move fixture/);
+  assert.equal(await js(b,"document.querySelector('#move-confirm').hidden"),false);
+  await js(b,"document.querySelector('#move-confirm').onclick()");
+  assert.match(await js(b,"document.querySelector('#move-preview').textContent"),/Backup saved in/);
+  assert.ok((await move({action:'list',source:golf.currentGraphId})).projects.some(p=>p.id===project.id));
+  assert.ok(!(await move({action:'list'})).projects.some(p=>p.id===project.id));
+  console.log('PASS: Settings project transfer, both windows and independent source/destination records.');
  }finally{dialog.showSaveDialog=savedDialogs.save;dialog.showOpenDialog=savedDialogs.open;dialog.showMessageBox=savedDialogs.message;await rm(transferRoot,{recursive:true,force:true});}
  a.close();await delay(100);assert.equal(a.isDestroyed(),true);assert.equal(b.isDestroyed(),false);assert.equal((await js(b,'window.atlasDesktop.settings()')).appRunning,true);
  app.on('will-quit',()=>console.log('PASS: orderly shutdown after closing a sibling window and repeated quit requests.'));
