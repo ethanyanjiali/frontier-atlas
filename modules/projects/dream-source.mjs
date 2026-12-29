@@ -1,3 +1,4 @@
+import {resolveContext} from './context.mjs';
 import {threadGroup} from './dream-threads.mjs';
 import {dreamWorkspace} from './dream-files.mjs';
 import {workingNotes,linkedThreads,archivedPrefixes} from './memory.mjs';
@@ -24,16 +25,22 @@ export function dreamSource(projects,p,{preview=false}={}){
   if(!available||busy()||(await projects.store.get(p.id)).version!==p.version)throw Error('Source changed');
  };
  return {
-  id:p.id,available,busy,validate,staged:true,
+  id:p.id,available,projectPaused:p.status==='paused',busy,validate,staged:true,
   // Earlier Relink versions retained the session list but had no linkOnly flag.
   linked:!!(group||available&&(session.imported||session.linkOnly||p.sessions.length>1)&&['codex','antigravity','claude-code'].includes(session.client)),
   async validateProjection(){
    if(!available||busy()||(await projects.store.get(p.id)).version!==projectedVersion)throw Error('Source changed');
   },
+  publisherContext:available?{name:p.name,objective:p.objective}:undefined,
+  publicLinks:available&&projects.knowledge?.catalog?async()=>{
+   await validate();
+   const {sources}=resolveContext(p,await projects.knowledge.catalog());
+   return sources.filter(s=>s.type==='artifact'&&s.originalUrl).map(({title,originalUrl})=>({title,url:originalUrl}));
+  }:undefined,
   consult:available&&projects.sessions.canConsult?.(session)?async(question,signal)=>{
    await validate();
    return projects.sessions.consult(session,question,signal);
-  }:undefined,workspace:available?dreamWorkspace(session):undefined,
+  }:undefined,workspace:available?dreamWorkspace(session,p.sessions):undefined,
   identity:group?{session:session.id,reference:session.reference,client:session.client,group:group.group}:primary?.identity||null,
   threads:group?threads.map(t=>t.identity):undefined,threadState:group?.state,
   start:group?.start,verify:group?.verify,

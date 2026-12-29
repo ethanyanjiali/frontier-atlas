@@ -6,6 +6,8 @@ export function projectRoutes({ready,readIndex}){return async(req,res,path)=>{
  const reading=req.method==='GET'&&/^\/api\/projects(?:\/[0-9a-f-]{36}(?:\/sources)?)?$/.test(path);
  let service;try{service=await (reading&&readIndex?readIndex():ready);}catch{throw new HttpError('Projects are unavailable; other features remain usable.',503);}
  if(path==='/api/projects'){if(req.method==='GET'){sendJson(res,200,await service.list());return true;}if(req.method==='POST'){sendJson(res,201,await service.create(await readJson(req,24000)));return true;}}
+ if(path==='/api/projects/schedules'&&req.method==='GET'){sendJson(res,200,await service.schedules());return true;}
+ if(path==='/api/projects/handoffs'&&req.method==='GET'){sendJson(res,200,service.handoffStatus());return true;}
  if(path==='/api/projects/memory-models'&&req.method==='GET'){sendJson(res,200,await service.memoryModels());return true;}
  if(path==='/api/projects/import-session'&&req.method==='POST'){sendJson(res,200,await service.importSession.perform(await readJson(req,8000)));return true;}
  if(path==='/api/projects/discover'&&req.method==='GET'){sendJson(res,200,await service.discover(new URL(req.url,'http://local').searchParams.get('q')||'',new URL(req.url,'http://local').searchParams.get('type')||''));return true;}

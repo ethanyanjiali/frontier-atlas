@@ -149,7 +149,9 @@ aside button[aria-pressed=true] small{color:inherit}
 #running button{padding:5px 10px}
 #directory-tab{display:inline-flex;gap:7px;align-items:center}
 .task-count:not([hidden]){display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;font-variant-numeric:tabular-nums;background:var(--ui-selected);color:var(--ui-accent);padding:2px 7px;border-radius:12px}
-.task-count::before{content:"";width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:agent-spin .85s linear infinite}
+#notice.loading{display:flex;align-items:center;gap:10px}
+#notice.loading::before{flex:none;color:var(--ui-accent)}
+#notice.loading::before,.task-count::before{content:"";width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:agent-spin .85s linear infinite}
 @keyframes agent-spin{to{transform:rotate(1turn)}}
-@media(prefers-reduced-motion:reduce){.task-count::before{animation:none}}
+@media(prefers-reduced-motion:reduce){#notice.loading::before,.task-count::before{animation:none}}
 @media(max-width:480px){#running .heading,.task-row{flex-wrap:wrap;gap:8px;padding:9px}.task-row>div{flex-basis:100%}}

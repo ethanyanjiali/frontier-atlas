@@ -2,13 +2,13 @@ import {projectApi} from './api.js';
 import {bindExtraction,memoryModelField,memoryTarget,esc} from './view.js';
 
 // Mounted lazily inside Add project. Opening Start fresh never reads a chat index.
-export function importSession(root,{projects,adapters},onDone,project){
+export function importSession(root,{projects,adapters},onDone,project,{startDesktop=false}={}){
  const dialog=root.closest('dialog');
  const get=q=>root.querySelector(q);
  const enabled=adapters.filter(a=>a.capabilities.projectImport);
  const prior=project?.sessions.filter(s=>s.reference&&enabled.some(a=>a.id===s.client))||[];
  const connected=prior.find(s=>s.id===project?.currentSessionId)||prior.at(-1);
- let agent=enabled.find(a=>a.id===connected?.client)||enabled[0],seq=0,timer,view;
+ let agent=enabled.find(a=>a.id===(startDesktop?'antigravity':connected?.client))||enabled[0],seq=0,timer,view;
  const request=fields=>projectApi('/import-session',{client:agent.id,surface:get('[name=surface]').value,...fields});
  root.innerHTML=`
  <fieldset data-pick>
@@ -18,6 +18,7 @@ export function importSession(root,{projects,adapters},onDone,project){
   ${prior.length?`<label>Previous conversations<select name="previous"><option value="">Choose a conversation…</option>${prior.map(s=>`<option value="${esc(s.id)}">${esc(s.conversationTitle||s.label)} · ${esc(s.reference.slice(0,8))}${s.detached?' · Unlinked':project.currentSessionId===s.id?' · Primary':''}</option>`).join('')}</select></label>`:''}
   <label data-surface><span></span><select name="surface"></select></label>
   ${agent?`<label>Conversation<input type="search" placeholder="Search by title or date, or paste a session ID or link" autocomplete="off"></label>
+  ${startDesktop?'<div class="heading" data-desktop-start><span class="meta">Send a first message in Antigravity, then refresh and select your conversation.</span><button type="button" data-refresh-chats>Refresh</button></div>':''}
   <div class="session-matches" aria-label="Local conversations"></div>
   <div class="import-folder" aria-live="polite" hidden><span>Suggested folder</span><div class="memory-text"></div></div>
   <label ${project?'hidden':''}>Save to<select name="target"><option value="">New Atlas project</option>${projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.formatVersion===2?'':'disabled')+'>'+esc(p.name)+(p.formatVersion===1?' · Enable project memory first':p.formatVersion!==2?' · Unavailable':p.status==='completed'?' · Completed':'')+'</option>').join('')}</select></label>
@@ -32,6 +33,7 @@ export function importSession(root,{projects,adapters},onDone,project){
  const hint=get('.import-folder'),surface=get('[name=surface]'),previous=get('[name=previous]');
  function surfaces(){
   const agy=agent.id==='antigravity';
+  if(startDesktop)get('[data-desktop-start]').hidden=!agy;
   search.placeholder=agent.id==='claude-code'?'Paste a local Claude Code session ID':'Search by title or date, or paste a session ID or link';
   get('[data-surface]').hidden=!agy&&agent.id!=='codex';
   get('[data-surface] span').textContent=agy?'Conversation source':'Open in';
@@ -70,7 +72,10 @@ export function importSession(root,{projects,adapters},onDone,project){
   const next=enabled.find(a=>a.id===e.target.value);
   if(next&&next!==agent){agent=next;surfaces();reset();}
  };
- surface.onchange=()=>{if(agent.id==='antigravity')reset();};
+ surface.onchange=()=>{
+  if(startDesktop)get('[data-desktop-start]').hidden=agent.id!=='antigravity'||surface.value!=='desktop';
+  if(agent.id==='antigravity')reset();
+ };
  if(previous)previous.onchange=()=>{
   const s=prior.find(s=>s.id===previous.value);
   if(!s)return reset();
@@ -91,6 +96,7 @@ export function importSession(root,{projects,adapters},onDone,project){
  dialog.addEventListener('close',dispose);
  root.onclick=async e=>{
   const b=e.target.closest('button');if(!b||b.disabled||dialog.dataset.busy==='true')return;
+  if(b.hasAttribute('data-refresh-chats'))return reset();
   if(b.hasAttribute('data-close'))return dialog.close();
   if(b.dataset.ref){
    clearTimeout(timer);
@@ -121,7 +127,7 @@ export function importSession(root,{projects,adapters},onDone,project){
      <details><summary>Session details</summary><p class="meta">Graph · ${esc(view.graphId)}</p><code class="memory-text">${esc(view.reference)}</code></details>
      ${view.mismatch?'<p class="meta">Original folder</p><div class="memory-text">'+esc(view.cwd||'Unknown')+'</div>':''}
      <p class="meta">Project folder</p><div class="memory-text">${esc(view.directory)}</div>
-     ${project?'<p>This becomes the primary chat. Dream will finish unread messages up to the switch, then follow this chat. Saved memories stay with the project.</p>':`<p>${view.duplicate?'Already linked. Atlas will reuse this project. ':''}${view.archive?view.count+' new text entries.':'Atlas will build memory from available chat text. Provider usage applies.'}</p>`}
+     ${project?'<p>This becomes the primary chat. Saved memories and the schedule stay with the project. Scheduled Dreams can send unread messages from this chat and earlier linked chats to your memory provider.</p>':`<p>${view.duplicate?'Already linked. Atlas will reuse this project. ':''}${view.archive?view.count+' new text entries.':'Atlas will build memory from available chat text. Provider usage applies.'}</p>`}
      ${view.copyAvailable?'<label class="mem-check"><input type="checkbox" name="copyPrevious" checked> Save previous chat text in project history</label>':''}
      ${view.canConnectNotes?'<label class="mem-check"><input type="checkbox" name="connectNotes" checked> Use project memory in '+esc(agent.label)+'</label><p class="meta">Atlas adds a short instruction to AGENTS.md and keeps private notes in .atlas in this folder. No Terminal session opens.</p>':''}
      ${picker}

@@ -1,3 +1,7 @@
+import {reviewDocuments} from './document-review.mjs';
+import {preparePublishers} from './discovery.mjs';
+import {publisherList} from './publishers.mjs';
+import {publicResearch,assessPublic} from './public-research.mjs';
 import {capacityError,splitEvidence,extractionPlan,readParts,fitEvidence} from './extraction.mjs';
 import {execute} from './pipeline.mjs';
 import {processing,operator} from './dream-graph.mjs';
@@ -104,6 +108,7 @@ export async function stagedBatch(params){
  // today's search results. Caps prioritize importance and time since check.
  const checks=selectWork(data,[],new Set(),flow,now);
  work.corrections=new Map();
+ work.documentPlans=job.documentPlans=new Map();
  const workspace=workspaceFor({...params,run});
  const options=scope=>({signal:scope,run,generation,provider,model:job.model,prior,
   resume:work.resume?.flow,
@@ -115,13 +120,25 @@ export async function stagedBatch(params){
   if(status==='running')flow.phase=({extract:'extracting',search:'searching',peers:'searching',lookup:'investigating',merge:'researching',
    check:'researching',retire:'researching',resolve:'researching',existing:'consolidatingSaved',saved:'reconcilingSaved',result:'validating'})[operator(id)]||flow.phase;
  }
- async function review(ids,current,part,scope){
+ async function review(ids,current,part,scope,web){
   const view={...flow,checks:ids,corroboration:flow.corroboration.filter(k=>ids.includes(k)),
    forgetting:flow.forgetting.filter(k=>ids.includes(k)),compared:[],reconcile:[],outcomes:[]};
   const rows=batch.concat(part.rows);
-  const known=filterChecks(data,checks.filter(c=>ids.includes(c.id)),view,rows.concat(state.notes),
-   [provider,job.model,flow.encoder,work.access,flow.agent,flow.effort]);
+  const candidates=checks.filter(c=>ids.includes(c.id));
+  const facts=prior.filter(c=>ids.includes(c.id)&&c.kind==='fact'&&c.origin==='inferred'&&!c.approvedAt&&!c.conflict&&!c.needsOwner);
+  const report={ids:facts.map(c=>c.id),sources:[]};
+  let references=[];
+  if(web&&facts.length){
+   (flow.publicResearch??=[]).push(report);
+   try{references=await web(facts,report);}
+   catch{scope.throwIfAborted();report.unavailable=1;}
+  }
+  const known=filterChecks(data,candidates,view,rows.concat(state.notes,references),
+   ['document-review-2',provider,job.model,flow.encoder,work.access,flow.agent,flow.effort,web?[flow.publishers.domains,flow.publishers.onlyListed,!!work.web.search]:false]);
+  if(report.unavailable||report.searchFailures)for(const id of report.ids)delete view.signatures[id];
   await assess(known,rows,view,{candidates:[],state:current.state,research:part.research,edits,now,votes:[]},options(scope));
+  if(references.length)await assessPublic(facts,references,view,options(scope),report);
+  await reviewDocuments(facts,part.rows,view,options(scope),work.documentPlans);
   return view;
  }
  // Reuse this run's targeted evidence for the exact retained rule. No
@@ -144,15 +161,21 @@ export async function stagedBatch(params){
    const part=await workspace.research(branch,ids,current,options(scope));
    // One shared verdict for overlapping evidence. Disjoint queues can
    // finish independently even if one investigator takes several turns.
-   const verdicts=overlap?null:await review(ids,current,part,scope);
+   const verdicts=overlap?null:await review(ids,current,part,scope,ports.publishers);
    if(verdicts)flow.outcomes.push(...verdicts.outcomes);
-   return {part,verdicts,current};
+   return {part,verdicts,current,publishers:ports.publishers};
   };
  }
  const handlers={
   trigger:()=>work.flowPolicy,
   fresh:()=>batch,
   original:()=>state.notes,
+  publishers:async (_,scope)=>{
+   const list=structuredClone(publisherList(data));
+   const {state,links}=await preparePublishers(work.web,list,options(scope));
+   flow.publishers=state;
+   return work.web?publicResearch({...work.web,list,links,options:options(scope)},scope):null;
+  },
   prior:()=>prior,
   review:()=>flow.corroboration,
   older:()=>flow.forgetting,
@@ -315,7 +338,7 @@ export async function stagedBatch(params){
   check:reviewer('corroboration','review'),
   retire:reviewer('forgetting','older'),
   'existing.assess':async ({check,retire},scope)=>{
-   const results=overlap?[await review(flow.checks,check.current,joinEvidence([check.part,retire.part]),scope)]
+   const results=overlap?[await review(flow.checks,check.current,joinEvidence([check.part,retire.part]),scope,check.publishers)]
     :[check.verdicts,retire.verdicts];
    flow.deferred=results.flatMap(r=>r.deferred);
    for(const key of ['checks','corroboration','forgetting'])flow[key]=flow[key].filter(id=>!flow.deferred.includes(id));
@@ -383,6 +406,7 @@ export async function stagedBatch(params){
   delete flow.failedNode;
   workspace.reset();
   work.corrections.clear();
+  work.documentPlans.clear();
   run.duplicates-=flow.duplicates.length;
   for(const match of flow.matches||[]){delete match.action;delete match.target;delete match.relation;delete match.links;delete match.conflicts;delete match.evidenceAdded;delete match.held;delete match.joined;}
   const review=completed.review||flow.corroboration,older=completed.older||flow.forgetting;

@@ -1,6 +1,7 @@
 import {HttpError} from '../../lib/http.mjs';
 
 // Manual is always available. A project chooses one automatic policy.
+export const schedulePollMs=5*60_000;
 export const triggers=['trigger','schedule'];
 export const timed=mode=>['scheduled','delayed'].includes(mode);
 export function eventPorts(event){

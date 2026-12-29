@@ -1,6 +1,7 @@
 import {graphMove} from '../modules/library/graph-move.mjs';
 import {transferProjects,planProjectMove} from '../modules/projects/transfer.mjs';
 import {planMemoryMove} from '../modules/memory/transfer.mjs';
+import {schedulePollMs} from '../modules/memory/triggers.mjs';
 import {startScheduledGraphs,scheduleSwitch} from '../modules/memory/scheduled-graphs.mjs';
 import {captureDestination} from '../modules/desktop/capture-destination.mjs';
 import {copyPlainText} from '../modules/desktop/plain-text.mjs';
@@ -220,7 +221,12 @@ async function boot(){
     if(await busy())throw Error('Wait for active tasks before changing providers.');
    }
   }
-  await settingsStore.save(next,input.secrets||{});await restartAll(changedLibrary,switchDreams);return {ok:true};
+  const progress=stage=>{
+   if(!window.isDestroyed()&&!window.webContents.isDestroyed())window.webContents.send('atlas:settings-progress',stage);
+  };
+  await settingsStore.save(next,input.secrets||{});
+  await restartAll(changedLibrary,switchDreams,progress);
+  return {ok:true};
  });
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   ...(process.platform==='darwin'?[{label:'Atlas',submenu:[{role:'about'},{label:'Settings…',accelerator:'CmdOrCtrl+,',click:()=>openSettings()},{type:'separator'},{role:'quit'}]}]:[]),
@@ -245,7 +251,7 @@ async function boot(){
  else if(existing.library)await startBackend();else await loadSettings(window);
  // Previously visited graphs stay in the pool. Open only missing scheduled
  // graphs on cold launch, and retry unavailable synced siblings periodically.
- const timer=setInterval(wakeScheduled,300000);
+ const timer=setInterval(wakeScheduled,schedulePollMs);
  timer.unref();
  wakeScheduled();
  try{localIntake=await startLocalIntake({directory:debugMode?join(app.getPath('userData'),'local-intake'):join(homedir(),'Library','Application Support','Atlas'),graphs:async()=>{const saved=await settingsStore.read();return intakeCatalog(saved.library,saved.graphId);},receive:async(graphId,item)=>{
@@ -317,12 +323,14 @@ async function refreshGraph(owner){
  await pool.remove(previous.key);const fresh=await runtimeFor(previous.graphId);fresh.refreshedAt=new Date().toISOString();for(const w of affected)await startBackend(routes.get(w),w,previous.graphId);
  }finally{starting=false;}
 }
-async function restartAll(changedLibrary,switchDreams){
+async function restartAll(changedLibrary,switchDreams,progress=()=>{}){
  starting=true;
- try{const saved=await settingsStore.read(),targets=[...windows].map(w=>({w,id:changedLibrary?saved.graphId:windowSessions.get(w)?.graphId,route:changedLibrary?'/':routeFor(w)}));await pool.close();await sidecars.close();
-  try{await switchDreams?.();}
+ try{const saved=await settingsStore.read(),targets=[...windows].map(w=>({w,id:changedLibrary?saved.graphId:windowSessions.get(w)?.graphId,route:changedLibrary?'/':routeFor(w)}));
+  progress('closing');
+  await pool.close();await sidecars.close();
+  try{if(switchDreams){progress('schedules');await switchDreams();}}
   catch{throw Error('The provider changed, but some scheduled Dreams could not switch. Check their Budget settings.');}
-  finally{for(const {w,id,route} of targets)await startBackend(route,w,id);}
+  finally{progress('opening');for(const {w,id,route} of targets)await startBackend(route,w,id);}
  }
  finally{starting=false;wakeScheduled();}
 }

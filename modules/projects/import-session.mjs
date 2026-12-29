@@ -4,6 +4,7 @@ import {realpath,stat} from 'node:fs/promises';
 import {capture,stageArchive} from './memory.mjs';
 import {HttpError} from '../../lib/http.mjs';
 import {text} from './store.mjs';
+import {checkDesktopFolder} from './switch-agent.mjs';
 
 // A session's recorded working directory is a hint, never folder authorization.
 async function suggestion(cwd){
@@ -44,6 +45,12 @@ export class SessionImport {
   if(!ref)throw new HttpError('Enter a valid '+adapter.label+' session ID.',400);
   const meta=await importer.inspect(ref).catch(()=>null);
   if(!meta)throw new HttpError('Could not verify this '+adapter.label+' session locally. Choose a top-level conversation saved on this device.',404);
+  if(desktop&&input.action==='suggest'&&input.switchProject){
+   const project=await store.get(input.switchProject);
+   if(project.version!==input.version)throw changed();
+   const from=project.sessions.find(s=>s.id===project.currentSessionId);
+   return checkDesktopFolder(from?.directory,meta);
+  }
   const suggestedFolder=await suggestion(meta.cwd);
   if(input.action==='suggest')return {suggestedFolder};
   const matches=s=>s.client===client&&importer.normalize(s.reference)===ref&&(client!=='antigravity'||(s.surface==='desktop')===desktop);

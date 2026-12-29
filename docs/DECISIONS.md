@@ -927,3 +927,39 @@ Project moves and content transfers have separate previews. Automatically moving
 ## 2026-12-28 · Conversations and project memory
 
 A project can retain several conversations while following one primary chat. Checking every native client on every Dream slowed down the diagram and could ingest work done outside the active chat. Capture the outgoing end when switching. Publish its remaining evidence once and leave later replies for reactivation. Keep the project ledger and per-chat positions across switches. Cached titles and counts are for display only. Use verified message revisions for early imports that lack a per-thread receipt. Load the saved diagram independently of unread history and model discovery.
+
+## 2026-12-28 — Prepare memory before opening the next agent
+
+This revises the switch order in the December 26 lifecycle decision. In a handoff from Antigravity to Codex, the incoming agent looked at the working notes while the outgoing memory update was still running. Telling it where to read did not guarantee current information. Keep the update in a background project task and gate the destination launch on the outgoing archive, incremental memory update and managed note sync. Show progress in Projects and let the owner retry or explicitly accept older guidance. Keep the original connection through preparation. Simply reopening the same Codex thread in another app requires no new handoff.
+
+## Retire project agent progress reports
+
+After Timeline was removed, a successful report could still override the status shown in Overview. Its receipt also sounded like confirmation that Atlas had learned a memory. This supersedes earlier decisions to keep agent submissions. The project agent works in its workspace and can maintain original working notes. Atlas uses linked chat for Dream extraction and status, with original notes available for review. The agent connection only serves reads.
+
+Remove prior agent reports from the project store on writable open. Preserve user notes, closure records, saved status, prior memory publications and recovery positions. Older running clients can hold stale instructions, so the bridge rejects writes even before they reread their connection file.
+
+## 2026-12-28 · Project pause
+
+Pausing is a reversible project status. It takes the project out of Active and suspends Dreams across graphs. It leaves the agent session and the schedule intact so resuming can continue with unread messages. A timestamp distinguishes an intentional pause from old status labels that Atlas previously ignored. If a memory job or handoff is underway, Atlas asks the owner to retry once it finishes.
+
+## Match credibility to the claim
+
+A publisher that documents its own API can establish its behavior. A reporter can establish what was reported. A paper can establish what its authors claim. Treating all three as interchangeable would allow a mention of a topic to confirm speculation. The first implementation limited review to named publishers and topics. That excluded specialists in other fields before the agent saw the evidence. Atlas now treats feeds as starting points only. Any eligible linked public article can be assessed. The agent evaluates the publisher, author, original evidence, date and scope for this fact. Atlas checks quotations and requires independent publishers for unattributed reporting. Unsupported facts stay open. A project owns its publisher list. A successful citation can add a publisher for future research, while the owner can block sites or limit research to the list. A new project can lack linked articles or have no relevant feeds. Start with topic-specific publishers chosen by the agent, then allow public keyword searches through Bing. Atlas limits terms to a short subset of a public fact and discards search snippets. Restricted projects skip both search and starter selection.
+
+### Verification scope for mixed facts
+
+One Dream checked four facts and sent none to public research. Each entry mixed reported observations with private context. A project file also explicitly corrected earlier instructions, but the reviewer accepted only code as file evidence for facts. Separate the publicly checkable material from advice during extraction and discovery. Accept a current document as primary evidence for its own instructions or corrections, subject to a second audit. Keep a claim about the outside world open if the document merely repeats it. Count a resolution only after the saved memory has supporting evidence.
+
+An instruction can outlive the explanation given for it. When an old document and its replacement agree on the correction, verify the instruction with its conditions. Keep unsupported personal history outside the verified wording and retain the original revision. Leave the entry open if removing that history would discard a separate substantive claim.
+
+Offer the desktop choice before a project has a conversation. Codex exposes a stable thread ID at creation. Antigravity desktop creates the chat itself, so pressing Start there opens the app and leaves the project unchanged until the user confirms the conversation. This avoids assigning a different chat from the same folder to Dream.
+
+## Keeping scheduled Dreams across handoffs
+
+Changing the linked chats used to prepare a manual trigger, which could silently skip a nightly run. The project owns the schedule and each conversation owns a read position. On a switch, record how far the outgoing chat had progressed so a later Dream can finish it without polling inactive chats. Switching back before the run preserves the other chat’s pending messages too. Linking a chat discloses that scheduled runs can send its unread messages to the configured memory provider. Explicitly disabled schedules stay off.
+
+## Avoiding extra graph loads and stalled provider changes
+
+Opening a second graph at launch can load its stores hours before a scheduled Dream. The desktop host can use the local schedule to delay that work and still check every five minutes. Readiness rules have no predictable start time, so those graphs continue to open immediately.
+
+A provider change saves settings and then waits for the previous graph processes to exit. A browser preconnection with no request could hold that step open indefinitely. Close unused sockets during shutdown and let accepted requests finish so that the graph writer is released in order. The regression test holds a real socket open through a desktop refresh.

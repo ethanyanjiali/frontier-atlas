@@ -109,7 +109,7 @@ function query({id,kind,text},batch){
   }
   const overlap=hits(terms,line);
   if(overlap<2)continue;
-  if((row.role==='user'||row.role==='workspace')&&!/[?？]|\b(?:verify|investigate|check whether|is it true)\b|核实|验证|检查|是否/i.test(line)&&overlap>=Math.ceil(terms.size*.8))return;
+  // A matching note or message can guide a file check, never replace it.
   technical||=implementation.test(line);
   symbols(line);
  }
@@ -161,15 +161,21 @@ async function paths(root,budget,signal){
  return found;
 }
 
-export function dreamWorkspace(session){
- return workspaceView(session);
+export function dreamWorkspace(session,linked=[]){
+ return workspaceView(session,undefined,linked);
 }
-function workspaceView(session,pinned){
+function workspaceView(session,pinned,linked=[]){
  const root=session?.directory;
  if(!root||!isAbsolute(root)||!(session.imported||session.memoryFolder)||root===dirname(root)||root===homedir()||homedir().startsWith(root+sep))return;
- async function describe(){
+ async function describe(grant){
   const st=await directory(root).catch(()=>null);
-  if(st)return {folder:root,key:digest([root,st.dev,st.ino,session.id,session.reference])};
+  if(!st)return;
+  // Keep citations session-specific. A prior linked chat can prove access only
+  // against this exact directory, including its device and inode.
+  const keyFor=s=>digest([root,st.dev,st.ino,s.id,s.reference]);
+  const key=keyFor(session);
+  const sameFolder=grant&&grant!==key&&linked.some(s=>!s.detached&&s.directory===root&&s.reference&&keyFor(s)===grant);
+  return {folder:root,key,...(sameFolder?{sameFolder:true}:{})};
  }
  async function verify(key){
   if(!key||pinned&&key!==pinned.key||key!==(await describe())?.key)throw changed();
@@ -222,28 +228,27 @@ function workspaceView(session,pinned){
   signal.throwIfAborted();
   const rules=await linesFor(guide);
   report.guide=!!rules;
-  offer(match(guide,rules,queries.filter(q=>q.kind==='procedure')));
+  // Preserve the documented rule and its implementation as distinct evidence.
+  const guideHits=match(guide,rules,queries.filter(q=>q.kind==='procedure'))||[];
   // A guide can document a procedure or point to code, but cannot prove
   // runtime behavior. Only search implementations for a technical lead.
   for(const line of rules||[]){
    if(line.length>420)continue;
    for(const q of queries)if(hits(q.terms,line)>=2)q.symbols(line);
   }
-  const remaining=queries.filter(q=>!selected.has(q.id)&&(docs||q.technical||q.anchors.size||q.kind==='fact'||q.kind==='procedure'));
-  if(!remaining.length&&!selected.size)return report;
-  if(remaining.length){
-   const names=await inventory(budget,signal);
-   const ranked=names.map(path=>({path,score:(/^(work|scratch)\//i.test(path)?-5:/(^|\/)(src|app|docs|lib)\//.test(path)?3:/^(README|CHANGELOG|VERSION|package\.json)/i.test(path)?3:0)+Math.max(...remaining.map(q=>hits(q.terms,path)+
-    ([...q.anchors].some(a=>path.toLowerCase().includes(a))?5:0)))}));
-   for(const {path} of ranked.sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path))){
-    signal.throwIfAborted();
-    if(budget.scanned>=600||Date.now()>budget.until||!budget.left){budget.limited=true;break;}
-    const lines=await linesFor(path,budget,docs);
-    offer(match(path,lines,remaining));
-    if(remaining.every(q=>selected.get(q.id)?.score>=6))break;
-   }
+  const remaining=queries.filter(q=>docs||q.technical||q.anchors.size||q.kind==='fact'||q.kind==='procedure');
+  if(!remaining.length)return report;
+  const names=await inventory(budget,signal);
+  const ranked=names.map(path=>({path,score:(/^(work|scratch)\//i.test(path)?-5:/(^|\/)(src|app|docs|lib)\//.test(path)?3:/^(README|CHANGELOG|VERSION|package\.json)/i.test(path)?3:0)+Math.max(...remaining.map(q=>hits(q.terms,path)+
+   ([...q.anchors].some(a=>path.toLowerCase().includes(a))?5:0)))}));
+  for(const {path} of ranked.sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path))){
+   signal.throwIfAborted();
+   if(budget.scanned>=600||Date.now()>budget.until||!budget.left){budget.limited=true;break;}
+   const lines=await linesFor(path,budget,docs);
+   offer(match(path,lines,remaining));
+   if(remaining.every(q=>selected.get(q.id)?.score>=6))break;
   }
-  for(const {path,start,end,hash,target} of [...selected.values()].sort((a,b)=>b.score-a.score)){
+  for(const {path,start,end,hash,target} of [...guideHits,...selected.values()].sort((a,b)=>b.score-a.score)){
    const existing=report.files.find(v=>v.path===path&&v.start===start&&v.end===end);
    if(existing)existing.targets.push(target);
    else report.files.push({path,start,end,hash,targets:[target],root:key,kind:path===guide?'guide':documentation.test(path)?'document':'code'});

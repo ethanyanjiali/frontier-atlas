@@ -35,8 +35,9 @@ test('Atlas closes safely and restores the same Antigravity handoff before any S
  assert.notEqual(renewed.token,first.token);assert.equal((await get(renewed)).status,200);assert.equal(f.calls,1,'No focusing, new terminals or injected prompts on restart');
  const after=await f.service.store.get(f.id);assert.deepEqual(after,before,'Startup renewal does not invent progress or a new handoff timestamp');
  assert.equal((await get({...renewed,token:first.token})).status,401);
- const reply=await fetch(renewed.url+'/progress',{method:'POST',headers:{Authorization:'Bearer '+renewed.token,'Content-Type':'application/json'},body:JSON.stringify({text:'Final checkpoint after reconnect'})});assert.equal(reply.status,201);
- assert.equal((await f.service.store.get(f.id)).progress.at(-1).text,'Final checkpoint after reconnect');
+ const reply=await fetch(renewed.url+'/progress',{method:'POST',headers:{Authorization:'Bearer '+renewed.token,'Content-Type':'application/json'},body:JSON.stringify({text:'Final checkpoint after reconnect'})});assert.equal(reply.status,404);
+ assert.deepEqual(await f.service.store.get(f.id),before);
+ assert.doesNotMatch(await readFile(f.path,'utf8'),/checkpoint|POST|unsynced/i);
  assert.ok(!(await readFile(f.service.store.file,'utf8')).includes(renewed.token));
 });
 

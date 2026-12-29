@@ -15,7 +15,7 @@ const root=await mkdtemp(join(tmpdir(),'atlas-projects-smoke-'));app.setPath('us
 app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  const catalog={nodes:[{id:'career',title:'Career',summary:'Professional growth',parentId:null}],artifacts:[{id:'review',title:'2026 self-review and team highlights',summary:'Led the inference platform migration, reduced tail latency and mentored two engineers.',summaryStatus:'ready',nodeIds:['career'],topicPaths:['Career'],createdAt:'2026-12-01',coverage:'Saved document',files:[{key:'original',name:'self-review.pdf'},{key:'notes',name:'team-highlights.txt'}]}]};
  const activeAgents=agentTasks();
- const memories=new Memory({runTask:activeAgents.run,directory:join(root,'Memory'),scheduleDirectory:join(root,'Dreaming'),preferenceDirectory:join(root,'Shared'),graphId:'fixture',canWrite:async()=>true,provider:async()=>'fixture',generation:{
+ const memories=new Memory({readPublic:async()=>'',runTask:activeAgents.run,directory:join(root,'Memory'),scheduleDirectory:join(root,'Dreaming'),preferenceDirectory:join(root,'Shared'),graphId:'fixture',canWrite:async()=>true,provider:async()=>'fixture',generation:{
   models:async()=>({provider:'fixture',defaultModel:'opus',models:[{id:'opus',label:'Claude Opus',contextWindow:272000},{id:'sonnet',label:'Claude Sonnet'}]}),
   generateText:async r=>r.jsonSchema?.properties?.possible?{text:JSON.stringify({possible:[]})}:({text:JSON.stringify({changes:JSON.parse(r.input).evidence.some(v=>v.text==='Write from selected evidence')?[]:[{kind:'preference',text:'Keep the original style of the document.',sources:[JSON.parse(r.input).evidence[0].key],replaces:''}]})})
  }});
@@ -26,7 +26,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
   searches++;return [{id:fixtureId,title:'Fixture session',updated:'2026-12-26'}];
  }}]]);
  let planned=await service.create({name:'Planned blog',objective:'Write from selected evidence'});planned=await service.update(planned.id,{version:planned.version,scope:[{type:'node',id:'career',descendants:true}]});
- let p=await service.create({name:'Prepare my next resume',objective:'Turn my reviews and project highlights into a focused engineering resume.'});p=await service.update(p.id,{version:p.version,status:'active',scope:[{type:'node',id:'career',descendants:true}]});p=await service.addSession(p.id,{version:p.version,client:'codex',label:'Resume draft',reference:'11111111-2222-4333-8444-555555555555'});await service.progress(p.id,{text:'Collected the core sources. Next: select the strongest impact stories.'});
+ let p=await service.create({name:'Prepare my next resume',objective:'Turn my reviews and project highlights into a focused engineering resume.'});p=await service.update(p.id,{version:p.version,status:'active',scope:[{type:'node',id:'career',descendants:true}]});p=await service.addSession(p.id,{version:p.version,client:'codex',label:'Resume draft',reference:'11111111-2222-4333-8444-555555555555'});p=await service.progress(p.id,{text:'Collected the core sources. Next: select the strongest impact stories.'});
  let handler;server=createServer((req,res)=>handler(req,res));await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;
  const wrapper='<title>Fixture graph</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/library/sidebar.css"><main class="workspace"><div class="graph-controls"><button id="expand-graph">Graph</button><button id="expand-details">Details</button></div><div class="graph-library-actions">Dashboard Projects</div><div class="graph-find-toolbar"><div class="graph-view-switch">Tiles Graph</div><div id="graph-search"></div><div id="recent-nodes">Recent</div></div><div class="library-sidebar">Library</div></main><button id="launch">Projects</button><button id="branch">Career branch</button><script type="module">import "/panel-layout.js";import {mountGraphSearch} from "/graph-search.js";mountGraphSearch({root:document.getElementById("graph-search"),getNodes:()=>[{id:"career",title:"Career",parent:null}],onSelect:id=>document.dispatchEvent(new CustomEvent("atlas:graph-picked",{detail:{uuid:id,title:"Career"}}))});import {mountProjects} from "/projects/host.js";import {mountAgents} from "/agents/host.js";window.openAgents=mountAgents();const host=mountProjects();document.addEventListener("atlas:artifact-open",e=>window.openedArtifact=e.detail.id);document.getElementById("launch").onclick=()=>host.open();document.getElementById("branch").onclick=()=>document.dispatchEvent(new CustomEvent("atlas:graph-picked",{detail:{uuid:"career",title:"Career"}}));</script>';
  let legacyPreview=true;
@@ -84,7 +84,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  await run(`${d}.getElementById('complete-project').click()`);await wait(`${d}.getElementById('project-closure').open`);assert.equal(await run(`${d}.querySelector('#project-closure input[type=file]')`),null);await run(`${d}.getElementById('closure-cancel').click()`);assert.equal((await service.store.get(p.id)).status,'active');
  await run(`${d}.getElementById('context-tab').click()`);assert.equal(await run(`${d}.getElementById('context-panel').hidden`),false);
  // Custom switch updates inclusion; the document is a non-mutating live view.
- assert.equal(await run(`${d}.querySelectorAll('input[type=checkbox]').length`),0);
+ assert.equal(await run(`${d}.querySelectorAll('#context-panel input[type=checkbox]').length`),0);
  assert.equal(await run(`${d}.querySelector('[data-subtopics]').getAttribute('role')`),'switch');
  assert.equal(await run(`getComputedStyle(${d}.querySelector('.toggle-track')).backgroundColor`),'rgb(54, 95, 72)');
  await run(`${d}.querySelector('[data-subtopics]').click()`);await wait(`${d}.querySelector('[data-subtopics]').getAttribute('aria-checked')==='false'`);assert.equal((await service.store.get(p.id)).scope[0].descendants,false);
@@ -114,7 +114,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
   if(!process.env.ATLAS_MEMORY_FIXTURE_SCREENSHOT)return;
   await run(`${d}.getAnimations().forEach(a=>{if(a.effect.getTiming().iterations!==Infinity)a.finish()})`);
   // Allow the offscreen compositor to paint newly opened popovers.
-  await new Promise(resolve=>setTimeout(resolve,name.startsWith('dream-')||['memory-agent','relinked-desktop'].includes(name)?950:150));
+  await new Promise(resolve=>setTimeout(resolve,name.startsWith('dream-')||['memory-agent','relinked-desktop','reminder','reminder-copied'].includes(name)?950:150));
   await writeFile(process.env.ATLAS_MEMORY_FIXTURE_SCREENSHOT+'.'+name+'.png',(await win.webContents.capturePage()).resize({width:win.getSize()[0]}).toPNG());
  };
  assert.equal(await run(`${d}.querySelector('#timeline-tab,#agent-tab,#auto-progress,#check-progress')`),null);
@@ -144,17 +144,17 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  const markdown=await readFile(join(root,'CONTEXT.md'),'utf8'),url=markdown.match(/Base URL: (.+)/)[1],token=markdown.match(/Bearer token: (.+)/)[1],headers={Authorization:'Bearer '+token};
  assert.equal((await fetch(url+'/sources')).status,401);const sources=await (await fetch(url+'/sources',{headers})).json();assert.equal(sources.sources.length,3);
  assert.equal((await fetch(url+'/source?type=artifact&id=private-other',{headers})).status,403);const liveDocument=await fetch(url+'/context.md',{headers});assert.equal(liveDocument.status,200);assert.match(liveDocument.headers.get('content-type'),/text\/markdown/);assert.match(await liveDocument.text(),/Updated fixture evidence/);
- const posted=await fetch(url+'/progress',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({text:'Drafted selected impact stories.',contextRevision:sources.revision})});assert.equal(posted.status,201);
- const saved=await service.store.get(p.id);assert.equal(saved.progress.at(-1).sessionId,p.currentSessionId);await service.revoke(p.id);assert.equal((await fetch(url+'/sources',{headers})).status,401);
+ const posted=await fetch(url+'/progress',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({text:'Drafted selected impact stories.',contextRevision:sources.revision})});assert.equal(posted.status,404);
+ const saved=await service.store.get(p.id);assert.deepEqual(saved.progress,p.progress);await service.revoke(p.id);assert.equal((await fetch(url+'/sources',{headers})).status,401);
  // The primary agent action starts/resumes directly; the native terminal is injected.
  let preparedCount=0,createdCount=0,openedCount=0,focusedCount=0,running=false,failLaunch=false;const terminalCalls=[];
- service.sessions.terminal={isRunning:async()=>running,focus:async()=>{if(running)focusedCount++;return running;},prepare:async input=>{preparedCount++;return {client:input.client,directory:await realpath(root),reference:input.session?.reference};},create:async()=>{createdCount++;return '22222222-3333-4444-8555-666666666666';},open:async(prepared,session,handoff)=>{if(failLaunch)throw Error('Fixture Terminal could not open');openedCount++;terminalCalls.push({prepared,session,handoff});return {opened:true};},close:async()=>{}};
+ service.sessions.terminal={isRunning:async()=>running,focus:async()=>{if(running)focusedCount++;return running;},prepare:async input=>{preparedCount++;return {client:input.client,directory:await realpath(root),reference:input.session?.reference};},create:async()=>{createdCount++;return '22222222-3333-4444-8555-666666666666';},open:async(prepared,session,handoff)=>{if(failLaunch)throw Error('Fixture Terminal could not open');openedCount++;terminalCalls.push({prepared,session,handoff});return {opened:true,contextFile:join(root,session.id,'CONTEXT.md')};},close:async()=>{}};
  await service.store.change(planned.id,undefined,p=>{delete p.formatVersion;});
  await run(`${d}.querySelector('[data-id="${planned.id}"]').click()`);await wait(`${d}.querySelector('.title-line h2')?.textContent==='Planned blog'`);await run(`${d}.getElementById('overview-tab').click()`);
  await run(`${d}.getElementById('setup-memory').click()`);
  await wait(`${d}.querySelector('#memory-panel button.primary')?.textContent==='Enable project memory'`);
  assert.match(await run(`${d}.querySelector('.memory-setup').textContent`),/available conversation text.*provider/);
- assert.ok(await run(`(()=>{const card=${d}.querySelector('.memory-setup');return card.scrollWidth<=card.clientWidth+1&&card.querySelector('button').getBoundingClientRect().top-card.querySelector('details').getBoundingClientRect().bottom>=12})()`));
+ assert.ok(await run(`(()=>{const card=${d}.querySelector('.memory-setup');return card.scrollWidth<=card.clientWidth+1&&card.querySelector('button.primary').getBoundingClientRect().top-card.querySelector('details').getBoundingClientRect().bottom>=12})()`));
  if(process.env.ATLAS_MEMORY_FIXTURE_SCREENSHOT){
   win.setSize(1020,800);
   await run(`${d}.querySelector('.memory-setup').scrollIntoView({block:'center'})`);
@@ -167,6 +167,31 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  assert.equal((await service.store.get(planned.id)).formatVersion,2);
  await service.lifecycle.settled(planned.id);
  await run(`${d}.getElementById('overview-tab').click()`);
+ let desktopStarts=0,desktopSearches=0;
+ service.sessions.importers.set('antigravity',{});
+ service.sessions.startAntigravityDesktop=async()=>{desktopStarts++;return {opened:true};};
+ service.sessions.desktopImporter={search:async()=>{desktopSearches++;return [];}};
+ await win.loadURL('http://127.0.0.1:'+port);await wait('!!document.getElementById("launch")');await run('document.getElementById("launch").click()');
+ await wait(`${d}.querySelector('.title-line h2')?.textContent==='Planned blog'`);
+ await run(`${d}.getElementById('overview-tab').click()`);
+ for(const client of ['codex','antigravity']){
+  await run(`${d}.querySelector('[data-agent="${client}"]').click()`);
+  assert.equal(await run(`${d}.getElementById('start-surface').hidden`),false);
+  await run(`(()=>{const select=${d}.getElementById('start-surface');select.value='desktop';select.onchange()})()`);
+  assert.match(await run(`${d}.getElementById('connect-session').title`),/desktop/);
+ }
+ await run(`${d}.getElementById('connect-session').click()`);
+ await wait(`${d}.querySelector('#editor[open] [data-refresh-chats]')!=null`);
+ assert.equal(desktopStarts,1);
+ assert.equal(await run(`${d}.querySelector('#import-session [name=provider]').value`),'antigravity');
+ assert.equal(await run(`${d}.querySelector('#import-session [name=surface]').value`),'desktop');
+ await run(`${d}.querySelector('[data-refresh-chats]').click()`);
+ await wait(`${d}.querySelector('#import-session .session-matches').textContent.includes('No matches')`);
+ assert.equal(desktopSearches,2);
+ await run(`${d}.querySelector('#import-session [data-close]').click()`);
+ assert.equal((await service.store.get(planned.id)).sessions.length,0);
+ assert.equal(preparedCount,0);
+ service.sessions.importers.delete('antigravity');
  for(const choice of ['claude-code','grok','antigravity','plugin:local-1234567890abcdef1234567890abcdef']){
   await run(`${d}.querySelector('[data-agent="${choice}"]').click()`);
   await wait(`(async()=>{const r=await fetch('/api/presentation/workspace');return (await r.json()).value['atlas.workspace.project-agent.${planned.id}']==='${choice}'})()`);
@@ -182,7 +207,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  assert.equal(await run(`getComputedStyle(${d}.querySelector('.agent-info')).columnGap`),'36px');
 
  if(process.env.ATLAS_SMOKE_SCREENSHOTS==='1'){await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await new Promise(r=>setTimeout(r,200));await writeFile('/private/tmp/atlas-projects-terminal-resume.png',(await win.webContents.capturePage()).toPNG());}
- running=true;await run(`${d}.getElementById('overview-tab').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Show Claude Code')`);assert.equal(focusedCount,0);assert.equal(openedCount,1);await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').getAttribute('aria-busy')==='false'`);assert.equal(focusedCount,1);assert.equal(openedCount,1);assert.equal(preparedCount,1);running=false;await run(`${d}.getElementById('overview-tab').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Open Claude Code')`);
+ running=true;await run(`${d}.getElementById('overview-tab').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Show Claude Code')`);assert.equal(focusedCount,0);assert.equal(openedCount,1);assert.equal(await run(`${d}.getElementById('agent-reminder').hidden`),true);await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').getAttribute('aria-busy')==='false'`);assert.equal(focusedCount,1);assert.equal(openedCount,1);assert.equal(preparedCount,1);running=false;await run(`${d}.getElementById('overview-tab').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Open Claude Code')`);
  await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').getAttribute('aria-busy')==='false'`);assert.equal(openedCount,2);assert.equal(createdCount,1);assert.equal(terminalCalls[1].session.reference,terminalCalls[0].session.reference);assert.equal(terminalCalls[1].handoff.fresh,false);
  failLaunch=true;await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('notice').textContent.includes('Fixture Terminal could not open')`);assert.equal(createdCount,1);assert.equal(preparedCount,3);
  // Switch the existing project to a saved session without creating another Terminal or sending input.
@@ -201,6 +226,58 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  assert.ok(![...service.bridge.tokens.values()].some(c=>c.projectId===planned.id));
  failLaunch=false;await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').getAttribute('aria-busy')==='false'`);
  assert.equal(terminalCalls.at(-1).session.reference,replacement);assert.equal(terminalCalls.at(-1).handoff.fresh,false);
+ running=true;
+ const reminder=`${d}.getElementById('agent-reminder')`;
+ await run(`${d}.getElementById('overview-tab').click()`);
+ await wait(`${d}.getElementById('connect-session').textContent.includes('Show Claude Code')`);
+ assert.equal(await run(`${reminder}.hidden`),true,'A newly connected chat receives read-only instructions');
+ // Simulate an older session that received a context file before Atlas dropped progress reports.
+ await service.store.change(planned.id,undefined,project=>{
+  const session=project.sessions.find(s=>s.id===project.currentSessionId);
+  assert.ok(session.contextFile);
+  delete session.readOnlyContext;
+ });
+ await run(`${d}.querySelector('[data-id="${planned.id}"]').click()`);
+ await wait(`${reminder}?.querySelector('[data-copy]')?.checkVisibility()`);
+ await memoryShot('reminder');
+ // Keep both clipboard paths inside the test frame.
+ const copyReminder=mode=>run(`(doc=>{
+  const win=doc.defaultView,nav=win.navigator,button=doc.querySelector('#agent-reminder [data-copy]');
+  let text='',asyncCalls=0;
+  const width=button.offsetWidth;
+  doc.execCommand=command=>{
+   if(command!=='copy'||${JSON.stringify(mode)}!=='command')return false;
+   const clipboardData=new win.DataTransfer();
+   const event=new win.ClipboardEvent('copy',{cancelable:true,clipboardData});
+   doc.dispatchEvent(event);
+   text=clipboardData.getData('text/plain');
+   return event.defaultPrevented;
+  };
+  Object.defineProperty(nav,'clipboard',{configurable:true,value:{writeText:async value=>{
+   asyncCalls++;
+   if(${JSON.stringify(mode)}==='blocked')throw Error('Clipboard unavailable');
+   text=value;
+  }}});
+  try{button.click();return {text,asyncCalls,width};}
+  finally{delete nav.clipboard;delete doc.execCommand;}
+ })(${d})`);
+ const copied=await copyReminder('command');
+ assert.match(copied.text,/Reread.*CONTEXT.md.*Stop sending progress reports/);
+ assert.doesNotMatch(copied.text,/Bearer|127\.0\.0\.1|\/Users\//);
+ assert.equal(copied.asyncCalls,0);
+ const copyButton=`${reminder}.querySelector('[data-copy]')`;
+ await wait(`${copyButton}.classList.contains('copied')&&${copyButton}.textContent==='Copied'`);
+ assert.equal(await run(copyButton+'.offsetWidth'),copied.width);
+ await memoryShot('reminder-copied');
+ await wait(`${copyButton}.textContent==='Copy instruction'`);
+ await copyReminder('blocked');
+ await wait(`${reminder}.querySelector('.copy-error').checkVisibility()&&${copyButton}.textContent==='Try again'`);
+ const retry=await copyReminder('async');
+ assert.equal(retry.text,copied.text);
+ assert.equal(retry.asyncCalls,1);
+ await wait(`${reminder}.querySelector('.copy-error').hidden&&${copyButton}.textContent==='Copied'`);
+ await run(`${reminder}.querySelector('[data-done]').click();${d}.getElementById('overview-tab').click()`);
+ await wait(`${reminder}.hidden`);
  running=true;await run(`${d}.querySelector('[data-id="${p.id}"]').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Show Codex')`);assert.equal(focusedCount,1);
  await run(`${d}.getElementById('revoke').click();(doc=>{const button=doc.querySelector('[data-unlink]');if(button){const copy=doc.querySelector('#import-session input');if(copy)copy.checked=false;button.click()}})(${d})`);await wait(`${d}.querySelector('[data-agent="grok"]')!==null`);assert.equal((await service.store.get(p.id)).currentSessionId,undefined);assert.ok((await service.store.get(p.id)).progress.length);assert.ok([...service.bridge.tokens.values()].every(c=>c.projectId!==p.id));assert.ok([...service.bridge.tokens.values()].some(c=>c.projectId===planned.id));
  running=false;failLaunch=false;await run(`${d}.querySelector('[data-agent="grok"]').click()`);assert.match(await run(`${d}.getElementById('connect-session').textContent`),/Start Grok Build/);await run(`${d}.getElementById('connect-session').click()`);await wait(`${d}.getElementById('connect-session').textContent.includes('Open Grok Build')`);assert.equal(terminalCalls.at(-1).session.client,'grok');assert.equal(terminalCalls.at(-1).handoff.fresh,true);
@@ -284,6 +361,39 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  assert.equal(await run(`${d}.querySelectorAll('.claim-group [role="tooltip"]').length`),5);
  assert.equal(await run(`${d}.querySelector('.handoff-history .history-filter')`),null);
  await memoryShot('wide');
+ const guide=`${d}.querySelector('dialog.memory-guide')`;
+ await run(`${d}.querySelector('.memory-guide-button').focus();${d}.activeElement.click()`);
+ await wait(`${guide}?.open`);
+ assert.match(await run(`${guide}.querySelector('.mg-scene').textContent`),/Vendor memory/);
+ for(const [index,name] of ['overview','work','notes','dream','handoff'].entries()){
+  await run(`${guide}.querySelectorAll('.mg-views button')[${index}].click()`);
+  assert.ok(await run(`${guide}.querySelector('.mg-views button[aria-pressed=true]')===${guide}.querySelectorAll('.mg-views button')[${index}]`));
+  const readGuide=expression=>run(`(dialog=>${expression})(${guide})`);
+  const routes=await readGuide("dialog.querySelector('.mg-compact').textContent");
+  if(name==='overview'||name==='work')assert.match(routes,/Vendor memory ↔ Project agent/);
+  if(name==='work')assert.match(routes,/Project agent ↔ Working notes/);
+  if(name==='notes')assert.equal(await readGuide("dialog.querySelectorAll('.mg-files:not([hidden]) dt').length"),6);
+  assert.doesNotMatch(await readGuide("dialog.textContent"),/checkpoint/i);
+  if(name==='dream'){
+   assert.match(routes,/Linked chat → Memory agentExtract claims/);
+   assert.match(routes,/Working notes → Memory agentCurrent state/);
+   assert.match(routes,/Atlas memory → Working notesSync entries/);
+   assert.match(routes,/Memory agent → Project OverviewUpdate status/);
+   assert.match(await readGuide("Array.from(dialog.querySelectorAll('.mg-route.optional'),r=>r.textContent.trim()).join(',')"),/^Current state,Consult$/);
+  }
+  if(name==='handoff')assert.match(routes,/Working notes → Incoming agent.*Previous chat → Incoming agent/);
+  await memoryShot('guide-'+name);
+ }
+ await run(`${guide}.style.width='320px';${guide}.querySelector('.mg-views button').click()`);
+ assert.ok(await run(`${guide}.scrollWidth<=${guide}.clientWidth+1&&${guide}.querySelector('.mg-compact').clientWidth>100`));
+ await memoryShot('guide-mobile');
+ if(process.env.ATLAS_MEMORY_FIXTURE_SCREENSHOT){
+  await run(`${guide}.style.width='';${d}.documentElement.dataset.appearance='light'`);
+  await memoryShot('guide-light');
+  await run(`${d}.documentElement.dataset.appearance='dark'`);
+ }
+ await run(`${guide}.querySelector('header button').click()`);
+ await wait(`!${guide}&&${d}.activeElement.matches('.memory-guide-button')`);
  const checkExpanded=async()=>assert.ok(await run(`(group=>{
   const rect=s=>group.querySelector(s).getBoundingClientRect();
   const end=rect('.mem-count').right;
@@ -376,8 +486,39 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  service.sessions.transcript=async()=>({messages:[{role:'user',text:'Keep the original style.'}]});
  await run(`${d}.getElementById('switch-client').click()`);
  await wait(`${d}.getElementById('switch-agent').open`);
- await run(`${d}.querySelector('#switch-agent select').value='codex';${d}.querySelector('#switch-agent form').requestSubmit()`);
- await wait(`${d}.getElementById('connect-session').textContent.includes('Open Codex CLI')`);
+ const switchForm=`${d}.querySelector('#switch-agent form')`;
+ const unscoped='ad111111-2222-4333-8444-555555555555';
+ service.sessions.importers.set('antigravity',{});
+ service.sessions.desktopImporter={normalize:v=>v,inspect:async()=>({cwd:'',title:'Golf simulator'}),search:async()=>[{id:unscoped,title:'Golf simulator'}]};
+ await run(`${switchForm}.elements.client.value='antigravity';${switchForm}.elements.client.onchange();${switchForm}.elements.surface.value='desktop';void ${switchForm}.elements.surface.onchange()`);
+ await wait(`${switchForm}.elements.desktopReference.options.length===2`);
+ await run(`${switchForm}.elements.desktopReference.value='${unscoped}';void ${switchForm}.elements.desktopReference.onchange()`);
+ await wait(`!${switchForm}.elements.confirmDesktopFolder.parentElement.hidden`);
+ assert.ok(await run(`${switchForm}.querySelector('button[type=submit]').disabled`));
+ await run(`${switchForm}.elements.confirmDesktopFolder.click()`);
+ assert.ok(!await run(`${switchForm}.querySelector('button[type=submit]').disabled`));
+ service.sessions.importers.delete('antigravity');
+ await run(`${switchForm}.elements.client.value='codex';${switchForm}.elements.client.onchange()`);
+ assert.equal(await run(`${switchForm}.elements.surface.parentElement.hidden`),false);
+ await run(`${switchForm}.elements.surface.value='desktop';${switchForm}.elements.surface.onchange()`);
+ await wait(`${switchForm}.querySelector('[role=status]').textContent.includes('desktop app')`);
+ await memoryShot('switch-desktop');
+ const handoffGate=Promise.withResolvers(),consolidate=memories.consolidate.bind(memories);
+ memories.consolidate=async()=>{await handoffGate.promise;throw Error('Fixture provider unavailable');};
+ try{
+  await run(`${switchForm}.elements.surface.value='terminal';${switchForm}.elements.surface.onchange();${switchForm}.requestSubmit()`);
+  // An unfocused fixture polls at 6 × 800 ms. Allow a full dashboard tick.
+  await wait(`!${d}.getElementById('switch-agent').open&&${d}.querySelector('#handoff-progress .spinner')&&${d}.querySelector('.project-row[aria-current=true] small').textContent.includes('Updating memory')`,320);
+  assert.ok(await run(`${d}.getElementById('connect-session').disabled`));
+  await memoryShot('handoff');
+  await run(`${d}.getElementById('context-tab').click()`);
+  await wait(`!${d}.getElementById('context-panel').hidden`);
+  handoffGate.resolve();
+  await wait(`${d}.querySelector('#handoff-progress [data-choice=retry]')&&!${d}.getElementById('connect-session').disabled`,320);
+  await run(`${d}.getElementById('overview-tab').click()`);
+ }finally{handoffGate.resolve();memories.consolidate=consolidate;}
+ await run(`${d}.querySelector('#handoff-progress [data-choice=retry]').click()`);
+ await wait(`${d}.getElementById('connect-session').textContent.includes('Open Codex CLI')`,320);
  await run(`${d}.getElementById('memory-tab').click()`);
  await wait(`${d}.getElementById('memory-panel').textContent.includes('Keep the original style.')`);
  assert.ok(await run(`${d}.getElementById('memory-panel').textContent.includes('conversation-${p.id}-')`));
@@ -550,8 +691,20 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  assert.equal(await run(`${d}.querySelector('[name=saveResearch],[name=dfNotes],[name=runResearch]')`),null);
  await run(`${d}.querySelector('[data-flow=budget]').click()`);
  await wait(`${d}.querySelector('[name=saveResearch]')`);
- assert.equal(await run(`${d}.querySelector('[name=saveResearch]')?.checked`),true);
+ for(const name of ['saveResearch','saveDocs','webResearch'])
+  assert.equal(await run(`${d}.querySelector('[name=${name}]')?.checked`),true,name);
  await run(`${d}.querySelector('[data-flow=flow]').click()`);
+ await run(`${d}.querySelector('[data-node=publishers]').click()`);
+ await wait(`${d}.querySelector('.df-publishers')?.innerText.includes('Bing')`);
+ const editSite=async (op,domain='')=>{
+  await run(`${d}.querySelector('[name=publisherDomain]').value='${domain}';${d}.querySelector('[data-op="${op}"]').click()`);
+ };
+ await editSite('add','observatory.example');
+ await wait(`${d}.querySelector('.df-publisher')?.innerText.includes('observatory.example')`);
+ await run(`${d}.querySelector('.df-publisher [data-op=block]').click()`);
+ await wait(`${d}.querySelector('.df-publisher')?.innerText.includes('Blocked')`);
+ await run(`${d}.querySelector('.df-publisher [data-op=remove]').click()`);
+ await wait(`!${d}.querySelector('.df-publisher')`);
  await run(`${d}.querySelector('[data-node=lookup]').click()`);
  await memoryShot('dream-off');
  await run(`${d}.querySelector('[data-flow=files]').click()`);
@@ -579,6 +732,8 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  await run(`${d}.querySelector('.df-info').scrollIntoView({block:'end'})`);
  await memoryShot('dream-older');
  assert.equal(await run(`${d}.querySelector('.df-info').innerText.includes('Ties stay together')`),false);
+ // A scroll event dismisses open help. Let scrollIntoView finish before hovering.
+ await run(`new Promise(resolve=>${d}.defaultView.requestAnimationFrame(()=>resolve(true)))`);
  const rankingHelp=`${d}.querySelector('.df-title .claim-info')`;
  await run(`${rankingHelp}.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}))`);
  await wait(`${d}.querySelector('.df-info .claim-tip:popover-open')?.textContent.includes('109 dated memories')`);
@@ -628,6 +783,8 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  await run(`${d}.querySelector('.df-info [data-flow=save]').click()`);
  await wait(`${d}.querySelector('.df-info [data-flow=off]')`);
  assert.equal((await memories.scheduler.local.read(p.id)).schedule.mode,'manual');
+ const moon=`${d}.querySelector('.project-row[aria-current=true] .scheduled-dream')`;
+ await wait(`${moon}.hidden`);
  assert.equal(await run(savedRule),'Delayed readiness saved · Off');
  assert.equal(await run(`${d}.querySelector('[data-node=schedule] small').textContent`),'Delayed · Off');
  await run(`${d}.querySelector('[data-node=trigger]').click()`);
@@ -646,6 +803,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  const scheduleStatus=`${d}.querySelector('[data-node=schedule][data-event=on] small')?.textContent`;
  await wait(`/^[0-9]+% · (in |Due)/.test(${scheduleStatus})`);
  assert.equal(await run(savedRule),'Delayed readiness saved · On');
+ await wait(`${moon}.checkVisibility()&&${moon}.title.includes('Delayed readiness')`);
  assert.equal(await run(scheduleSwitch+'.getAttribute("aria-checked")'),'true');
  assert.equal((await memories.scheduler.local.read(p.id)).schedule.mode,'delayed');
  await run(`${d}.querySelector('[data-flow=refresh]').click()`);
@@ -662,16 +820,20 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  await run(`${d}.querySelector('.df-info [data-flow=save]').click()`);
  await wait(`/^(in |Due)/.test(${scheduleStatus})`);
  assert.ok(await run(`!${d}.querySelector('.df-map .df-ring')&&${d}.querySelector('.df-caption').textContent.includes('Next check')`));
+ await wait(`${moon}.title.endsWith('Time')`);
  await memoryShot('dream-time');
  await changeMode('automatic');
  await run(`${d}.querySelector('.df-info [data-flow=save]').click()`);
  await wait(`${scheduleStatus}==='0%'`);
+ await wait(`${moon}.title.endsWith('Readiness')`);
  await memoryShot('dream-readiness');
  await toggleSchedule();
  assert.equal(await run(triggerAction+'.textContent'),'Save & turn off');
+ assert.equal(await run(moon+'.hidden'),false);
  await run(`${d}.querySelector('.df-info [name=threshold]').value='early'`);
  await run(`${d}.querySelector('.df-info [data-flow=save]').click()`);
  await wait(`${d}.querySelector('[data-node=schedule][data-event=off]')?.textContent.includes('Off')`);
+ await wait(moon+'.hidden');
  assert.ok(await run(`${d}.querySelector('[name=mode]').checkVisibility()&&${d}.querySelector('[name=mode]').value==='automatic'`));
  await memoryShot('dream-manual-readiness');
  bytes++;
@@ -716,7 +878,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
    const boxes=Array.from(map.querySelectorAll('[data-node]'),b=>b.getBoundingClientRect());
    const branches=Array.from(map.querySelectorAll('path[data-from]'));
    let error='';
-   const clear=branches.length===45&&['review','older'].every(from=>branches.some(p=>p.dataset.from===from&&p.dataset.to==='agent'))&&branches.every(path=>{
+   const clear=branches.length===47&&['review','older'].every(from=>branches.some(p=>p.dataset.from===from&&p.dataset.to==='agent'))&&branches.every(path=>{
     for(let i=0;i<=path.getTotalLength();i+=2){
      const {x,y}=path.getPointAtLength(i);
      const hit=boxes.findIndex(b=>x+bounds.left>b.left&&x+bounds.left<b.right&&y+bounds.top>b.top&&y+bounds.top<b.bottom);
@@ -724,7 +886,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
     }
     return true;
    });
-   return error||clear&&boxes.length===26&&boxes.every((b,i)=>b.left>=bounds.left&&b.right<=bounds.right&&
+   return error||clear&&boxes.length===27&&boxes.every((b,i)=>b.left>=bounds.left&&b.right<=bounds.right&&
     boxes.slice(i+1).every(a=>a.right<=b.left||a.left>=b.right||a.top>=b.bottom||a.bottom<=b.top));
  })(${d})`).then(result=>{if(typeof result==='string')throw Error(result);return result;});
  assert.ok(await checkFlow(),'Dream nodes fit the visible project pane without overlapping');
@@ -944,8 +1106,8 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  // A project launch still blocks reads. A recent manual run does not.
  service.launches.set(p.id,true);
  await run(`${d}.querySelector('[data-flow=refresh]').click()`);
- await wait(`${d}.querySelector('[data-flow=run]:disabled')`);
- service.launches.delete(p.id);
+ // Wait for the completed check, not the temporary disabled spinner.
+ await wait(`${d}.querySelector('.df-disabled [data-flow=run]:disabled')`);
  const previewHelp=`${d}.querySelector('[data-flow=run]:disabled').parentElement`;
  await run(`${d}.querySelector('.df-panel').scrollIntoView({block:'start'})`);
  await new Promise(r=>setTimeout(r,200));
@@ -956,6 +1118,7 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  assert.equal(await run(`${d}.querySelectorAll('.df-disabled .claim-tip:popover-open').length`),0);
  await run(`${previewHelp}.focus();if(!${d}.hasFocus())${previewHelp}.dispatchEvent(new FocusEvent('focus'))`);
  await wait(`${d}.querySelector('.df-disabled .claim-tip:popover-open')?.textContent.includes('project activity')`);
+ service.launches.delete(p.id);
  await run(`${d}.querySelector('[data-flow=refresh]').focus()`);
  await run(`${d}.querySelector('[data-flow=budget]').click()`);
  await wait(`${d}.querySelectorAll('.df-bars button').length===7`);
@@ -1057,6 +1220,8 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  assert.ok(await run(`${d}.querySelector('#overview-panel').textContent.includes('Mobile input')`));
  await wait(`${d}.querySelector('.thread-stats')?.textContent.includes('94 messages')`);
  await run(`${d}.querySelector('.project-conversations').scrollIntoView({block:'center'})`);
+ await wait(`${d}.getElementById('connect-session').title==='Open Antigravity desktop'`);
+ assert.equal(await run(`${d}.getElementById('agent-reminder').hidden`),true,'An Antigravity link does not inherit another chat’s progress instructions');
  await memoryShot('relinked-desktop');
  const threads=await run(`${d}.querySelectorAll('.project-thread').length`);
  assert.ok(threads>=2);
@@ -1066,6 +1231,18 @@ app.whenReady().then(async()=>{app.dock?.hide();let win,server,service;try{
  await wait(`${d}.querySelector('[data-unlink]')`);
  await run(`${d}.querySelector('[data-unlink]').click()`);
  await wait(`${d}.querySelectorAll('.project-thread').length===${threads-1}`);
+ await run(`${d}.getElementById('pause-project').click()`);
+ await wait(`${d}.querySelector('.project-status.paused')&&${d}.getElementById('resume-project')`);
+ const filterProjects=value=>run(`${d}.getElementById('filter').value='${value}';${d}.getElementById('filter').onchange()`);
+ await filterProjects('active');
+ assert.equal(await run(`${d}.querySelector('.project-row[aria-current=true]')===null`),true);
+ await filterProjects('paused');
+ await wait(`${d}.querySelector('.project-row[aria-current=true] .list-status.paused')`);
+ await run(`${d}.getElementById('detail').scrollTop=0`);
+ await memoryShot('project-paused');
+ await run(`${d}.getElementById('resume-project').click()`);
+ await wait(`${d}.querySelector('.project-status.active')&&${d}.getElementById('pause-project')`);
+ await filterProjects('');
  // Close using saved artifacts only. Cancel is inert; final pills navigate through the host.
  catalog.artifacts.push({id:'resume',title:'Final résumé',summary:'Final engineering leadership résumé.',nodeIds:[]},{id:'handoff',title:'Project handoff',summary:'Final decisions and next steps.',nodeIds:[]});
  const beforeClose=await service.store.get(p.id);

@@ -6,7 +6,7 @@ Updated December 28, 2026 for the [desktop 2.0](RELEASE-2.0-READINESS.md). Inter
 
 | Surface | Read | Write / agent | Distribution caveat |
 | --- | --- | --- | --- |
-| Desktop Atlas | Full desktop library and feature surfaces | Graph, artifacts, discussions, Study, journals, Understanding, Planning, Dashboard, Projects context/progress, reviewed imports | macOS Apple Silicon distribution; local working-tree changes may be newer than an installed/downloaded build |
+| Desktop Atlas | Full desktop library and feature surfaces | Graph, artifacts, discussions, Study, journals, Understanding, Planning, Dashboard, Projects context and memory, reviewed imports | macOS Apple Silicon distribution; local working-tree changes may be newer than an installed/downloaded build |
 | Local browser development | Desktop web features through local server | Server-enabled features; native integrations require desktop | Node 24+; not a hosted collaborative service |
 | Chrome Save to Atlas | Page/selection/screenshot capture | Sends capture through configured integration | Separate extension version/install/reload; live permission/CSP/frame behavior is not proved by unit tests |
 | iPhone/iPad Reader | Saved graph/library projections and Planning | No library writes or model execution | Separate native app, iOS 17+ deployment; signing/cloud/device checks independent of desktop |

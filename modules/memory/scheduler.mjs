@@ -2,6 +2,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {readdir} from 'node:fs/promises';
 import {HttpError} from '../../lib/http.mjs';
+import {schedulePollMs} from './triggers.mjs';
 import {FlowSchedule} from './flow-schedule.mjs';
 import {Ledger} from './store.mjs';
 
@@ -17,9 +18,24 @@ export class DreamScheduler {
  constructor({directory,graphId,canWrite,memory,now=Date.now,onAC=pluggedIn,defaultsDirectory}){
   this.local=new Ledger({directory,graphId,canWrite});
   Object.assign(this,{memory,now,onAC});
-  this.next=now()+5*minutes;
+  this.next=now()+schedulePollMs;
   this.status=new Map();
   this.flow=new FlowSchedule(this,defaultsDirectory);
+ }
+ // Saved opt-ins only. A manual cursor tracks unread messages without
+ // authorizing automatic runs. Never load project memory or scan chats here.
+ async recurring(){
+  const result={};
+  const names=await readdir(this.local.directory).catch(e=>{if(e.code==='ENOENT')return [];throw e;});
+  for(const name of names){
+   if(!/^[a-f0-9-]{36}\.json$/.test(name))continue;
+   const id=name.slice(0,-5);
+   const {schedule}=await this.local.read(id).catch(()=>({}));
+   if(!schedule)continue;
+   if(!schedule.flow)result[id]='legacy';
+   else if(['automatic','scheduled','delayed'].includes(schedule.mode))result[id]=schedule.mode;
+  }
+  return result;
  }
  async snapshot(id){
   const {schedule}=await this.local.read(id);
@@ -37,7 +53,7 @@ export class DreamScheduler {
   if(!input.enabled){
    await this.local.change(id,input.scheduleVersion,d=>{
     this.flow.savePosition(d);
-    if(source.linked)d.stoppedLink=source.identity;
+    if(source.linked||d.schedule?.flow)d.stoppedLink=source.identity||d.schedule?.identity;
     delete d.schedule;delete d.resume;
    });
    if(this.memory.jobs.get(id)?.automatic)this.memory.jobs.get(id).controller.abort();
@@ -58,7 +74,7 @@ export class DreamScheduler {
  }
  async tick(host){
   if(this.stopped||this.next>this.now()||this.pending)return;
-  this.next=this.now()+5*minutes;
+  this.next=this.now()+schedulePollMs;
   this.pending=this.run(host).finally(()=>{this.pending=null;});
   await this.pending;
  }
@@ -80,6 +96,7 @@ export class DreamScheduler {
   if(policy.inFlight)return 'Previous run interrupted. Review manually before enabling again.';
   if(policy.next>now)return;
   const source=await host(id);
+  if(source.projectPaused)return 'Project paused.';
   const identity=policy.identity||{session:policy.session,reference:policy.reference};
   if(!source.available||JSON.stringify(identity)!==JSON.stringify(source.identity)||await this.memory.provider()!==policy.provider)return 'Session or provider changed. Enable again to resume.';
   if(source.busy())return 'Waiting for agent activity to finish.';

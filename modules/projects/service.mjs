@@ -1,6 +1,6 @@
 import {ProjectMemory} from './memory-lifecycle.mjs';
 import {dreamSource} from './dream-source.mjs';
-import {currentFormat,projectFormat} from './state.mjs';
+import {currentFormat,projectFormat,projectStatus} from './state.mjs';
 import {SessionImport,preserveConversation} from './import-session.mjs';
 import {switchAgent} from './switch-agent.mjs';
 import {linkedThreads,archive,prepareMemory,connectNotes,readMemory,memoryEvidence,syncNotes,saveChat} from './memory.mjs';
@@ -15,8 +15,8 @@ import {resolveContext,sourcePage,contextMarkdown,scopedIds} from './context.mjs
 import {ProjectBridge} from './bridge.mjs';
 import {HttpError} from '../../lib/http.mjs';
 export class Projects{
- constructor({directory,graphId,knowledge,generation,sessions,memories,automatic=false,canWrite=async()=>true}){Object.assign(this,{graphId,knowledge,canWrite,automatic,sessions,memories});this.lifecycle=new ProjectMemory(this);this.importSession=new SessionImport(this);this.launches=new Map();this.store=new ProjectStore(directory);this.analyses=new FinalAnalyses({store:this.store,knowledge,generation,canWrite});this.planning=planningProjectSources({store:this.store,graphId});this.bridge=new ProjectBridge(this);this.auto=new DreamClock({canWrite,onIdle:()=>this.memories?.scheduler?.tick(async id=>dreamSource(this,await this.store.get(id)))});}
- async init(){this.indexReady=this.store.init();await this.indexReady;await this.restoreConnections();if(this.automatic)this.auto.start();return this;}
+ constructor({directory,graphId,knowledge,generation,sessions,memories,automatic=false,canWrite=async()=>true}){Object.assign(this,{graphId,knowledge,canWrite,automatic,sessions,memories});this.lifecycle=new ProjectMemory(this);this.importSession=new SessionImport(this);this.launches=new Map();this.handoffs=new Map();this.store=new ProjectStore(directory);this.analyses=new FinalAnalyses({store:this.store,knowledge,generation,canWrite});this.planning=planningProjectSources({store:this.store,graphId});this.bridge=new ProjectBridge(this);this.auto=new DreamClock({canWrite,onIdle:()=>this.memories?.scheduler?.tick(async id=>dreamSource(this,await this.store.get(id)))});}
+ async init(){this.indexReady=this.store.init({canWrite:this.canWrite});await this.indexReady;await this.restoreConnections();if(this.automatic)this.auto.start();return this;}
  async restoreConnections(){
   if(!this.sessions?.terminal?.refreshContext||!await this.canWrite())return;
   let catalog;
@@ -31,7 +31,7 @@ export class Projects{
  }
  async renewConnection(id,restored){
   const context=restored??await this.context(id),p=context.project,session=p.sessions.find(s=>s.id===p.currentSessionId);
-  if(p.contextRevoked||!session?.contextFile||!this.sessions?.terminal?.refreshContext)return false;
+  if(p.contextRevoked||session?.surface==='desktop'||!session?.contextFile||!this.sessions?.terminal?.refreshContext)return false;
   const connection=await this.bridge.connect(id,session.id);
   try{
    // Startup restores the saved file only. Finding a live continuation is for explicit session operations.
@@ -45,12 +45,18 @@ export class Projects{
  async writable(){if(!await this.canWrite())throw new HttpError('This graph is read-only.',423);}
  adapters(){
   return (this.sessions?.list?.()||agentAdapters).map(a=>{
-   const {progressCheck,...capabilities}=a.capabilities;
+   const {progressCheck,progressReports,...capabilities}=a.capabilities;
    return {...a,capabilities:{...capabilities,projectImport:!!this.sessions?.importers?.has(a.id)}};
   });
  }
- async list(){return {graphId:this.graphId,adapters:this.adapters(),canWrite:await this.canWrite(),projects:await this.store.all()};}
+ async list(){return {graphId:this.graphId,handoffs:this.handoffStatus(),adapters:this.adapters(),canWrite:await this.canWrite(),projects:await this.store.all()};}
  async create(input){await this.writable();return this.store.create(input);}
+ async schedules(){
+  const saved=await this.memories?.scheduler?.recurring?.()||{};
+  const result={};
+  for(const p of await this.store.all())if(saved[p.id])result[p.id]=saved[p.id];
+  return result;
+ }
  async memoryModels(){
   if(!this.memories?.models)throw new HttpError('Project memory is unavailable.',409);
   return this.memories.models();
@@ -197,7 +203,18 @@ export class Projects{
  if(!closing&&(input.artifactIds!==undefined||input.note!==undefined))throw new HttpError('Output artifacts belong to a project closure.');
  const ids=closing?outputIds(input.artifactIds):[];
  const entry=closing?closureEntry(patch.status,text(input.note??'',12000),ids,ids.length?await this.knowledge.catalog():{artifacts:[]}):null;
- const saved=await this.store.change(id,input.version,p=>{if(entry){if(closureStatuses.includes(p.status))throw new HttpError('This project is already closed. Reopen it before closing again.',409);if(p.progress.length>=5000)throw new HttpError('Progress history limit reached.',413);p.progress.push(entry);}Object.assign(p,patch);return p;});
+ const saved=await this.store.change(id,input.version,p=>{
+  if(patch.status==='paused'){
+   if(projectStatus(p)!=='active')throw new HttpError('Only active projects can be paused.',409);
+   if(this.launches.has(id)||this.lifecycle.tasks.has(id)||this.memories?.busy?.(id)||this.memories?.scheduler?.flow?.pending.has(id))
+    throw new HttpError('Wait for the current memory update or agent operation to finish before pausing.',409);
+   p.pausedAt=new Date().toISOString();
+   p.startedAt??=p.createdAt;
+  }else if(patch.status){
+   if(projectStatus(p)==='paused'&&!closing&&patch.status!=='active')throw new HttpError('Resume this project before changing its status.',409);
+   delete p.pausedAt;
+  }
+  if(entry){if(closureStatuses.includes(p.status))throw new HttpError('This project is already closed. Reopen it before closing again.',409);if(p.progress.length>=5000)throw new HttpError('Progress history limit reached.',413);p.progress.push(entry);}Object.assign(p,patch);return p;});
  if(entry){
   this.analyses.start(saved);
   if(saved.status==='completed')this.lifecycle.enqueue(saved,'completion');
@@ -262,7 +279,7 @@ export class Projects{
   const reference=text(input.reference??'',200).toLowerCase();
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(reference))throw new HttpError('Paste the full Claude Code session ID, including the hyphens.');
   if(current.pinned&&current.reference===reference)throw new HttpError('This session is already connected.');
-  // Keep the old record for checkpoint attribution. Never inherit its handoff path.
+  // Keep the old record for conversation history. Never inherit its handoff path.
   const next=session({client:current.client,label:current.label,directory:current.directory,reference,pinned:true});
   const activity=await this.sessions?.activity?.(next,{refresh:true});
   if(!activity?.bytes)throw new HttpError('Could not find a unique saved Claude Code session with that ID on this Mac. Check the ID and try again.',422);
@@ -315,7 +332,7 @@ export class Projects{
    await this.connectionNotice(previous,'Another conversation is now primary.').catch(()=>{});
   return updated;
  }
- async progress(id,input,sessionId=null){await this.writable();const note=text(input.text,12000);if(!note)throw new HttpError('Write a progress note.');const revision=text(input.contextRevision||'',80);return this.store.change(id,undefined,p=>{if(sessionId&&p.currentSessionId!==sessionId)throw new HttpError('Session no longer linked.',403);if(closureStatuses.includes(p.status))throw new HttpError('Reopen the project before adding progress.',409);if(p.progress.length>=5000)throw new HttpError('Progress history limit reached.',413);p.progress.push({id:randomUUID(),at:new Date().toISOString(),text:note,sessionId,actor:sessionId?'agent':'user',contextRevision:revision});return p;});}
+ async progress(id,input,sessionId=null){await this.writable();const note=text(input.text,12000);if(!note)throw new HttpError('Write a progress note.');const revision=text(input.contextRevision||'',80);return this.store.change(id,undefined,p=>{if(sessionId)throw new HttpError('Agent connections are read-only.',403);if(closureStatuses.includes(p.status))throw new HttpError('Reopen the project before adding progress.',409);if(p.progress.length>=5000)throw new HttpError('Progress history limit reached.',413);p.progress.push({id:randomUUID(),at:new Date().toISOString(),text:note,sessionId:null,actor:'user',contextRevision:revision});return p;});}
  async addBranches(id,input){await this.writable();if(!Number.isSafeInteger(input.version))throw new HttpError('Reload the project before saving.',409);if(!Array.isArray(input.ids))throw new HttpError('Choose branches from the graph.');const branches=scope(input.ids.map(id=>({type:'node',id,descendants:true})));if(!branches.length)throw new HttpError('Choose at least one branch.');const catalog=await this.knowledge.catalog(),nodes=new Map(catalog.nodes.map(n=>[n.id,n]));for(const b of branches)if(!nodes.has(b.id))throw new HttpError('A selected branch is no longer available.',409);return this.store.change(id,input.version,p=>{for(const b of branches){let cursor=b.id;const seen=new Set();while(cursor&&!seen.has(cursor)){seen.add(cursor);if(p.excluded.some(e=>e.type==='node'&&e.id===cursor))throw new HttpError('This branch is excluded. Remove its exclusion first.',409);cursor=nodes.get(cursor)?.parentId;}const existing=p.scope.find(s=>s.type==='node'&&s.id===b.id);if(existing)existing.descendants=true;else p.scope.push(b);}scope(p.scope);return p;});}
  async source(id,ref){if(!['node','artifact'].includes(ref.type)||typeof ref.id!=='string')throw new HttpError('Invalid source.',400);const c=await this.context(id);if(!c.sources.some(s=>s.type===ref.type&&s.id===ref.id))throw new HttpError('Source is outside this project context.',403);return ref.key?this.knowledge.file(ref):this.knowledge.read(ref);}
  async handoff(id){await this.writable();const c=await this.context(id),sessionId=c.project.currentSessionId;if(!sessionId)throw new HttpError('Link an agent session first.');const connection=await this.bridge.connect(id,sessionId);try{await this.store.change(id,c.project.version,p=>{delete p.contextRevoked;p.sharedContext=c.entries;p.lastSharedAt=new Date().toISOString();});}catch(error){this.bridge.tokens.delete(connection.token);throw error;}this.bridge.activate(connection.token);return {markdown:contextMarkdown(c.project,c,connection),expiresAt:connection.expiresAt};}
@@ -405,19 +422,91 @@ export class Projects{
   try{if(this.sessions.resolve)result.reference=(await this.sessions.resolve(connected)).reference;const running=await this.sessions.terminal.isRunning(connected);if(typeof running==='boolean')result.running=running;}catch{}
   return result;
  }
- async launch(id,input){if(this.launches.has(id))throw new HttpError('The agent is already opening.',409);const job=this.launchJob(id,input);this.launches.set(id,job);try{return await job;}catch(error){throw error.status?error:new HttpError(error.message||'Could not open the agent in Terminal.',502);}finally{this.launches.delete(id);}}
- async launchJob(id,input){
+ handoffStatus(){
+  return Object.fromEntries([...this.handoffs].map(([id,state])=>[id,{
+   ...state,...(state.phase==='memory'?this.memories?.progress?.(id):null)
+  }]));
+ }
+ async launch(id,input){
+  if(input.dismissHandoff){
+   await this.writable();
+   if(!this.launches.has(id)&&this.handoffs.get(id)?.key===input.dismissHandoff)this.handoffs.delete(id);
+   return {};
+  }
+  if(!input.switchAgent||input.background!==true)return this.executeLaunch(id,input);
+  await this.writable();
+  const p=await this.store.get(id);
+  if(p.version!==input.version||this.launches.has(id))throw new HttpError('Check the current project before switching.',409);
+  const state={client:input.client,surface:input.surface,allowPartial:input.allowPartial===true,confirmDesktopFolder:input.confirmDesktopFolder===true,desktopReference:input.desktopReference,phase:'preparing',version:p.version};
+  state.key=randomUUID();
+  this.handoffs.set(id,state);
+  void this.executeLaunch(id,input,phase=>{state.phase=phase;}).then(result=>{
+   Object.assign(state,result,{phase:result.needsConfirmation?'confirm':result.opened?'opened':'cancelled'});
+  },error=>{state.phase='failed';state.error=error.message;});
+  return {background:true,handoff:{...state}};
+ }
+ async executeLaunch(id,input,progress){if(this.launches.has(id))throw new HttpError('The agent is already opening.',409);const job=this.launchJob(id,input,progress);this.launches.set(id,job);try{return await job;}catch(error){throw error.status?error:new HttpError(error.message||'Could not open the agent.',502);}finally{this.launches.delete(id);}}
+ async launchJob(id,input,progress){
   await this.writable();
   const terminal=this.sessions?.terminal;if(!terminal)throw new HttpError('Terminal launch is unavailable. Refresh Atlas to load this feature.',503);
   let p=await this.store.get(id);if(!Number.isSafeInteger(input.version)||input.version!==p.version)throw new HttpError('Project changed. Reload before opening the agent.',409);
   if(![1,currentFormat].includes(p.formatVersion))throw new HttpError('This project requires a newer version of Atlas.',409);
   const usesMemory=p.formatVersion===currentFormat;
   if(input.switchAgent===true&&!usesMemory)throw new HttpError('Enable project memory in the Memory tab before switching agents.',409);
-  if(input.switchAgent===true)return switchAgent(this,p,input);
+  if(input.switchAgent===true)return switchAgent(this,p,input,progress);
   let connected=p.sessions.find(s=>s.id===p.currentSessionId);const client=connected?.reference||connected?.url?connected.client:input.client||connected?.client||'codex';
+  if(input.surface!==undefined){
+   if(!['desktop','terminal'].includes(input.surface))throw new HttpError('Choose Terminal or the desktop app.',400);
+   if(connected?.reference||connected?.url)throw new HttpError('Use Switch agent to change how a linked conversation opens.',409);
+   if(input.surface==='desktop'){
+    const adapter=this.adapters().find(a=>a.id===client);
+    if(!usesMemory||!adapter?.capabilities.desktopLaunch||!['codex','antigravity'].includes(client))
+     throw new HttpError('Desktop start is unavailable for this project or agent.',400);
+    if(client==='antigravity'){
+     if(!adapter.capabilities.projectImport||!this.sessions.startAntigravityDesktop||!this.sessions.desktopImporter)
+      throw new HttpError('Antigravity desktop linking is unavailable.',503);
+     // The desktop app owns creation. Only a confirmed picker selection
+     // can supply the project session ID and working directory.
+     const opened=await this.sessions.startAntigravityDesktop();
+     if(!opened?.opened)throw new HttpError('Could not open Antigravity desktop.',502);
+     return {opened:true,desktop:true,needsLink:true};
+    }
+    if(!this.sessions.openDesktop||!terminal.workspaceMemory)throw new HttpError('Codex desktop launch is unavailable.',503);
+    return this.openSession(p,connected,client,'desktop');
+   }
+  }
+  return this.openSession(p,connected,client);
+ }
+ async openDesktopSession(p,connected,switching=false){
+  const id=p.id;
+  const starting=connected.launchState==='prepared'&&connected.client==='codex'&&connected.surface==='desktop'&&!switching;
+  if(starting){
+   await prepareMemory(connected.directory,p);
+   connected.memoryFolder=true;
+   await this.lifecycle.sync(id,p);
+  }
+  const opened=await this.sessions.openDesktop(connected);
+  if(!opened?.opened)throw new HttpError('Could not open the desktop app.',409);
+  if(starting){
+   await this.store.change(id,p.version,d=>{
+    const s=d.sessions.find(s=>s.id===connected.id);
+    Object.assign(s,{launchState:'opened',openedAt:new Date().toISOString(),memoryFolder:true,readOnlyContext:true});
+    delete d.contextRevoked;
+   });
+   return {...opened,desktop:true,sessionId:connected.id};
+  }
+  if(switching){
+   await this.store.change(id,p.version,d=>{d.sessions.find(s=>s.id===connected.id).surface='desktop';});
+   this.bridge.revoke(id);
+  }
+  return {...opened,...(switching?{desktop:true,resumed:true,sameThread:true}:{}),sessionId:connected.id};
+ }
+ async openSession(p,connected,client,surface){
+  const id=p.id,usesMemory=p.formatVersion===currentFormat,terminal=this.sessions.terminal;
+  const firstDesktop=surface==='desktop'&&!connected?.reference&&!connected?.url;
+  if(surface&&!firstDesktop)connected={...connected,surface};
   if(connected?.reference&&(connected.surface||await this.sessions.surface?.(connected))==='desktop'){
-   const opened=await this.sessions.openDesktop(connected);
-   return {...opened,sessionId:connected.id};
+   return this.openDesktopSession(p,connected,!!surface);
   }
   if((connected?.reference||connected?.url)&&await terminal.focus?.(connected)){
    const active=[...this.bridge.tokens.values()].some(c=>c.projectId===id&&c.sessionId===connected.id&&c.expires>Date.now());
@@ -425,26 +514,29 @@ export class Projects{
    // Refresh its original connection file without injecting input into the agent.
    if(!active&&terminal.refreshContext){
     await this.writable();const context=await this.context(id),connection=await this.bridge.connect(id,connected.id);
-    try{const renewed=await terminal.refreshContext(connected,contextMarkdown(context.project,context,connection));if(renewed){await this.store.change(id,context.project.version,d=>{delete d.contextRevoked;if(renewed.contextFile)d.sessions.find(s=>s.id===connected.id).contextFile=renewed.contextFile;d.sharedContext=context.entries;d.lastSharedAt=new Date().toISOString();});this.bridge.activate(connection.token);}else this.bridge.tokens.delete(connection.token);}
+    try{const renewed=await terminal.refreshContext(connected,contextMarkdown(context.project,context,connection));if(renewed){await this.store.change(id,context.project.version,d=>{delete d.contextRevoked;if(renewed.contextFile){const s=d.sessions.find(s=>s.id===connected.id);if(!s.contextFile)s.readOnlyContext=true;s.contextFile=renewed.contextFile;}d.sharedContext=context.entries;d.lastSharedAt=new Date().toISOString();});this.bridge.activate(connection.token);}else this.bridge.tokens.delete(connection.token);}
     catch(error){this.bridge.tokens.delete(connection.token);throw error;}
    }
    // A crash after Terminal dispatch can leave a prepared record while its
    // native agent is already running. Never bootstrap it again on a later resume.
    if(connected.launchState==='prepared')await this.store.change(id,undefined,d=>{const s=d.sessions.find(s=>s.id===connected.id);s.launchState='opened';s.openedAt=new Date().toISOString();});
-   return {opened:true,focused:true,sessionId:connected.id};
+   if(surface)await this.store.change(id,undefined,d=>{d.sessions.find(s=>s.id===connected.id).surface=surface;});
+   return {opened:true,focused:true,...(surface?{sameThread:true}:{}),sessionId:connected.id};
   }
   const prepared=await terminal.prepare({client,session:connected,name:p.name});if(!prepared)return {cancelled:true};
   await this.writable();
-  p=await this.store.change(id,p.version,async d=>{
+  if(!surface||firstDesktop)p=await this.store.change(id,p.version,async d=>{
    const existing=d.sessions.find(s=>s.id===d.currentSessionId);
    if(existing&&(existing.reference||existing.url)){existing.reference=prepared.reference;existing.directory=prepared.directory;return d;}
    if(!existing&&d.sessions.length>=100)throw new HttpError('Session history limit reached.',413);
-   const reference=await terminal.create(prepared,d.name);
+   const reference=await terminal.create(firstDesktop?{...prepared,desktopHandoff:'.atlas/'+id+'/BRIEF.md'}:prepared,d.name);
    if(!this.sessions.customProtocol?.(client)&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference))throw new HttpError('The agent returned an invalid session ID.',502);
    const value={id:existing?.id||randomUUID(),client,label:d.name,reference,url:'',directory:prepared.directory,launchState:'prepared',createdAt:new Date().toISOString()};
+   if(firstDesktop)value.surface='desktop';
    if(existing)Object.assign(existing,value);else d.sessions.push(value);d.currentSessionId=value.id;return d;
   });
-  connected=p.sessions.find(s=>s.id===p.currentSessionId);
+  if(!surface||firstDesktop)connected=p.sessions.find(s=>s.id===p.currentSessionId);
+  if(firstDesktop)return this.openDesktopSession(p,connected);
   if(usesMemory&&terminal.workspaceMemory){
    await prepareMemory(prepared.directory,p);
    // Project import can finish before the workspace exists. Populate the
@@ -455,11 +547,11 @@ export class Projects{
   const context=await this.context(id),connection=await this.bridge.connect(id,connected.id);
   try{
    const opened=await terminal.open(prepared,connected,{markdown:contextMarkdown(context.project,context,connection),fresh:connected.launchState==='prepared',handoff:connected.imported===true&&!connected.contextFile,memory:usesMemory});
-   await this.store.change(id,undefined,d=>{const s=d.sessions.find(s=>s.id===connected.id);delete d.contextRevoked;if(usesMemory&&terminal.workspaceMemory)s.memoryFolder=true;s.launchState='opened';s.openedAt=new Date().toISOString();if(opened?.contextFile)s.contextFile=opened.contextFile;d.sharedContext=context.entries;d.lastSharedAt=s.openedAt;});
+   await this.store.change(id,surface?p.version:undefined,d=>{const s=d.sessions.find(s=>s.id===connected.id);if(surface)s.surface=surface;if(connected.launchState==='prepared'||!connected.contextFile)s.readOnlyContext=true;delete d.contextRevoked;if(usesMemory&&terminal.workspaceMemory)s.memoryFolder=true;s.launchState='opened';s.openedAt=new Date().toISOString();if(opened?.contextFile)s.contextFile=opened.contextFile;d.sharedContext=context.entries;d.lastSharedAt=s.openedAt;});
    this.bridge.activate(connection.token);
   }catch(error){this.bridge.tokens.delete(connection.token);throw error;}
-  return {opened:true,sessionId:connected.id};
+  return {opened:true,...(surface?{resumed:true,sameThread:true}:{}),sessionId:connected.id};
  }
  async busy(){return this.lifecycle.tasks.size>0||this.memories?.busy()||this.analyses.jobs.size>0||this.launches.size>0;}
- async close(){this.memories?.stop();await this.lifecycle.close();await this.auto.close();await this.memories?.close();await Promise.allSettled([...this.launches.values()]);await this.analyses.settled();await this.bridge.close();for(const p of await this.store.all())if(!p.contextRevoked)try{await this.connectionNotice(p,'Atlas is offline. Its local context and progress endpoints are unavailable until Atlas reopens. Existing project work and files can continue independently. Unsynced progress must be submitted after reconnection.');}catch{}await this.sessions?.terminal?.close();await this.store.queue;}
+ async close(){this.memories?.stop();await this.lifecycle.close();await this.auto.close();await this.memories?.close();await Promise.allSettled([...this.launches.values()]);await this.analyses.settled();await this.bridge.close();for(const p of await this.store.all())if(!p.contextRevoked)try{await this.connectionNotice(p,'Atlas is offline. Live context is unavailable until Atlas reopens. Continue with local files and working notes. No progress report is required.');}catch{}await this.sessions?.terminal?.close();await this.store.queue;}
 }

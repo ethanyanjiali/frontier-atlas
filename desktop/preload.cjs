@@ -41,5 +41,6 @@ contextBridge.exposeInMainWorld('atlasDesktop',{
  createLibrary:name=>ipcRenderer.invoke('atlas:create-library',name),
  chooseCodex:()=>ipcRenderer.invoke('atlas:choose-codex'),
  installPlugin:()=>ipcRenderer.invoke('atlas:install-plugin'),
+ onSettingsProgress:callback=>{const listener=(_event,stage)=>callback(stage);ipcRenderer.on('atlas:settings-progress',listener);return ()=>ipcRenderer.removeListener('atlas:settings-progress',listener);},
  save:value=>ipcRenderer.invoke('atlas:save-settings',value)
 });

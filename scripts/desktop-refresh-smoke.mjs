@@ -1,4 +1,5 @@
 // Proves live source refresh with a copied checkout and temporary library only.
+import {connect} from 'node:net';import {once} from 'node:events';
 import {app,BrowserWindow} from 'electron';import assert from 'node:assert/strict';
 import {mkdtemp,realpath,cp,symlink,readFile,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';
 const root=await mkdtemp(join(tmpdir(),'atlas-refresh-source-'));
@@ -20,6 +21,10 @@ app.whenReady().then(async()=>{app.dock?.hide();try{
  await w.loadURL(new URL(route,w.webContents.getURL()).href);await delay(200);
  assert.equal(await js(w,"document.querySelector('[name=refresh-fixture]').content"),'before','Page reload must not mix a new UI with the old backend');
  assert.equal(await js(w,"fetch('/artifacts/api.js').then(r=>r.text())"),beforeApi,'Lazy imports must also remain at the running backend revision');
+ // Simulate Chromium opening a spare connection to the old graph. This
+ // used to leave Settings save and Refresh waiting for backend shutdown.
+ const spare=connect(Number(new URL(w.webContents.getURL()).port),'127.0.0.1');
+ await once(spare,'connect');
  const loaded=new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>reject(Error('Refresh did not reload the fixture')),15000);
   w.webContents.once('did-finish-load',()=>{clearTimeout(timeout);resolve();});
@@ -30,6 +35,7 @@ app.whenReady().then(async()=>{app.dock?.hide();try{
   return button.disabled&&button.getAttribute('aria-busy')==='true'&&!!document.querySelector('.desktop-refresh-notice[role=status]')?.textContent;
  })()`),true);
  await loaded;
+ assert.ok(spare.destroyed,'Refresh must retire the unused socket');
  assert.equal(await js(w,'window.fixtureRailHidden'),true,'The unfinished rail must not paint');
  assert.ok(await js(w,`['workspace-button','artifact-store-button'].every(id=>{
   const b=document.getElementById(id),icon=b.querySelector('svg');

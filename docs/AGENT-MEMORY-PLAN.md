@@ -10,6 +10,14 @@ Goal — A user can bring an existing coding conversation into Atlas, keep its d
 
 **Freshness · 2026-12-27.** [Memory freshness and systematic forgetting](MEMORY-FRESHNESS.md) tracks policy 5. Staged matching, per-entry attributes and review timing are implemented in source. Periodic checks, learning from corrections and the new forgetting operations remain proposals.
 
+## Keeping project memory reusable
+
+A future tool could let people carry decisions, evidence and working notes between coding agents without opening a knowledge graph. This is a direction for the module boundaries. There is no standalone product on the current roadmap.
+
+Keep the memory ledger, extraction, Dream scheduling and consolidation in `modules/memory`. The host supplies a storage directory, scope identity, write permission, providers and evidence readers. Atlas uses a graph ID for isolation. Another host could supply its own stable local scope. Keep the project identity independent of the current agent and conversation.
+
+Projects owns linking, unread positions for each conversation, the workspace and the handoff. Agent Sessions handles vendor formats and launch. Keep graph selection, artifact lookup and Atlas navigation behind adapters. A project with a folder and two conversations should be able to switch agents, retain its schedule and process unread evidence with an empty graph context. Test this path with temporary storage and injected readers when changing these boundaries. Preserve the existing dependency checks in `architecture.test.mjs`.
+
 ## Current lifecycle · 2026-12-26
 
 This supersedes earlier manual-first controls in P2 and P3. Import and enablement queue reconstruction, including completed projects. A switch saves outgoing chat for the handoff and triggers independent analysis. Completion triggers a last pass. Opt-in dreaming tracks changes during ongoing work. Maintenance handles historical rebuilds and retries. Existing projects incur no retroactive analysis on open. Revisit coverage, cost per confirmed decision and recovery from partial histories when evaluating new consolidation methods. See [lifecycle tests](../modules/projects/memory-lifecycle.test.mjs).
@@ -23,7 +31,7 @@ This supersedes earlier manual-first controls in P2 and P3. Import and enablemen
 | [3 · Ongoing updates](#p3) | Agent-maintained files and separate progress checks | Update memory during work even without a switch | Months on one agent, bounded work, no startup dependency |
 | [4 · Personal preferences](#p4) | Project preferences in a workspace file | Promote selected preferences with explicit approval | A shared preference travels without sharing its source chat |
 | [5 · Central agent (undecided)](#p5) | Planning can read saved project evidence | Answer cross-feature questions through read-only tools | A weekly review cites its sources and starts no agents |
-| [6 · External orchestration (parked)](#p6) | Individual project actions and agent checkpoints | Coordinate approved actions and track their outcomes | An interrupted two-project request resumes without duplicate dispatch |
+| [6 · External orchestration (parked)](#p6) | Individual project actions and Dream updates | Coordinate approved actions and track their outcomes | An interrupted two-project request resumes without duplicate dispatch |
 
 **Current checkpoint.** [Memory](../modules/memory/README.md) and [Projects](../modules/projects/README.md) now support the first four phases in local source. Use the [feature guide](FEATURES.md#project-memory) to try them. The original requirements below remain the reference for future exit checks. See the [implementation log](#implementation-log) for limits and verification. No app installation, private thread migration or deployment is implied.
 

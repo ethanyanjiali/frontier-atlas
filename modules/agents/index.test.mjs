@@ -67,3 +67,26 @@ test('live tasks are local, redacted, identity-bound and stop a grouped operatio
  await tasks.run({label:'Saving',canStop:()=>false},async()=>assert.equal(tasks.stop(tasks.list()[0].id),false));
  assert.deepEqual(tasks.list(),[]);
 });
+
+test('Agents fills free read slots while one project and shared preferences are still loading',async()=>{
+ const {host}=fixture();
+ const owners=Array.from({length:8},(_,i)=>({id:String(i),name:'Project '+i}));
+ const gate=Promise.withResolvers();
+ let active=0,peak=0;
+ const started=[];
+ const overview=memoryOverview({...host,scopes:async()=>owners,shared:()=>gate.promise,summary:async id=>{
+  started.push(id);
+  peak=Math.max(peak,++active);
+  if(id==='0')await gate.promise;
+  else await Promise.resolve();
+  active--;
+  return {entries:[],runs:[]};
+ }});
+ await new Promise(resolve=>setImmediate(resolve));
+ const early=started.length;
+ gate.resolve([]);
+ const view=await overview;
+ assert.equal(peak,4);
+ assert.equal(early,owners.length);
+ assert.deepEqual(view.projects.map(p=>p.id),owners.map(p=>p.id));
+});

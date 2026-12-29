@@ -2,14 +2,14 @@ import {triggers} from './triggers.mjs';
 // Memory owns the ports. Hosts may group ports under one visual operator.
 // A consumer subscribes to the narrowest output it needs.
 export const processing={
- trigger:[],fresh:['trigger'],original:[],prior:['trigger'],index:[],
+ trigger:[],fresh:['trigger'],original:[],publishers:[],prior:['trigger'],index:[],
  review:['prior'],older:['prior'],agent:['review','older'],lookup:['agent'],
  extract:['fresh'],current:['extract','original','lookup'],
  search:['prior','index','extract'],
  peers:['prior','index'],
  merge:['search','current','agent'],
  resolve:['merge','current','agent'],
- check:['review','current','agent'],retire:['older','current','agent'],
+ check:['review','current','agent','publishers'],retire:['older','current','agent','publishers'],
  'existing.assess':['check','retire'],
  existing:['peers','existing.assess'],
  saved:['existing','current','agent'],

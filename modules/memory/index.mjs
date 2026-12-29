@@ -1,3 +1,6 @@
+import {editPublishers} from './publishers.mjs';
+export {publicSearch} from './discovery.mjs';
+export {publicReader} from './public-research.mjs';
 import {capacityError,splitEvidence,extractionPolicy,extractionSize,validateExtractionTokens} from './extraction.mjs';
 export {preferencePath} from './preferences.mjs';
 import {resumeGeneration} from './dream-resume.mjs';
@@ -70,6 +73,8 @@ export class Memory {
   this.lastDraft=new Map();
   if(options.preferenceDirectory)this.preferences=new Preferences(options);
   this.generation=options.generation;
+  this.readPublic=options.readPublic;
+  this.searchPublic=options.searchPublic;
   this.rankingModel=options.rankingModel;
   // A host supplies one stable, non-secret identity and a batched encoder.
   // Do not retain the host configuration or give the encoder ledger access.
@@ -183,6 +188,10 @@ export class Memory {
   const snapshot=await source({...options,through});
   return {...plan(data,snapshot,options,provider,model,this.embedding.id,target),extractionTokens:requested,through:snapshot.through};
  }
+ progress(id){
+  const job=this.jobs.get(id);
+  return job?{done:job.done,total:job.total,stopping:job.controller.signal.aborted}:null;
+ }
  async settled(id){await this.jobs.get(id)?.promise;}
  // Host events use the same evidence, checkpoints and policy as a manual
  // preview. Only the host supplies the trigger and a live authorization guard.
@@ -229,6 +238,11 @@ export class Memory {
   if(this.jobs.has(id))throw new HttpError('A memory update is in progress.',409);
   const data=await this.store.read(id);
   if(input.version!==data.version)throw stale();
+  if(input.action==='dream-publishers'){
+   await validate?.();
+   await this.store.change(id,data.version,d=>editPublishers(d,input));
+   return {saved:true};
+  }
   if(this.preferences&&['share','unshare'].includes(input.action)){
    if(input.action==='share'&&!active(data).some(c=>c.kind==='preference'&&!c.conflict&&c.id===input.claim))throw stale();
    await this.preferences.change(input);
@@ -263,7 +277,11 @@ export class Memory {
    if(!item?.evidence.length||!(item.options||pending?.options))throw stale();
    const snapshots=new Map();
    const citations=[];
-   for(const {key,revision,role,options,length} of item.evidence){
+   for(const {key,revision,role,options,length,web,quote,verifiedAt} of item.evidence){
+    if(role==='web'){
+     citations.push({key:web.publisher,role,text:quote,url:web.url,basis:web.basis,reason:web.reason,verifiedAt});
+     continue;
+    }
     const scope=options||item.options||pending.options;
     const handle=JSON.stringify(scope);
     if(!snapshots.has(handle)){
@@ -337,7 +355,7 @@ export class Memory {
    job.metrics=begin(work.preview,job.automatic,work.options.rebuild,this.now());
    if(event)job.metrics.mode=event;
    job.promise=this.runTask({role:'consolidation',label:work.flowPolicy?'Dream':work.options.rebuild?'Rebuild memory':
-    ['enable','import'].includes(event)?'Build memory':'Update memory',
+    ['enable','import'].includes(event)?'Build memory':event==='switch'?'Prepare agent handoff':'Update memory',
     progress:()=>({provider:job.metrics.provider,model:job.model,done:job.done,total:job.total}),
     subject:id,controller:job.controller,canStop:()=>job.phase!=='save'},()=>this.run(id,data,work,job,source)).catch(async error=>{
     const status=job.controller.signal.aborted?'canceled':'failed';

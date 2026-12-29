@@ -172,6 +172,7 @@ export function agentSessions(options={}){
     return (await codex.inspect(s.reference).catch(()=>null))?.surface||'terminal';
    return 'terminal';
   },
+  startAntigravityDesktop:()=>openDesktop('antigravity',null,{runner:runSession,...options}),
   openDesktop:s=>openDesktop(s.client,sessionId(s),{runner:runSession,...options}),
   pluginReader:session=>clients.get(session.client)?.adapter.reader?.(session),
   codexBoundary:async (id,end)=>{await inspectCodex(inspectActivity,id);return codexBoundary(inspectActivity,id,end);},
@@ -187,7 +188,7 @@ export function agentSessions(options={}){
   },
   customProtocol:id=>clients.get(id)?.protocol==='custom',
   list:()=>[...clients.values()].map(c=>({id:c.id,label:c.label,capabilities:{discovery:c.id==='codex'||c.id==='antigravity',historyRead:c.protocol!=='custom'||!!c.driver.exportHistory,
-   nativeImport:c.protocol==='custom'&&!!c.driver.importHistory,resume:true,incrementalRead:c.id==='codex'||c.id==='claude-code'||c.id==='antigravity'||(c.protocol==='custom'&&typeof c.driver.readMemory==='function'),markdownHandoff:true,sessionLink:true,progressReports:true,progressCheck:progress(c),terminalLaunch:true,automaticSessionInspection:false}})),
+   nativeImport:c.protocol==='custom'&&!!c.driver.importHistory,resume:true,incrementalRead:c.id==='codex'||c.id==='claude-code'||c.id==='antigravity'||(c.protocol==='custom'&&typeof c.driver.readMemory==='function'),markdownHandoff:true,sessionLink:true,progressCheck:progress(c),desktopLaunch:(options.platform||process.platform)==='darwin'&&['codex','antigravity'].includes(c.id),terminalLaunch:true,automaticSessionInspection:false}})),
   supports:id=>progress(clients.get(id)),
   key:async session=>{const definition=get(session.client);if(definition.protocol==='custom')return definition.id+':'+customReference(session.reference);return definition.protocol+':'+sessionId(await definition.adapter.resolve(mapped(session,definition))).toLowerCase();},
   resolve:async session=>{const definition=get(session.client);const value=await definition.adapter.resolve(mapped(session,definition));return {...value,client:session.client};},

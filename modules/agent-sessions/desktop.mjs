@@ -85,7 +85,7 @@ export function antigravityDesktop(home,readConfig){
 
 export async function openDesktop(client,id,{platform=process.platform,readConfig,runner}){
  if(platform!=='darwin'||(await readConfig?.())?.provider==='debug-disabled')throw Error('Desktop launch unavailable.');
- if(!uuid.test(id)||!['codex','antigravity'].includes(client))throw Error('Invalid desktop conversation.');
+ if(!(client==='antigravity'&&id===null)&&(!uuid.test(id)||!['codex','antigravity'].includes(client)))throw Error('Invalid desktop conversation.');
  // Antigravity supports opening the application, without a documented thread URL.
  const exact=client==='codex';
  const args=exact?['codex://threads/'+id]:['-b','com.google.antigravity'];

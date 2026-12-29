@@ -110,6 +110,10 @@ The Edit menu binds Paste and Match Style to Cmd/Ctrl+Shift+V. The bundled Integ
 
 ## 2026-12-28 · Graph-aware work
 
-Main starts enabled scheduled graphs in the background and polls for missing sessions. The sidebar receives active IDs through graphActivity without retrieving other graphs' task details. Settings offers one confirmation for switching recurring Dreams to a different provider. Chrome capture prompts for the graph before returning a destination ID. The Edit menu supplies Copy as Plain Text and Paste and Match Style in focused editors.
+Main checks missing sessions every five minutes. A graph with only calendar schedules stays closed until a slot is due or within ten minutes. Readiness-only schedules still start their graph on launch. The sidebar receives active IDs through graphActivity without retrieving other graphs' task details. Settings offers one confirmation for switching recurring Dreams to a different provider. Chrome capture prompts for the graph before returning a destination ID. The Edit menu supplies Copy as Plain Text and Paste and Match Style in focused editors.
 
 Settings → Library mounts ui/graph-move.js. The settings-only moveGraphItems bridge previews project or content transfers, asks for native confirmation and closes affected graph sessions before applying. Test with scripts/desktop-graphs-smoke.mjs and scripts/desktop-capture-smoke.mjs in disposable profiles.
+
+### Graph shutdown during a settings change
+
+Chromium can open a spare connection without sending a request. During shutdown, the graph server stops listening, closes connections still waiting for their first request and drains requests already in progress before releasing its writer lease. Settings reports when the configuration is saved, when scheduled Dreams are being updated and when the graph windows reopen. The progress channel sends only a stage name.

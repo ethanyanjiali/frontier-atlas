@@ -17,11 +17,11 @@ test('context revisions change for summaries and attachments; pages are searchab
 test('project persistence rejects stale writes and keeps context, session pointers and progress',async t=>{const {service,directory}=await fixture(t);const p=await service.create({name:'Resume',objective:'Write a resume'});await service.update(p.id,{version:p.version,scope:project().scope,status:'active'});await assert.rejects(service.update(p.id,{version:p.version,name:'Lost update'}),e=>e.status===409);let saved=await service.store.get(p.id);await service.addSession(p.id,{version:saved.version,client:'codex',label:'Resume session',reference:'external-session'});await service.progress(p.id,{text:'Drafted an outline.'});const again=await new ProjectStore(directory).init();saved=await again.get(p.id);assert.equal(saved.status,'active');assert.equal(saved.sessions[0].reference,'external-session');assert.equal(saved.progress[0].text,'Drafted an outline.');assert.ok(!JSON.stringify(saved).includes('token'));});
 test('scope is checked on each read; narrowing access immediately denies old agent references',async t=>{const {service,reads,setWritable}=await fixture(t);let p=await service.create({name:'Blog'});p=await service.update(p.id,{version:p.version,scope:project().scope});assert.equal((await service.source(p.id,{type:'artifact',id:'direct'})).text,'Evidence direct');await assert.rejects(service.source(p.id,{type:'artifact',id:'unlinked'}),e=>e.status===403);p=await service.update(p.id,{version:p.version,excluded:[{type:'artifact',id:'direct'}]});await assert.rejects(service.source(p.id,{type:'artifact',id:'direct',key:'original'}),e=>e.status===403);assert.equal(reads.length,1);setWritable(false);await assert.rejects(service.progress(p.id,{text:'No write'}),e=>e.status===423);await assert.rejects(service.update(p.id,{version:p.version,status:'completed'}),e=>e.status===423);assert.equal((await service.context(p.id)).project.name,'Blog');});
 async function bridgeCall(bridge,path,{method='GET',token='a'.repeat(64),origin,host='127.0.0.1:1234',body}={}){const req=Readable.from(body?[JSON.stringify(body)]:[]);Object.assign(req,{url:path,method,headers:{host,authorization:'Bearer '+token,...(origin?{origin}:{})}});let bytes='';const res=new Writable({write(chunk,enc,done){bytes+=chunk;done();}});res.writeHead=(status,headers)=>{res.status=status;res.headers=headers;res.headersSent=true;};await bridge.handle(req,res);return {status:res.status,body:res.headers?.['Content-Type']?.includes('json')?JSON.parse(bytes):bytes};}
-test('agent capability denies other sources/origins, supports attributed checkpoints and revocation',async t=>{const {service}=await fixture(t);let p=await service.create({name:'Resume'});p=await service.update(p.id,{version:p.version,scope:project().scope});p=await service.addSession(p.id,{version:p.version,client:'claude-code',reference:'session'});const b=service.bridge;b.url='http://127.0.0.1:1234';b.tokens.set('a'.repeat(64),{projectId:p.id,sessionId:p.currentSessionId,expires:Date.now()+10000});
+test('agent capability denies other sources/origins, rejects writes and supports revocation',async t=>{const {service}=await fixture(t);let p=await service.create({name:'Resume'});p=await service.update(p.id,{version:p.version,scope:project().scope});p=await service.addSession(p.id,{version:p.version,client:'claude-code',reference:'session'});const b=service.bridge;b.url='http://127.0.0.1:1234';b.tokens.set('a'.repeat(64),{projectId:p.id,sessionId:p.currentSessionId,expires:Date.now()+10000});
  assert.equal((await bridgeCall(b,'/sources')).body.sources.length,2);assert.equal((await bridgeCall(b,'/source?type=artifact&id=unlinked')).status,403);assert.equal((await bridgeCall(b,'/context',{origin:'https://evil.test'})).status,403);assert.equal((await bridgeCall(b,'/context',{host:'evil.test'})).status,403);assert.equal((await bridgeCall(b,'/context',{token:'wrong'})).status,401);
- assert.equal((await bridgeCall(b,'/progress',{method:'POST',body:{text:'Finished draft',status:'completed'}})).status,201);const saved=await service.store.get(p.id);assert.equal(saved.status,'active');assert.equal(saved.progress[0].sessionId,p.currentSessionId);assert.equal((await bridgeCall(b,'/projects',{method:'POST',body:{name:'No'}})).status,404);await service.revoke(p.id);assert.equal((await bridgeCall(b,'/context')).status,401);
+ assert.equal((await bridgeCall(b,'/progress',{method:'POST',body:{text:'Finished draft',status:'completed'}})).status,404);const saved=await service.store.get(p.id);assert.equal(saved.status,'active');assert.deepEqual(saved.progress,[]);assert.ok(!('latestCheckpoint' in (await bridgeCall(b,'/context')).body));assert.equal((await bridgeCall(b,'/projects',{method:'POST',body:{name:'No'}})).status,404);await service.revoke(p.id);assert.equal((await bridgeCall(b,'/context')).status,401);
 });
-test('handoff describes summaries, scope, file retrieval, status and truthful session capabilities',()=>{const p={...project(),name:'Resume',objective:'Write my resume',status:'active',id:'project'},c=resolveContext(p,catalog());const md=contextMarkdown(p,c,{url:'http://127.0.0.1:1234',token:'fixture',expiresAt:'2026-12-11'});assert.match(md,/Existing summary direct/);assert.doesNotMatch(md,/original.pdf/);assert.equal(contextMarkdown(p,c),md.replaceAll('http://127.0.0.1:1234','ATLAS_URL').replaceAll('fixture','PROJECT_TOKEN').replaceAll('2026-12-11','CONNECTION_EXPIRY'));assert.match(md,/POST \/progress/);assert.match(md,/Keep drafts, code and output files in your external workspace/);assert.doesNotMatch(md,/unlinked/);});
+test('handoff describes summaries, scope, file retrieval, status and truthful session capabilities',()=>{const p={...project(),name:'Resume',objective:'Write my resume',status:'active',id:'project'},c=resolveContext(p,catalog());const md=contextMarkdown(p,c,{url:'http://127.0.0.1:1234',token:'fixture',expiresAt:'2026-12-11'});assert.match(md,/Existing summary direct/);assert.doesNotMatch(md,/original.pdf/);assert.equal(contextMarkdown(p,c),md.replaceAll('http://127.0.0.1:1234','ATLAS_URL').replaceAll('fixture','PROJECT_TOKEN').replaceAll('2026-12-11','CONNECTION_EXPIRY'));assert.doesNotMatch(md,/POST|checkpoint|unsynced/i);assert.match(md,/read-only/);assert.match(md,/Keep drafts, code and output files in your external workspace/);assert.doesNotMatch(md,/unlinked/);});
 test('invalid existing project data is not overwritten',async t=>{const {directory}=await fixture(t);const path=join(directory,'projects.json');await writeFile(path,'broken JSON');await assert.rejects(new ProjectStore(directory).init());assert.equal(await readFile(path,'utf8'),'broken JSON');});
 
 test('one handoff discovers newly selected branches and new or changed artifacts throughout the session',async t=>{
@@ -167,4 +167,53 @@ test('agent handoffs distinguish authorship, reading and familiarity without imp
  assert.match(md,/\[Marked read\] ★ reviewed/);
  assert.match(md,/\[Not marked read\] direct/);
  assert.match(md,/never endorsement/);
+});
+
+test('pausing requires an idle active project, survives edits and reload, and resumes without closure',async t=>{
+ const {service,directory,setWritable}=await fixture(t);
+ let p=await service.create({name:'Long running'});
+ const update=patch=>service.update(p.id,{version:p.version,...patch});
+ await assert.rejects(update({status:'paused'}),/Only active/);
+ p=await service.addSession(p.id,{version:p.version,client:'codex',reference:'session'});
+ const active=p;
+ service.launches.set(p.id,Promise.resolve());
+ await assert.rejects(update({status:'paused'}),/finish before pausing/);
+ service.launches.delete(p.id);
+ p=await update({status:'paused'});
+ assert.equal(p.status,'paused');
+ assert.ok(p.pausedAt);
+ await assert.rejects(service.update(p.id,{version:active.version,status:'active'}),/Reload/);
+ p=await update({objective:'Return later'});
+ const afterRestart=await new ProjectStore(directory).init();
+ assert.equal((await afterRestart.get(p.id)).status,'paused');
+ assert.equal((await afterRestart.all())[0].pausedAt,p.pausedAt);
+ setWritable(false);
+ await assert.rejects(update({status:'active'}),e=>e.status===423);
+ setWritable(true);
+ p=await update({status:'active'});
+ assert.equal(p.status,'active');
+ assert.equal(p.pausedAt,undefined);
+ assert.equal(p.startedAt,active.startedAt);
+ assert.deepEqual(p.sessions,active.sessions);
+ assert.deepEqual(p.progress,active.progress);
+ p=await update({status:'paused'});
+ p=await update({status:'abandoned'});
+ assert.equal(p.pausedAt,undefined);
+ await assert.rejects(update({status:'paused'}),/Only active/);
+ p=await update({status:'planned'});
+ assert.equal(p.status,'active');
+ await service.close();
+});
+
+test('legacy paused labels without a pause timestamp retain derived status',async t=>{
+ const {service,directory}=await fixture(t);
+ const p=await service.create({name:'Legacy'});
+ const path=join(directory,'projects.json');
+ const data=JSON.parse(await readFile(path,'utf8'));
+ data.projects[0].status='paused';
+ data.projects[0].startedAt=p.createdAt;
+ await writeFile(path,JSON.stringify(data));
+ const store=await new ProjectStore(directory).init();
+ assert.equal((await store.get(p.id)).status,'active');
+ await service.close();
 });

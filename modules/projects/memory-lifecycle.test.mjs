@@ -70,21 +70,54 @@ test('legacy completion builds historical memory without reopening, workspace ch
  await assert.rejects(stat(join(f.root,'.atlas')),{code:'ENOENT'});
 });
 
-test('switch never waits for consolidation and only reads the outgoing chat. Failure keeps the handoff.',async t=>{
+test('background handoff holds launch on failed memory and lets the user explicitly continue',async t=>{
  const f=await fixture(t),s=f.service,id=await f.link();
  await s.lifecycle.settled(id);
+ const before=await s.store.get(id);
  f.messages.push({role:'user',text:'Unfinished work'});
- f.fail=true;f.gate=Promise.withResolvers();
- const result=await s.launch(id,{switchAgent:true,client:'antigravity',version:(await s.store.get(id)).version});
- assert.ok(result.opened);
- assert.equal((await s.memory(id,{})).total,2);
- f.gate.resolve();await s.lifecycle.settled(id);
+ f.fail=true;f.gate=Promise.withResolvers();f.started=Promise.withResolvers();
+ let opened=0;
+ s.sessions.terminal.open=async()=>{opened++;return {opened:true};};
+ const input={switchAgent:true,background:true,client:'antigravity',version:before.version};
+ assert.ok((await s.launch(id,input)).background);
+ await f.started.promise;
+ assert.equal(s.handoffStatus()[id].phase,'memory');
+ assert.ok(s.handoffStatus()[id].total>=1);
+ assert.equal(opened,0);
+ const history=await s.memory(id,{});
+ assert.equal(history.total,2);
+ assert.equal(history.latest,null);
+ assert.equal((await s.store.get(id)).currentSessionId,before.currentSessionId);
+ await assert.rejects(s.launch(id,{...input,version:(await s.store.get(id)).version}),/already opening|current project/);
+ f.gate.resolve();await s.launches.get(id);await new Promise(resolve=>setImmediate(resolve));
+ const held=s.handoffStatus()[id];
+ assert.equal(held.phase,'confirm');assert.equal(held.coverage,'memory');assert.equal(opened,0);
  assert.ok(f.reads.every(client=>client==='codex'));
  const summary=await f.memory.summary(id);
  assert.equal(summary.runs[0].mode,'switch');
  assert.equal(summary.runs[0].status,'failed');
  assert.equal(summary.entries.length,1);
+ const result=await s.launch(id,{...input,background:false,allowStale:true,version:held.version});
  assert.equal((await s.store.get(id)).currentSessionId,result.sessionId);
+ assert.equal(opened,1);
+});
+
+test('switch publishes outgoing memory and writes focus before creating or opening the next session',async t=>{
+ const f=await fixture(t),s=f.service,id=await f.link();
+ await s.lifecycle.settled(id);
+ f.messages.push({role:'user',text:'Preserve the map.'});
+ f.gate=Promise.withResolvers();f.started=Promise.withResolvers();
+ let created=false,opened=false;
+ s.sessions.terminal.create=async()=>{created=true;return randomUUID();};
+ s.sessions.terminal.open=async()=>{
+  assert.equal((await f.memory.summary(id)).runs[0].status,'completed');
+  assert.match(await readFile(join(f.root,'.atlas',id,'FOCUS.md'),'utf8'),/Keep the drawings/);
+  opened=true;return {opened:true};
+ };
+ const version=(await s.store.get(id)).version;
+ const task=s.launch(id,{switchAgent:true,client:'antigravity',version});
+ await f.started.promise;assert.equal(created,false);assert.equal(opened,false);
+ f.gate.resolve();await task;assert.ok(opened);assert.ok(f.reads.every(v=>v==='codex'));
 });
 
 test('switch syncs only the managed part of working notes and preserves handwritten text after revocation',async t=>{

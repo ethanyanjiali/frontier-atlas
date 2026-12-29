@@ -241,3 +241,9 @@
 .df-panel .df-checking:disabled{opacity:1;display:inline-flex;cursor:progress;align-items:center;gap:8px;color:var(--ui-secondary);font-size:14px}
 .df-checking .df-dot{border:2px solid var(--ui-accent);border-right-color:transparent;background:none}
 @media(prefers-reduced-motion:no-preference){.df-checking .df-dot{animation:df-spin .9s linear infinite}}
+
+.df-publishers{margin-top:14px}
+.df-publishers input{flex:1;min-width:10em;padding:8px 10px;border-radius:var(--ui-radius,8px);border:1px solid var(--ui-line);color:var(--ui-text);background:var(--ui-surface);font:inherit}
+.df-publisher{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--ui-line);padding:12px 0;overflow-wrap:anywhere}
+.df-publisher>div:first-child{flex:1 1 240px}
+.df-publisher small{display:block;color:var(--ui-secondary);margin-top:3px}

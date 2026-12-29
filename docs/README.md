@@ -14,6 +14,7 @@ Updated December 28, 2026 for the desktop 2.0. Desktop, Chrome capture and Mobil
 - [Architecture](ARCHITECTURE.md): ownership, injected interfaces, public events and portable UI styling.
 - [Storage](STORAGE.md): canonical library layout, isolation, transfer and recovery.
 - [Testing](TESTING.md): commands and detailed regression coverage.
+- [Desktop 2.1 release notes](releases/2.1.0.md).
 - [Desktop 2.0 readiness](RELEASE-2.0-READINESS.md) and [release notes](releases/2.0.0.md).
 - [Memory retrospective](MEMORY-RETROSPECTIVE.md) tracks design iterations, failure cases and the acceptance process for future changes.
 - [Dream Flow](DREAM-FLOW-REVIEW.md) covers scheduling, research and publication.

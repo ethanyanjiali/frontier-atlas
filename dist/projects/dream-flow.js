@@ -1,8 +1,9 @@
-import {esc,date,modelName,searchNotice,extractionField,updateExtraction} from './view.js';
+import {publicCitation,esc,date,modelName,searchNotice,extractionField,updateExtraction} from './view.js';
 import {projectApi} from './api.js';
 import {bindTip} from './memory-entries.js';
 
 const glyphs={
+ publishers:'M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18Z',
  info:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5m0-9v.3',
  play:'M6 4l13 8-13 8z',
  trigger:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11ZM17 2v6m-3-3h6',
@@ -21,7 +22,7 @@ const triggers=['trigger','schedule'];
 const scheduleTypes=[['automatic','Readiness'],['delayed','Delayed readiness'],['scheduled','Time']];
 const triggerId=mode=>scheduleTypes.some(([value])=>mode===value)?'schedule':'trigger';
 glyphs.schedule='M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0M12 6v6l4 2';
-const labels={trigger:'Manual',schedule:'Scheduled',fresh:'New evidence',review:'Needs review',older:'Older entries',lookup:'Workspace',prior:'Project memory',extract:'Extraction',merge:'Consolidation',check:'Corroboration',resolve:'Reconciliation',saved:'Reconciliation',retire:'Forgetting',result:'Dream result',memory:'Project memory',notes:'Working notes',human:'Human review',
+const labels={publishers:'Publishers',trigger:'Manual',schedule:'Scheduled',fresh:'New evidence',review:'Needs review',older:'Older entries',lookup:'Workspace',prior:'Project memory',extract:'Extraction',merge:'Consolidation',check:'Corroboration',resolve:'Reconciliation',saved:'Reconciliation',retire:'Forgetting',result:'Dream result',memory:'Project memory',notes:'Working notes',human:'Human review',
  index:'Embedding index',original:'Working notes',search:'Similarity search',peers:'Similarity search',current:'Current state',agent:'Project agent',existing:'Consolidation',overview:'Overview',sync:'Embedding index'};
 // Each pair is a center in the wide and compact drawings. Let the inputs
 // follow the branches, and leave the middle open for shared evidence.
@@ -31,7 +32,7 @@ const layout={
  older:[89,171,82,351],extract:[16,209,15,280],lookup:[51,213,50,329],review:[70,210,73,247],
  current:[45,311,48,436],agent:[80,284,76,459],search:[21,305,17,382],
  retire:[87,398,84,614],check:[67,395,56.5,591],merge:[14,490,17,676],index:[10,407,19,497],peers:[29,407,28,584],
- resolve:[29,564,16,783],existing:[72,475,71,706],saved:[57,540,51,808],
+ resolve:[29,564,16,783],publishers:[89,484,84,706],existing:[68,475,52,706],saved:[57,540,51,808],
  overview:[15,640,16,908],result:[47,660,49,915],human:[85,634,83,933],
  memory:[50,740,48,1020],sync:[22,760,17,1095],notes:[78,770,82,1080]
 };
@@ -39,7 +40,8 @@ const outputs=['memory','notes','human','sync','overview'];
 const instructions={
  trigger:'Process all pending chat at any time. The automatic trigger stays unchanged.',
  schedule:'Readiness runs at 100%. Time checks for unread chat at the chosen time. Delayed readiness checks for 100% at that time.',
- lookup:'The first scan uses project agent hints when available. Both Consolidation and Reconciliation branches, Corroboration and Forgetting can research relevant files. Depth limits each node independently. Documentation needs separate permission.',
+ publishers:'The memory agent can add publishers it cites in a completed Dream. Every source still needs evidence for the specific fact.',
+ lookup:'The first scan uses project agent hints when available. Both Consolidation and Reconciliation branches, Corroboration and Forgetting can research relevant files. Depth limits each node independently. Adjust file and documentation access in Budget.',
  index:'Embedded counts eligible memories with a compatible vector for this model. Disk size covers all saved models for this project. Changing the dream model does not require re-embedding.',
  original:'Current state uses the original text in STATE, DECISIONS and PREFERENCES. Generated sections are excluded.',
  current:'Atlas gathers dated chat updates, original notes and relevant file excerpts once. Dashed arrows show which checks can use that context. A version number alone cannot verify behavior.',
@@ -135,6 +137,11 @@ export function flowSteps(data,past,preview){
  const saved=f?.saved,selected=saved?.pairs.slice(0,saved.selected)||[];
  const prior=f?[...new Set([...f.compared,...checks,...(saved?.candidates||selected).flatMap(p=>[p.id,p.target])])]:available.permitted||[];
  put('prior',selecting?'Selecting…':number(prior.length)+(f?' selected':' eligible'),rows(prior,f?'Selected':'Eligible'));
+ const domains=f?f.publishers?.domains:available.publishers?.entries.filter(e=>!e.blocked).map(e=>e.domain);
+ const webOn=f?f.publishers?.enabled:s.webAvailable&&s.webEnabled;
+ put('publishers',f&&!f.publishers?'Not recorded':!webOn?'Off':domains?.length?amount(domains.length,'site'):'No sites');
+ steps.publishers.output=!webOn?steps.publishers.status:domains?.join(', ')||'No saved publishers';
+ steps.publishers.routes={check:steps.publishers.status,retire:steps.publishers.status};
  put('lookup',stage==='investigating'&&!failed?'Running':f?f.investigation?.status||'':s.workspace?.enabled?'Read only':'Off');
  const enabled=f?f.baseline?.length||f.files?.length:s.notes&&!preview?.once;
  put('original',enabled?'Original':'Off',[],f?[...(f.baseline||[]),...(f.files||[])].map(n=>n+'.md').join(' · '):'');
@@ -175,12 +182,13 @@ export function flowSteps(data,past,preview){
  const compared=f?.compared||[];
  const reasons={noCitation:f?.investigation?.status==='off'?'File research off · No citation':'No citation in verdict',indirect:'No independent evidence',repeated:'Same evidence as before',
   partial:'Only part of the claim is supported',history:'Past event unverified',intent:'Intent unconfirmed',
-  disagreement:'Evidence disagrees',missing:'No relevant evidence',insufficient:'Insufficient evidence',protected:'Protected entry',citationLimit:'Citation limit reached'};
+  disagreement:'Evidence disagrees',webQuote:'No matching quote',webAuthority:'Needs stronger sources',missing:'No relevant evidence',insufficient:'Insufficient evidence',protected:'Protected entry',citationLimit:'Citation limit reached'};
  const byId=new Map(f?.outcomes.map(o=>[o.id,o]));
  const checked=id=>{
   if(!outcomes.has(id)&&!analyzed)return failed?'No verdict':'Pending';
   const outcome=byId.get(id);
-  const support={implementation:'Implementation verified',user:'Confirmed in chat',userAndFiles:'Verified in chat and code',files:'Verified in files'};
+  if(outcome?.documentProposed&&outcome.result==='unresolved'&&!done)return failed?'Document correction · Not saved':'Document correction · Pending publication';
+  const support={document:'Verified in project documents',web:'Verified against public sources',implementation:'Implementation verified',user:'Confirmed in chat',userAndFiles:'Verified in chat and code',files:'Verified in files'};
   const label=done&&f.combined?.some(c=>c.id===id)?'Merged':outcome?.result==='unresolved'?'Still open · '+(reasons[outcome.reason]||'Insufficient evidence'):
    outcome?.result==='supported'&&support[outcome.support]||verdict[outcome?.result]||'Checked';
   if(outcome?.file&&outcome.result==='contradicted'&&names[id]?.kind==='decision')return 'Implementation differs · '+fileLabel(outcome.file);
@@ -311,7 +319,7 @@ export function flowSteps(data,past,preview){
      step.summary=step.status;
     }else if(value==='waiting'){
      step.status='Not reached';delete step.summary;delete step.output;delete step.routes;
-    }else if(value==='done'&&!['agent','lookup','fresh','original','older','review','prior','index'].includes(id)){
+    }else if(value==='done'&&!['agent','lookup','publishers','fresh','original','older','review','prior','index'].includes(id)){
      step.status=(id==='saved'&&!saved?.selected||id==='resolve'&&f.incomingConflicts?.length===0)?'Skipped':'Complete';
     }
    }
@@ -548,10 +556,14 @@ function completedOutputs(steps,data,{flagged,due,support,human,confirmed,applie
    if(results.length!==ids.length||!ids.length&&!ready.has(id))continue;
    const verified=results.filter(o=>o.result==='supported').length;
    const candidates=results.filter(o=>o.obsolete||o.recoverable).length;
-   steps[id].summary=id==='check'?rate(verified,ids.length,'verified'):rate(candidates,ids.length,'to retire');
+   const proposed=id==='check'?results.filter(o=>o.documentProposed&&o.result==='unresolved').length:0;
+   const proposals=proposed?proposed+(r.status==='running'?' pending':' unsaved'):'';
+   const checked=proposals?sum(verified&&verified+' verified',proposals):rate(verified,ids.length,'verified');
+   steps[id].summary=id==='check'?checked:rate(candidates,ids.length,'to retire');
    if(id==='retire'&&compressLabel)steps[id].summary=compressLabel;
    steps[id].output=sum(id==='retire'&&compressLabel,id==='retire'&&amount(candidates,'retirement candidate'),verified+' supported',
-    results.filter(o=>o.result==='unresolved').length+' unresolved',missingLabel(ids));
+    proposals&&(r.status==='running'?proposals+' publication':amount(proposed,'unsaved correction')),
+    (results.filter(o=>o.result==='unresolved').length-proposed)+' unresolved',missingLabel(ids));
    steps[id].routes={existing:sum(amount(results.length,'check'),id==='retire'&&compressLabel)};
    steps[id].status='Complete';
   }
@@ -713,6 +725,12 @@ function connect(map,edges=[]){
    const x=forkX,y=forkY;
    const aBottom=[a.x,a.y+a.h/2+3],bTop=[b.x,b.y-b.h/2-6];
    d='M'+aBottom+' C'+[a.x,y]+' '+[x,y-10]+' '+[x,y]+' C'+[x,y+12]+' '+[b.x,y+5]+' '+bTop;
+  }else if(from==='publishers'&&to==='check'){
+   const other=nodes.get('retire'),existing=nodes.get('existing');
+   const top=Math.max(q[1],other.y+other.h/2);
+   const y=(top+Math.min(p[1],existing.y-existing.h/2))/2;
+   q[0]=b.x+b.w*.36;
+   d='M'+p+' Q'+[p[0],y]+' '+[p[0]-10,y]+' H'+(q[0]+10)+' Q'+[q[0],y]+' '+q;
   }else if(compact&&from==='prior'&&to==='peers'){
    // Pass between Working notes and Needs review, then around Workspace.
    const notes=nodes.get('original'),review=nodes.get('review'),workspace=nodes.get('lookup');
@@ -789,7 +807,8 @@ function connect(map,edges=[]){
 
 const typeBadge=kind=>kind?'<span class="memory-kind">'+esc(kind[0].toUpperCase()+kind.slice(1))+'</span>':'';
 // Time is the next local check, which may find no eligible work.
-export function scheduleSummary({mode,pressure,nextSlot,paused},now=Date.now()){
+export function scheduleSummary({mode,pressure,nextSlot,paused,projectPaused},now=Date.now()){
+ if(projectPaused&&triggerId(mode)==='schedule')return 'Paused';
  if(triggerId(mode)!=='schedule'){
   const label={automatic:'Readiness',delayed:'Delayed',scheduled:'Time'}[paused?.mode];
   return label?label+' · Off':'Off';
@@ -807,7 +826,7 @@ function triggerInfo(data,past){
  const mode=run?run.trigger:s.mode;
  const p=mode==='scheduled'?null:run?run.pressure:s.pressure;
  const title=mode==='rerun'?'Rerun':mode==='once'?'Run once':mode==='manual'?'Manual':scheduleTypes.find(([value])=>mode===value)?.[1]||(s.enabled?'Legacy':'Off');
- const text=run?date(latest.started||latest.at):s.calendar&&!s.restart?title+' · '+(s.nextSlot?'Next check '+date(s.nextSlot):'Schedule ended'):s.automaticNext&&(!s.reason||s.canPreview)?'Automatic dreams resume after '+date(s.automaticNext)+'. Manual runs are available.':s.reason||
+ const text=run?date(latest.started||latest.at):s.projectPaused?s.reason:s.calendar&&!s.restart?title+' · '+(s.nextSlot?'Next check '+date(s.nextSlot):'Schedule ended'):s.automaticNext&&(!s.reason||s.canPreview)?'Automatic dreams resume after '+date(s.automaticNext)+'. Manual runs are available.':s.reason||
   (!s.enabled?'Tracking is off.':!mode?'Earlier schedule active.':p?.due?mode==='manual'?'Ready to dream':'Ready after idle and power checks':p?.characters?number(p.limit.characters-p.characters)+' more characters until ready':'Waiting for new evidence.');
  return {title,text,p};
 }
@@ -935,7 +954,7 @@ function evidenceDetails(data,past,preview){
  const s=data.settings,f=past&&data.latest.flow,batch=f||preview?.inputs||s.inputs;
  const session=!past&&s.threads?s.threads.map(t=>message(({'claude-code':'Claude Code',codex:'Codex',antigravity:'Antigravity'}[t.client]||'Project agent')+(t.surface==='desktop'?' desktop':'')+' · '+t.hint+(t.paused?(t.messages?' · '+amount(t.messages,'message')+' before switch':' · Paused'):t.offline?' · Unavailable, position kept':t.messages!=null?' · '+amount(t.messages,'message'):''))).join(''):!past&&s.sessionHint?message((s.client==='antigravity'?(s.surface==='desktop'?'Antigravity desktop session ':'Antigravity CLI session '):'Linked session ')+s.sessionHint+'') : '';
  if(!batch){
-  if(!s.available)return message('Connect an active conversation with a supported history reader to inspect chat evidence.');
+  if(!s.available)return message(s.projectPaused?s.reason:'Connect an active conversation with a supported history reader to inspect chat evidence.');
   const offer=!data.latest&&s.canPreview&&!s.pending?'<button type="button" data-flow="preview-recent">Preview recent chat</button>':'';
   return message(s.reason||(!s.enabled?'Tracking is off.':'No batch selected.'))+session+offer;
  }
@@ -955,11 +974,23 @@ function runSummary(settings,plan,inputs){
  return '<span class="df-summary">'+esc(summary)+(settings.embedding==='openai'?'<small>OpenAI receives claims and memory excerpts for search. Separate charges apply.</small>':'')+'</span>';
 }
 const providerName=id=>({codex:'Codex','claude-code':'Claude Code',antigravity:'Antigravity','grok-build':'Grok Build'})[id]||id;
+export function researchOptions(s,checkbox,documents){
+ const w=s.workspace;
+ if(!s.staged||!w?.key||!w.provider)return {};
+ const enabled=checkbox?checkbox.checked:w.offer;
+ const docs=enabled&&(documents?documents.checked:!w.enabled||w.docs);
+ if(!w.offer&&(!checkbox||enabled===w.enabled&&docs===w.docs))return {};
+ return {research:{key:w.key,provider:w.provider,enabled,docs}};
+}
+function researchNotice(s){
+ return s.workspace?.offer?message(providerName(s.workspace.provider)+' will receive relevant guide, code and documentation excerpts for read-only research. Adjust in Budget.'):'';
+}
 function researchSetting(s){
  const w=s.workspace;
  if(!w?.provider||!w.key||!s.staged)return '';
  return '<label class="mem-check"><input type="checkbox" name="saveResearch"'+(w.enabled||w.offer?' checked':'')+'>'+
-  'Research project files · '+esc(providerName(w.provider))+' may receive read-only guide and code excerpts on manual and scheduled runs.</label>';
+  'Research project files · '+esc(providerName(w.provider))+' may receive read-only guide and code excerpts. Applies to manual and scheduled runs.</label>'+
+  '<label class="mem-check"><input type="checkbox" name="saveDocs"'+(!w.enabled||w.docs?' checked':'')+'>Include documentation and manifests in file research</label>';
 }
 const switchLabel=s=>'Switch to '+providerName(s.providerChange.to);
 function checkingRun(){
@@ -970,12 +1001,12 @@ function runAction(s,disabled){
  const summary=direct?runSummary(s,s.nextRun||s.settings,s.inputs):
   s.empty?'<span class="df-summary">0 unread messages</span>':'';
  const label=icon('play')+(s.canPreview?'Run once…':'Run once');
- return '<div class="df-launch">'+summary+'<button type="button" class="primary" data-flow="run" '+(disabled?'disabled':'')+'>'+label+'</button></div>';
+ return '<div class="df-launch">'+summary+(direct?researchNotice(s):'')+'<button type="button" class="primary" data-flow="run" '+(disabled?'disabled':'')+'>'+label+'</button></div>';
 }
 function recentConfirmation(s,preview){
  const rerun=preview.rerun;
  return '<section class="df-once"><div><strong>'+(rerun?'Rerun from the previous checkpoint?':'Use recent chat?')+'</strong>'+
-  runSummary(s,preview,preview.inputs)+
+  runSummary(s,preview,preview.inputs)+researchNotice(s)+
   message(rerun?'Replace the last dream’s memory changes only on success. New chat stays unread. Both runs count toward usage.':'This may repeat earlier messages. Tracking stays '+(s.enabled?'unchanged.':'off.')+(preview.partial?' Some text is unavailable.':''))+
   '</div><div class="df-actions"><button type="button" data-flow="cancel">Cancel</button>'+
   '<button class="primary" type="button" data-flow="confirm">'+icon('play')+(rerun?'Rerun':'Run once')+'</button></div></section>';
@@ -1030,7 +1061,8 @@ function nextWork(id,data,preview){
 function detailRow(data,id,past,[key,state]){
  const claim=data.names[key],age=id==='older'?(past?data.latest.flow:data.available).age:null;
  const tags=[];
- const before=past&&claim?.beforeCompression;
+ let publicSources='';
+ const before=past&&(claim?.beforeCompression||claim?.beforeDocument);
  const cuts=before&&data.latest.flow.outcomes.find(o=>o.id===key)?.cuts;
  const removed=cuts?cuts.map(c=>{
   const label={repetition:'Repetition',example:'Example',obsolete:'Superseded'}[c.reason];
@@ -1056,6 +1088,21 @@ function detailRow(data,id,past,[key,state]){
  if(['check','retire','resolve'].includes(id)&&past){
   const f=data.latest.flow;
   const outcome=f.outcomes.find(o=>o.id===key);
+  if(f.publicResearch?.some(r=>r.mixed?.includes(key)))tags.push('Web research limited to public statements');
+  if(outcome?.web?.length){
+   const label=outcome.support==='web'?'Cited':outcome.webPartial?'Public statements supported':'Considered';
+   publicSources='<small>'+label+' · '+outcome.web.map(publicCitation).join(' · ')+'</small>';
+  }
+  if(outcome?.documentUnavailable)tags.push('Document review unavailable');
+  if(outcome?.documentIssue){
+   const why={scope:'The documents do not establish the main claim',citation:'A citation could not be matched to the passage',coverage:'A document was missing from the correction or its citations',wording:'The proposed wording failed validation',limit:'Too many citations',meaning:'The correction changed the meaning',incomplete:'The citations did not support the entire correction'};
+   tags.push(why[outcome.documentIssue]||'Document correction declined');
+  }
+  if(outcome?.documentProposed&&outcome.result==='unresolved'){
+   if(data.latest.status==='running'&&claim?.proposedDocument)tags.push('Proposed correction · '+claim.proposedDocument);
+   if(data.latest.status==='completed')tags.push('Document correction was not applied at publication');
+  }
+  if(outcome?.gapDetail)tags.push((outcome.documentProposed||outcome.support==='document'?'Outside the verified scope · ':'Still missing · ')+outcome.gapDetail);
   const cited=outcome?.file;
   const branch=researchFor(f,id);
   const files=branch?.files||f.investigation?.files||[];
@@ -1074,11 +1121,12 @@ function detailRow(data,id,past,[key,state]){
  if(age?.byRank.includes(key))tags.push('Oldest '+age.percent+'%');
  return '<div class="df-item">'+typeBadge(claim?.kind)+'<span>'+esc(text)+
   (before&&output?'<details><summary>Original</summary>'+esc(before)+removed+'</details>':'')+
-  (tags.length?'<small>'+esc(tags.join(' · '))+'</small>':'')+'</span>'+(id==='prior'?'':'<small>'+esc(state)+'</small>')+'</div>';
+  publicSources+(tags.length?'<small>'+esc(tags.join(' · '))+'</small>':'')+'</span>'+(id==='prior'?'':'<small>'+esc(state)+'</small>')+'</div>';
 }
 const destination=id=>labels[id]+(['search','merge','resolve'].includes(id)?' · New claims':['peers','existing','saved'].includes(id)?' · Existing entries':'');
 // Node help explains the operation. Output help explains its actual labels.
 const outcomesByNode={
+ publishers:'Listed sites are preferred for this project. Blocked sites and their subdomains are excluded. Removing a site allows it to be discovered again.',
  trigger:'Run once processes the unread range. Ready means the unread threshold was met. A percentage over 100 shows the backlog.',
  schedule:'Readiness waits for enough unread text. Time waits for the next slot. Delayed readiness requires both. Idle means this trigger did not start the run.',
  fresh:'Each dream reads through the start of the run. Later messages stay queued. Only a successful save moves the read position.',
@@ -1100,7 +1148,7 @@ const outcomesByNode={
   'Independent means both entries stand on their own.',
   'Possible conflict · To Reconciliation means the entries may disagree. The next step checks the evidence. Deferred pairs wait for a later run.'],
  saved:'Compatible means both can stand. Uncertain leaves the pair unchanged. A possible conflict may need human review. Superseded means stronger evidence selected the other entry.',
- check:'Research leads point to evidence. Verification requires support for the whole entry. Implementation verified means the code follows the rule. Confirmed in chat means a user message supports it. Only a referral asks for your judgment.',
+ check:'Verified in project documents confirms the documented instruction or correction. Expand Original to compare prior wording. Public facts require a relevant publisher and a matching passage. Web evidence cannot confirm private choices. Research leads point to evidence. Verification requires support for the whole entry. Implementation verified means the code follows the rule. Confirmed in chat means a user message supports it. Only a referral asks for your judgment.',
  retire:'Compressed entries keep the rule and citations. Expand Original to see what changed. Only independent evidence clears a review flag. Retired entries leave active recall.',
  result:'Proposed changes are drafts. Published means changes and the read position were saved. A failed or stopped run leaves both unchanged.',
  overview:'Updated means a new status report was saved. Unchanged keeps the previous report. Nothing is written on failure.',
@@ -1156,7 +1204,7 @@ function inputPanel(data,steps,id,past){
   .filter(from=>!f||!triggers.includes(from)||(r.ports||[triggerId(f.trigger)]).includes(from));
  const blocked=f&&['failed','canceled'].includes(r.status)&&outputs.includes(id);
  const external={trigger:'Manual request',schedule:'Schedule',original:'Project Markdown',index:encoderName(f?f.encoder:data.settings.embedding)||'Project vectors',
-  fresh:'Agent chat',prior:'Project ledger',lookup:'Project files',agent:'Project questions'};
+  publishers:'Project publisher list',fresh:'Agent chat',prior:'Project ledger',lookup:'Project files',agent:'Project questions'};
  let info=blocked?'Nothing published':external[id];
  if(f&&!blocked){
   if(id==='agent')info=amount(f.questions?.length||0,'project question');
@@ -1277,6 +1325,23 @@ function claimGroups(data,id){
   return ['<details class="df-group"'+(merged||m.action==='duplicate'||m.action==='merge'?' open':'')+'><summary>'+heading+'</summary>'+output+detail+'</details>'];
  });
 }
+function publisherPanel(data,writable,past){
+ const {entries,onlyListed}=data.available.publishers||{entries:[]};
+ const editable=writable&&data.latest?.status!=='running';
+ const action=(op,label,domain='')=>editable?'<button type="button" data-flow="publisher" data-op="'+op+'" data-domain="'+esc(domain)+'">'+label+'</button>':'';
+ const added=past&&data.latest.flow.publishers?.added;
+ return (added?.length?message('Added in this Dream · '+added.join(', ')):'')+
+  '<div class="df-publishers">'+(past?'<strong>Current project list</strong>':'')+
+  (!data.settings.webEnabled?message('Public research is off. Enable it in Budget.'):'')+
+  (editable?'<div class="df-actions"><input name="publisherDomain" aria-label="Publisher domain" placeholder="example.org" autocomplete="off">'+action('add','Add')+action('block','Block')+'</div>':'')+
+  '<div class="df-agent"><span>Only use listed publishers</span>'+switchControl('publisher-limit','Only use listed publishers',!!onlyListed,!editable)+'</div>'+
+  message(onlyListed?'Only listed publishers and their subdomains can be read. General search and automatic additions are off.':
+   'Atlas prefers listed publishers. It can send public topic keywords to Bing and add publishers it cites after a successful Dream.')+
+  (!onlyListed&&!data.available.publishers?.initialized&&data.settings.webEnabled?message('The next Dream can suggest starting publishers from the project objective, saved memories and linked articles.'):'')+
+  (past&&data.latest.flow.publishers?.selectionUnavailable?message('Publisher suggestions were unavailable. Atlas will try again next time.'):'')+
+  entries.map(e=>'<div class="df-publisher"><div><strong>'+esc(e.domain)+'</strong><small>'+esc(e.blocked?'Blocked':e.by==='selected'?'Agent selected':e.by==='agent'?'Added by memory agent':'Added by you')+'</small>'+
+   (e.reason?message(e.reason):'')+'</div><div class="df-actions">'+(e.blocked?action('remove','Unblock',e.domain):action('block','Block',e.domain)+action('remove','Remove',e.domain))+'</div></div>').join('')+'</div>';
+}
 export function details(data,id,past,page,preview,writable){
  const {settings:s}=data;
  const steps=flowSteps(data,past,preview),step=steps[id],f=past&&data.latest.flow;
@@ -1305,8 +1370,10 @@ export function details(data,id,past,page,preview,writable){
   (overview?message([overview.summary,overview.blockers,overview.nextStep].filter(Boolean).join(' · ')):'')+
   (f.baseline?.length?message(f.baseline.map(file=>file+'.md').join(' · ')):'')+
   (f.investigation?.initial?'<details><summary>Workspace evidence</summary>'+f.investigation.files.slice(0,f.investigation.initial).map(file=>message(fileLabel(file))).join('')+'</details>':''):'';
+ const publicReports=past&&['check','retire'].includes(id)?(f.publicResearch||[]).filter(r=>r.ids.some(k=>(id==='check'?f.corroboration:f.forgetting).includes(k))):[];
+ const webStatus=publicReports.map(r=>message(['Public research',r.facts===0?'No eligible public facts':amount(r.sources.length,'relevant page'),r.mixed?.length&&number(r.mixed.length)+(r.mixed.length===1?' mixed entry':' mixed entries')+' with public statements',r.searches&&number(r.searches)+(r.searches===1?' web search':' web searches'),r.searchFailures&&'Web search unavailable',r.unavailable&&r.unavailable+' unavailable',r.failures&&r.failures+' assessments unavailable'].filter(Boolean).join(' · '))).join('');
  const heading='<div class="df-section"><div class="df-title"><strong>'+destination(id)+'</strong>'+nodeHelp(id,data,past,preview)+'</div><small>'+esc(status)+'</small></div>';
- return heading+(past||!triggers.includes(id)?inputPanel(data,steps,id,past)+outputPanel(step,past,id):'')+stateInfo+(['lookup','original'].includes(id)||past&&researchFor(data.latest.flow,id)?sourceInventory(data,past,preview,writable,id):id==='fresh'?evidenceDetails(data,past,preview):explain?message(explain):!past?nextWork(id,data,preview):'')+
+ return heading+(past||!triggers.includes(id)?inputPanel(data,steps,id,past)+outputPanel(step,past,id):'')+stateInfo+webStatus+(id==='publishers'?publisherPanel(data,writable,past):'')+(['lookup','original'].includes(id)||past&&researchFor(data.latest.flow,id)?sourceInventory(data,past,preview,writable,id):id==='fresh'?evidenceDetails(data,past,preview):explain?message(explain):!past?nextWork(id,data,preview):'')+
  (snapshot&&!snapshot.failed?indexMetrics(snapshot):'')+
  (grouped&&['search','peers'].includes(id)?'<details class="df-search-method"><summary>Search details</summary>'+searchMetrics(s,data.latest.flow,id)+'</details>':['search','peers'].includes(id)?searchMetrics(s,past&&data.latest.flow,id):'')+
  (!past&&['index','search','peers'].includes(id)&&s.encoders&&writable&&s.available&&!s.pending?encoderSettings(s):'')+
@@ -1429,7 +1496,7 @@ export function config(data,catalog,notes,inline=false){
  const current=(s.inherit||inherited?s.defaults:null)||s.settings||{};
  const disabled=s.pending||data.latest?.status==='running';
  const off=s.enabled?'<button type="button" data-flow="off">Stop tracking</button>':'';
- if(!s.available||!catalog||disabled)return message(disabled?'Wait for the current dream to finish.':!s.available?'Tracking requires an active project and a readable linked conversation.':'Check your configured provider to edit the trigger.')+(!disabled?off:'');
+ if(!s.available||!catalog||disabled)return message(disabled?'Wait for the current dream to finish.':!s.available?(s.projectPaused?s.reason:'Tracking requires an active project and a readable linked conversation.'):'Check your configured provider to edit the trigger.')+(!disabled?off:'');
  const provider=catalog.provider;
  if(s.providerChange&&provider!==s.providerChange.to)return message('Provider changed. Refresh to load available models.');
  const available=catalog.models.map(m=>[m.id,m.label]);
@@ -1454,7 +1521,7 @@ export function config(data,catalog,notes,inline=false){
  (inline?toggle:'<div class="df-section"><strong>Scheduled</strong>'+toggle+'</div>')+
  '<div class="df-fields">'+trigger+'</div>'+
  '<div class="df-policy"></div>'+
- (inline?'':researchSetting(s))+
+ (inline?researchNotice(s):researchSetting(s)+(s.webAvailable?'<label class="mem-check"><input type="checkbox" name="webResearch"'+(s.webEnabled?' checked':'')+'>Check public facts against relevant publishers and original sources</label>'+message('Your memory provider can use the project objective, saved memories and linked article titles to select publishers. Atlas can send short public topic keywords to Bing unless you enable Only use listed publishers. The agent checks the original pages for each fact.') :''))+
  (!inline&&notes?'<label class="mem-check"><input type="checkbox" name="dfNotes"'+(!s.enabled||s.notes?' checked':'')+'>Use working notes for Current state</label>':'')+
  (inline?'<details><summary>Model and budget · '+esc(provider)+'</summary>'+budget+'</details>':budget)+
  message('Chat and project context go to '+provider+' using your plan or API credits.')+
@@ -1464,14 +1531,18 @@ export function config(data,catalog,notes,inline=false){
  (inline?'':'<button type="button" data-flow="defaults">Set Atlas defaults…</button>')+off+'</div><output class="df-saved" role="status"></output></div>';
 }
 
-export function mountDream(root,project,writable){
+export function mountDream(root,project,writable,onScheduleChange){
  if(project.formatVersion!==2){
   root.innerHTML='<p class="meta">Set up project memory in the Memory tab to use Dream Flow.</p>';
   return;
  }
  const connection=project.sessions.find(session=>session.id===project.currentSessionId);
  const ui={node:'trigger',days:7,page:0};
- const post=(action,fields={})=>projectApi('/'+project.id+'/long-term',{action,...fields});
+ const post=async(action,fields={})=>{
+  const result=await projectApi('/'+project.id+'/long-term',{action,...fields});
+  if(action==='schedule')onScheduleChange?.();
+  return result;
+ };
  const toolbar=()=>'<div class="df-top"><nav class="df-tabs" aria-label="Project dreaming">'+chip('flow',icon('trigger')+'Flow',!ui.budget)+chip('budget',icon('budget')+'Budget',ui.budget)+'</nav><button type="button" data-flow="refresh">Refresh</button></div>';
  root.innerHTML='<div class="df-panel"></div>';
  const panel=root.querySelector('.df-panel'),find=selector=>panel.querySelector(selector);
@@ -1861,9 +1932,17 @@ export function mountDream(root,project,writable){
    if(flow==='files'||flow==='docs'){
     const {key,provider,enabled}=s.workspace;
     ui.preview=null;
-    await post('dream-files',{key,provider,enabled:flow==='docs'||!enabled,docs:flow==='docs'&&!s.workspace.docs,scheduleVersion:s.version});
+    await post('dream-files',{key,provider,enabled:flow==='docs'||!enabled,docs:flow==='files'?!enabled:!s.workspace.docs,scheduleVersion:s.version});
     await refresh();
     find('[data-flow=files]')?.scrollIntoView({block:'nearest'});
+    return;
+   }
+   if(flow==='publisher'||flow==='publisher-limit'){
+    const operation=b.dataset.op||'restrict';
+    const domain=b.dataset.domain||field('publisherDomain').value.trim();
+    await post('dream-publishers',{version:data.available.version,operation,domain,onlyListed:!data.available.publishers?.onlyListed});
+    ui.preview=null;
+    await refresh();
     return;
    }
    if(flow==='age'){
@@ -1899,7 +1978,7 @@ export function mountDream(root,project,writable){
     const label=b.innerHTML;
     b.textContent='Starting…';
     ui.previousRun=data.latest?.id;
-    try{await post('dream-now',{key,unreadOnly,...(flow==='resume'?{resume:s.resume.id}:{}),rerun:!!ui.preview?.rerun});}
+    try{await post('dream-now',{key,unreadOnly,...researchOptions(s),...(flow==='resume'?{resume:s.resume.id}:{}),rerun:!!ui.preview?.rerun});}
     catch(error){b.innerHTML=label;if(error.status===409)await refresh();throw error;}
     ui.anchoring=true;
     stable(()=>{const box=find('.df-preview');if(box)box.innerHTML=runStatus({});});
@@ -1929,16 +2008,13 @@ export function mountDream(root,project,writable){
      if(!size.reportValidity())return;
      options.extractionTokens=size.value?size.valueAsNumber:null;
     }
-    const research=field('saveResearch');
-    if(research&&(s.workspace.offer||research.checked!==s.workspace.enabled)){
-     const {key,provider}=s.workspace;
-     options.research={key,provider,enabled:research.checked};
-    }
+    Object.assign(options,researchOptions(s,field('saveResearch'),field('saveDocs')));
+    if(field('webResearch'))options.webResearch=field('webResearch').checked;
     if(field('dfNotes'))options.notes=field('dfNotes').checked;
     if(s.providerChange){
      const {from,to}=s.providerChange;
      if(to!==catalog.provider)throw Error('Provider changed. Refresh Dream Flow.');
-     if(!confirm(switchLabel(s)+' for this project? All unread messages stay queued. Future dreams will send chat and project context to '+providerName(to)+(options.research?.enabled?', including relevant guide and code excerpts.':'.')))return;
+     if(!confirm(switchLabel(s)+' for this project? All unread messages stay queued. Future dreams will send chat and project context to '+providerName(to)+(options.research?.enabled?', including relevant guide, code and documentation excerpts.':'.')))return;
      options.switchFrom=from;
     }
     if(s.restart&&!confirm('Restart from the current end of the chat? Earlier unprocessed messages will require a rebuild.'))return;

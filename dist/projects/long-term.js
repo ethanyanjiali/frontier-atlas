@@ -1,11 +1,12 @@
+import {guideButton,bindMemoryGuide} from './memory-guide.js';
 import {mountMemoryEntries,reviewButtons} from './memory-entries.js';
 import {entryRow,memoryAttributes} from '../presentation/entry.js';
 import {projectApi} from './api.js';
-import {bindExtraction,memoryModelField,memoryTarget,searchNotice,modelName,esc,date,label} from './view.js';
+import {publicCitation,bindExtraction,memoryModelField,memoryTarget,searchNotice,modelName,esc,date,label} from './view.js';
 
 const kinds=['decision','preference','procedure','fact','episode'];
 const button=(action,text,primary=false)=>'<button type="button" data-do="'+action+'"'+(primary?' class="primary"':'')+'>'+text+'</button>';
-const citations=c=>c.evidence.map(e=>esc(e.role+' · '+e.key.split('@')[0])).join(', ');
+const citations=c=>c.evidence.map(e=>esc(e.role+' · '+(e.web?.publisher||e.key.split('@')[0]))).join(', ');
 const description=c=>'<span class="meta">'+esc(label(c.kind))+' · '+(c.origin==='manual'?'Personal entry':citations(c))+'</span><span class="memory-text">'+esc(c.text)+'</span>';
 
 export async function mountLongTerm(root,project,writable,adapters=[],sources){
@@ -83,7 +84,7 @@ export async function mountLongTerm(root,project,writable,adapters=[],sources){
   const empty=lifecycle?.status==='empty'?'No readable project history was found. Check access to the original conversation, then rebuild in Maintenance.':last?'No lasting decisions or preferences were found.':
    writable&&historyAvailable?'For earlier conversations, open Maintenance and choose Rebuild memory.':
    'Decisions and preferences will appear here as Atlas learns from your project.';
-  root.innerHTML=`<div class="mem-top"><h3>Project memory${claims.length?' <small class="mem-count">'+claims.length+'</small>':''}</h3>
+  root.innerHTML=`<div class="mem-top"><h3 class="memory-guide-heading">Project memory${claims.length?' <small class="mem-count">'+claims.length+'</small>':''}${guideButton}</h3>
     <div class="mem-browse">${editable&&!staged&&!interrupted?button('add','Add memory'):''}<button type="button" hidden class="mem-filter"></button><button type="button" hidden class="mem-fold"></button></div></div>
    ${running?progressPanel(job):status?'<p class="meta mem-status" aria-live="polite">'+esc(status)+(coverage?' · '+esc(coverage):'')+'</p>':''}
    ${!running&&!error&&!interrupted&&!staged&&state.skippedMessage?'<p class="meta mem-skipped">'+esc(state.skippedMessage)+'</p>':''}
@@ -99,6 +100,7 @@ export async function mountLongTerm(root,project,writable,adapters=[],sources){
    ${editable?`<details class="memory-maintenance"><summary>Maintenance</summary>
     <p class="meta">Rebuild memory to recheck past evidence. Review the provider and usage before starting.</p>
     ${controls((staged&&!interrupted&&!error?button('resume','Resume paused work…'):'')+button('rebuild','Rebuild memory…')+(staged?button('discard','Clear paused work…'):'')+(notesWarning?button('sync-preview','Check working notes…'):''))}</details>`:''}`;
+  bindMemoryGuide(root);
   mountMemoryEntries(root,project,claims,c=>claimRow(c,editable),state.reviewReasons);
   if(running)paintProgress(job);
   poll();
@@ -178,8 +180,14 @@ export async function mountLongTerm(root,project,writable,adapters=[],sources){
    case 'evidence':{
     const panel=target.closest('[data-id]').querySelector('.mem-evidence');
     if(panel.childElementCount){panel.replaceChildren();target.textContent='View evidence';return;}
-    const rows=await post(action,{id});
-    panel.innerHTML=rows.map(r=>'<div class="mem-box"><strong>'+esc(r.role+' · '+r.key)+'</strong><div class="memory-text">'+esc(r.text)+'</div></div>').join('');
+    const rows=await post(action,{id}).catch(error=>{
+     // A saved public quote remains readable if the original chat moved.
+     const saved=c?.evidence?.filter(e=>e.role==='web'&&e.web&&e.quote);
+     if(!saved?.length)throw error;
+     return [...saved.map(e=>({role:e.role,key:e.web.publisher,url:e.web.url,basis:e.web.basis,reason:e.web.reason,verifiedAt:e.verifiedAt,text:e.quote})),
+      {role:'Other evidence',key:'Unavailable',text:error.message}];
+    });
+    panel.innerHTML=rows.map(r=>'<div class="mem-box"><strong>'+(r.role==='web'?publicCitation({...r,publisher:r.key})+' · '+esc(date(r.verifiedAt)):esc(r.role+' · '+r.key))+'</strong><div class="memory-text">'+esc(r.text)+'</div></div>').join('');
     target.textContent='Hide evidence';return;
    }
    case 'sync-preview':{

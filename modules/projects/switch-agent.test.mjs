@@ -115,3 +115,109 @@ test('imported native prefix appears only once in the Atlas archive',async t=>{
  await launch('codex');
  assert.deepEqual((await service.memory(id)).messages.map(m=>m.text),['Initial request','Updated renderer','Keep colors']);
 });
+
+function withSurfaces(f){
+ const sessions=f.service.sessions;
+ const list=sessions.list,desktop=[];
+ sessions.list=()=>list().map(a=>({...a,capabilities:{...a.capabilities,desktopLaunch:['codex','antigravity'].includes(a.id)}}));
+ sessions.openDesktop=async s=>{desktop.push(s);return {opened:true,exact:s.client==='codex'};};
+ const select=async(client,surface,extra={})=>f.service.launch(f.id,{client,surface,version:(await f.project()).version,switchAgent:true,...extra});
+ return {desktop,select,sessions};
+}
+
+test('changing only the Codex app keeps one thread, its cursor and the same memory',async t=>{
+ const f=await fixture(t),{desktop,select,sessions}=withSurfaces(f);
+ const before=await f.project(),original=before.sessions[0];
+ await select('codex','desktop');
+ assert.equal(desktop[0].reference,original.reference);
+ assert.equal(f.service.bridge.tokens.size,0);
+ assert.equal((await f.project()).sessions[0].surface,'desktop');
+ await f.launch('codex',false);assert.equal(desktop.length,2);
+ await select('codex','terminal');
+ const after=await f.project();
+ assert.equal(after.sessions.length,1);assert.equal(after.currentSessionId,before.currentSessionId);
+ assert.equal(after.sessions[0].surface,'terminal');assert.equal(f.calls.at(-1).s.reference,original.reference);
+ assert.equal(f.exports.length,0);assert.deepEqual(after.memory,before.memory);assert.equal(f.creates.length,1);
+ sessions.openDesktop=async()=>{throw Error('App unavailable');};
+ await assert.rejects(select('codex','desktop'),/App unavailable/);
+ assert.equal((await f.project()).sessions[0].surface,'terminal');
+});
+
+test('a switch can resume the same Codex thread in a different app without targeting a CLI by mistake',async t=>{
+ const f=await fixture(t),{desktop,select}=withSurfaces(f);
+ const original=(await f.project()).sessions[0];
+ await select('antigravity','terminal');
+ const before=f.calls.length;
+ const result=await select('codex','desktop');
+ assert.equal(result.sessionId,original.id);assert.equal(result.desktop,true);assert.equal(f.calls.length,before);
+ assert.equal(desktop[0].reference,original.reference);
+ await select('antigravity','terminal');
+ await select('codex','terminal');
+ assert.equal(f.calls.at(-1).s.reference,original.reference);assert.equal(desktop.length,1);
+ await assert.rejects(select('antigravity','bogus'),/launch choice/);
+});
+
+test('Antigravity uses an explicitly selected local desktop chat and resumes its separate CLI history',async t=>{
+ const f=await fixture(t),{select,desktop,sessions}=withSurfaces(f);
+ const reference=randomUUID();
+ sessions.desktopImporter={normalize:id=>id,inspect:async()=>({title:'Existing conversation',cwd:f.root})};
+ const cli=await select('antigravity','terminal');
+ await assert.rejects(select('antigravity','desktop'),/Choose an Antigravity/);
+ const gui=await select('antigravity','desktop',{desktopReference:reference});
+ assert.equal(gui.desktop,true);assert.equal(gui.conversationTitle,'Existing conversation');
+ assert.equal(desktop[0].reference,reference);
+ assert.equal((await select('antigravity','terminal')).sessionId,cli.sessionId);
+ assert.equal((await select('antigravity','desktop')).sessionId,gui.sessionId);
+ assert.equal((await f.project()).sessions.length,3);
+});
+
+test('a fresh Codex desktop thread gets the project memory path without a Terminal launch or live token',async t=>{
+ const f=await fixture(t),{select,desktop}=withSurfaces(f);
+ await select('antigravity','terminal');
+ await f.service.store.change(f.id,undefined,p=>{p.sessions[0].detached=true;});
+ const opened=f.calls.length;
+ const target=await select('codex','desktop');
+ assert.equal(target.resumed,false);
+ assert.equal(f.creates.at(-1).desktopHandoff,'.atlas/'+f.id+'/HANDOFF.md');
+ assert.equal(desktop[0].surface,'desktop');
+ assert.equal(f.calls.length,opened);
+ assert.equal(f.service.bridge.tokens.size,0);
+ const text=await readFile(join(f.folder,'HANDOFF.md'),'utf8');
+ assert.match(text,/FOCUS.md/);assert.doesNotMatch(text,/GET \/conversation/);
+});
+
+test('switching into a workspace-less Antigravity chat requires confirmation and preserves both links',async t=>{
+ const f=await fixture(t),{select,desktop,sessions}=withSurfaces(f);
+ const reference=randomUUID(),before=await f.project();
+ let cwd='';
+ const importer={normalize:v=>v,inspect:async()=>({title:'Golf simulator',cwd})};
+ sessions.desktopImporter=importer;
+ sessions.importers=new Map([['antigravity',importer]]);
+ const list=sessions.list;
+ sessions.list=()=>list().map(a=>({...a,capabilities:{...a.capabilities,projectImport:true}}));
+ const check=()=>f.service.importSession.perform({client:'antigravity',surface:'desktop',action:'suggest',reference,switchProject:f.id,version:before.version});
+ assert.deepEqual(await check(),{confirmFolder:true});
+ await assert.rejects(select('antigravity','desktop',{desktopReference:reference}),/Confirm the project folder/);
+ const input={desktopReference:reference,confirmDesktopFolder:true};
+ cwd=f.folder;
+ await assert.rejects(check(),/different or unavailable/);
+ await assert.rejects(select('antigravity','desktop',input),/different or unavailable/);
+ assert.deepEqual(await f.project(),before);
+ assert.equal(f.exports.length,0);
+ assert.equal(desktop.length,0);
+ cwd=f.root;
+ assert.deepEqual(await check(),{confirmFolder:false});
+ cwd='';
+ await select('antigravity','desktop',{...input,background:true});
+ await f.service.launches.get(f.id);
+ await new Promise(resolve=>setImmediate(resolve));
+ const job=f.service.handoffStatus()[f.id];
+ assert.equal(job.phase,'opened',job.error);
+ const after=await f.project();
+ assert.equal(after.sessions.length,2);
+ assert.equal(after.sessions[0].id,before.currentSessionId);
+ assert.equal(after.sessions[1].reference,reference);
+ assert.equal(after.sessions[1].directory,f.root);
+ assert.equal(after.currentSessionId,after.sessions[1].id);
+ assert.equal(desktop.length,1);
+});

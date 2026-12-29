@@ -280,7 +280,7 @@ test('automatic dreams count readable characters across a large compaction and c
  }
 });
 
-test('Switch drains the outgoing prefix once and follows only the primary until switching back',async t=>{
+async function conversationFixture(t){
  const {replayMessages}=await import('../agent-sessions/message-replay.mjs');
  const f=await setup(t);
  const act=(action,other)=>f.host.longTerm(f.id,{action,...other});
@@ -302,6 +302,11 @@ test('Switch drains the outgoing prefix once and follows only the primary until 
   if(!p.sessions.some(x=>x.id===s.id))p.sessions.push(s);
   p.currentSessionId=s.id;
  });
+ return {f,act,first,second,logs,select,oldReads:()=>oldReads};
+}
+
+test('Switch drains the outgoing prefix once and follows only the primary until switching back',async t=>{
+ const {f,act,first,second,logs,select,oldReads}=await conversationFixture(t);
  const send=async count=>{
   const {settings}=await act('dream-view');
   assert.equal(settings.inputs?.messages,count,settings.reason);
@@ -315,20 +320,117 @@ test('Switch drains the outgoing prefix once and follows only the primary until 
   assert.ok(!next.key&&!next.canPreview);
  };
  await select(second);
- assert.equal(oldReads,1);
+ assert.equal(oldReads(),1);
  logs.get(first.id).push({role:'user',text:'Later reply outside the pinned prefix'});
  await send(95);
  assert.equal(f.calls,1);
- oldReads=0;
+ const reads=oldReads();
  logs.get(second.id).push({role:'user',text:'More iOS details'});
  await send(1);
- assert.equal(oldReads,0);
+ assert.equal(oldReads(),reads);
  await select(first);
  await send(1);
  await select(second);
  assert.equal((await act('dream-view')).settings.empty,true);
  assert.equal(f.calls,3);
  assert.equal((await f.memory.view(f.id)).claims.length,1);
+});
+
+for(const back of [false,true])test('Nightly Dream follows a newly linked conversation'+(back?' even after switching back':''),async t=>{
+ const {f,act,first,second,logs,select}=await conversationFixture(t);
+ const read=()=>f.scheduler.local.read(f.id);
+ f.now=new Date(2026,11,28,21,45).getTime();
+ const calendar={time:'22:00'};
+ await act('schedule',{enabled:true,flow:true,scheduleVersion:null,provider:'fixture',mode:'scheduled',calendar,threshold:'early'});
+ const before=await read();
+ logs.get(first.id).push({role:'user',text:'Pending before switching'});
+ await select(second);
+ if(back){
+  await select(first);
+  logs.get(first.id).push({role:'user',text:'After returning'});
+  logs.get(second.id).push({role:'user',text:'Wait until second is primary'});
+ }else logs.get(first.id).push({role:'user',text:'Wait until first is primary'});
+ const expected=['Pending before switching',...(back?['After returning']:[]),...logs.get(second.id).slice(0,94).map(m=>m.text)];
+ // Skip opening the panel in one case. Background scheduling must work
+ // with only the original single-conversation settings on disk.
+ if(back){
+  const {settings}=await act('dream-view');
+  assert.equal(settings.mode,'scheduled');
+  assert.equal(settings.inputs.messages,expected.length);
+  assert.equal(settings.threads.find(t=>t.paused).messages,94);
+  assert.deepEqual(await read(),before);
+ }
+ const actual=[];
+ f.opts.generation.generateText=async({input})=>{
+  actual.push(...JSON.parse(input).evidence.map(e=>e.text));
+  return {text:'{"changes":[]}'};
+ };
+ await f.tick(10);
+ assert.deepEqual(actual,[]);
+ await f.tick(10);
+ await f.scheduler.flow.pending.get(f.id);
+ assert.deepEqual(actual,expected);
+ const {schedule}=await read();
+ assert.equal(schedule.mode,'scheduled');
+ assert.deepEqual(schedule.calendar,before.schedule.calendar);
+ assert.equal(schedule.threshold,'early');
+ assert.equal(schedule.members.length,2);
+ assert.equal((await act('dream-view')).settings.empty,true);
+ await select(back?second:first);
+ const {settings}=await act('dream-view');
+ assert.equal(settings.inputs.messages,1);
+ assert.equal(settings.mode,'scheduled');
+});
+
+test('An old conversation alone can satisfy delayed readiness while the new primary is empty',async t=>{
+ const {f,act,first,second,logs,select}=await conversationFixture(t);
+ f.now=new Date(2026,11,28,21,45).getTime();
+ await act('schedule',{enabled:true,flow:true,scheduleVersion:null,provider:'fixture',mode:'delayed',calendar:{time:'22:00'},threshold:'balanced'});
+ logs.get(first.id).push({role:'user',text:'x'.repeat(12000)});
+ logs.get(second.id).length=0;
+ await select(second);
+ await f.tick(20);
+ await f.scheduler.flow.pending.get(f.id);
+ assert.equal(f.calls,1);
+ const {settings}=await act('dream-view');
+ assert.equal(settings.mode,'delayed');
+ assert.equal(settings.empty,true);
+});
+
+test('Linking preserves a disabled schedule and its saved type, even on the first switch',async t=>{
+ const {f,act,second,select}=await conversationFixture(t);
+ await act('schedule',{enabled:true,flow:true,scheduleVersion:null,provider:'fixture',mode:'manual',scheduleType:'delayed',calendar:{time:'22:00'},threshold:'early'});
+ const before=await f.scheduler.local.read(f.id);
+ await select(second);
+ const {settings}=await act('dream-view');
+ assert.equal(settings.mode,'manual');
+ assert.deepEqual(settings.paused,before.schedule.paused);
+ assert.equal(settings.paused.mode,'delayed');
+ await f.tick(1440);
+ assert.equal(f.calls,0);
+});
+
+test('Stopping tracking on a single chat holds when another chat is linked',async t=>{
+ const {f,act,second,select}=await conversationFixture(t);
+ await act('schedule',{enabled:true,flow:true,scheduleVersion:null,provider:'fixture',mode:'automatic',threshold:'early'});
+ await act('schedule',{enabled:false,scheduleVersion:(await f.scheduler.local.read(f.id)).version});
+ await select(second);
+ assert.equal((await act('dream-view')).settings.enabled,false);
+});
+
+test('Link changes keep the project memory provider and never activate stopped tracking',async t=>{
+ const {f,act,first,second,select}=await conversationFixture(t);
+ await act('schedule',{enabled:true,flow:true,scheduleVersion:null,provider:'fixture',mode:'automatic',threshold:'balanced'});
+ f.provider='changed';
+ await select(second);
+ const {settings}=await act('dream-view');
+ assert.equal(settings.mode,'automatic');
+ assert.deepEqual(settings.providerChange,{from:'fixture',to:'changed'});
+ await f.tick(20);
+ assert.equal(f.calls,0);
+ await act('schedule',{enabled:false,scheduleVersion:settings.version});
+ await select(first);
+ assert.equal((await act('dream-view')).settings.enabled,false);
 });
 
 test('Linked schedule keeps an old checkpoint, tolerates a missing thread, and keeps unlinked chats out',async t=>{
@@ -352,9 +454,8 @@ test('Linked schedule keeps an old checkpoint, tolerates a missing thread, and k
  const p=await f.host.addSession(f.id,{version:(await get()).version,reference:randomUUID(),client:'claude-code'});
  const second=p.currentSessionId;
  const view=async()=>(await act('dream-view')).settings;
- assert.equal((await view()).mode,'manual');
+ assert.equal((await view()).mode,'automatic');
  assert.equal((await view()).inputs.messages,1);
- await schedule();
  unavailable=true;
  const send=async n=>{
   const state=await view();
@@ -387,4 +488,43 @@ test('Linked schedule keeps an old checkpoint, tolerates a missing thread, and k
  await remove(first.id);
  assert.equal((await view()).available,false);
  assert.equal((await f.memory.view(f.id)).claims.length,1);
+});
+
+test('Projects lists local recurring triggers without reading chats or counting paused manual tracking',async t=>{
+ const f=await setup(t);
+ const expected={};
+ assert.deepEqual(await f.host.schedules(),expected);
+ for(const mode of ['manual','scheduled','delayed','automatic','legacy','off']){
+  const {id}=await f.host.create({name:mode});
+  await f.scheduler.local.change(id,null,d=>{
+   if(mode!=='off')d.schedule=mode==='legacy'?{quiet:10}:{flow:true,mode,paused:{mode:'scheduled'}};
+  });
+  if(!['manual','off'].includes(mode))expected[id]=mode;
+ }
+ await f.scheduler.local.change(randomUUID(),null,d=>{d.schedule={flow:true,mode:'scheduled'};});
+ const broken=await f.host.create({name:'Unavailable'});
+ await writeFile(f.scheduler.local.path(broken.id),'bad data');
+ f.host.sessions.activity=assert.fail;
+ f.memory.store.read=assert.fail;
+ assert.deepEqual(await f.host.schedules(),expected);
+ assert.equal(f.calls,0);
+});
+
+test('pausing a project holds its schedule and unread position until resumed',async t=>{
+ const f=await setup(t);
+ await f.enable();
+ const before=await f.scheduler.local.read(f.id);
+ const change=async status=>f.host.update(f.id,{status,version:(await f.host.store.get(f.id)).version});
+ await change('paused');
+ f.bytes+=15;f.mtime=f.now;
+ await f.tick(60);
+ assert.equal(f.calls,0);
+ assert.deepEqual(await f.scheduler.local.read(f.id),before);
+ const view=await f.host.longTerm(f.id,{action:'dream-view'});
+ assert.equal(view.settings.available,false);
+ assert.match(view.settings.reason,/Resume the project/);
+ assert.ok(!view.settings.restart);
+ await change('active');
+ await f.tick(60);
+ assert.equal(f.calls,1);
 });

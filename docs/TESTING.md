@@ -426,3 +426,9 @@ The project memory fixture also rejects a fabricated citation, reopens the sourc
 5. Compare the kit files in the ASAR with the four example sources copied by the export handler in `desktop/main.mjs`. From the exported kit root run `node --test llm-provider/verify.mjs google-drive/verify.mjs inbox/verify.mjs`. The kit must also work away from the checkout without Atlas dependencies.
 
 The [readiness review](RELEASE-2.0-READINESS.md) distinguishes these checks from live provider evaluation and distribution.
+
+## Read-only project agent connections
+
+This supersedes the historical checkpoint submission checks above. The Projects bridge and restart tests verify that a linked client can read current context, gets no latest checkpoint and cannot post reports before or after reconnect. The progress tests cover cleanup on writable open, read-only filtering, preservation of user notes, outcomes and Dream state, and reopening without further changes. The Projects Electron fixture checks the guide routes for original notes, chat extraction, status and managed sync.
+
+The scheduler fixture verifies multiple recurring modes, manual tracking, stale records and isolation from missing or corrupt schedule files without opening chat or memory data. The Projects smoke checks that the sidebar moon follows saved settings, fresh sessions skip the reminder and older running sessions can copy the update and dismiss it. The fixture stubs both the frame copy command and async clipboard writes. It checks the copied text, stable button width, timed confirmation, failure and retry without touching the system clipboard.

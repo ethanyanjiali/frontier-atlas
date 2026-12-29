@@ -8,7 +8,7 @@ import {artifactStudySources} from './modules/artifacts/study-source.mjs';
 import {agentSessions} from './modules/agent-sessions/index.mjs';
 import {agentsRoutes,agentTasks,AgentAccess} from './modules/agents/index.mjs';
 import {embeddingProvider,installedE5} from './modules/embeddings/index.mjs';
-import {Memory,preferencePath} from './modules/memory/index.mjs';
+import {Memory,preferencePath,publicReader,publicSearch} from './modules/memory/index.mjs';
 import {Projects} from './modules/projects/service.mjs';
 import {summaryMaintenance} from './modules/artifacts/summary-maintenance.mjs';
 import {projectRoutes} from './modules/projects/routes.mjs';
@@ -39,7 +39,7 @@ import {InboxStore} from './modules/inbox/store.mjs';
 import {inboxService} from './modules/inbox/service.mjs';
 import {inboxRoutes} from './modules/inbox/routes.mjs';
 import {join} from 'node:path';
-import {HttpError} from './lib/http.mjs';
+import {HttpError,trackHttpShutdown} from './lib/http.mjs';
 import {readOnlyGuard} from './modules/library/read-only.mjs';
 import {acquireWriterLock} from './modules/library/writer-lock.mjs';
 import {UnderstandingStore} from './modules/understanding/store.mjs';
@@ -87,6 +87,7 @@ export async function startAtlas({configDirectory=process.env.ATLAS_CONFIG_DIR||
 let releaseWriter;
 let handler=(req,res)=>{res.writeHead(503);res.end('Atlas is starting.');};
 const server=createServer((req,res)=>handler(req,res));
+const closeServer=trackHttpShutdown(server);
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
 port=server.address().port;
 try{
@@ -177,23 +178,26 @@ if(memorySearch&&process.platform==='darwin'){
  const multilingual=await installedE5(configDirectory);
  if(multilingual)projectEncoders.push(multilingual);
 }
-const memories=new Memory({runTask:tasks.run,rankingModel,embedding:embeddingProvider(memorySearch),embeddingProviders:projectEncoders,preferenceDirectory:await preferencePath(configDirectory,paths.libraryId||'legacy'),directory:join(paths.graphRoot,'Memory'),defaultsDirectory:join(configDirectory,'dream-defaults'),scheduleDirectory:join(configDirectory,'dreaming',paths.libraryId||'legacy',paths.graphId),graphId:paths.graphId,generation:llm,provider:async()=>(await readConfig()).provider,canWrite:projectWritable});
+const memories=new Memory({searchPublic:publicSearch(captureUrl),readPublic:publicReader(captureUrl,sourceContent),runTask:tasks.run,rankingModel,embedding:embeddingProvider(memorySearch),embeddingProviders:projectEncoders,preferenceDirectory:await preferencePath(configDirectory,paths.libraryId||'legacy'),directory:join(paths.graphRoot,'Memory'),defaultsDirectory:join(configDirectory,'dream-defaults'),scheduleDirectory:join(configDirectory,'dreaming',paths.libraryId||'legacy',paths.graphId),graphId:paths.graphId,generation:llm,provider:async()=>(await readConfig()).provider,canWrite:projectWritable});
 const projects=new Projects({memories,directory:paths.projects,graphId:paths.graphId,automatic:true,generation:llm,sessions:agentSessions({readConfig,clients:agentClients}),knowledge:projectKnowledge({getGraph:()=>store.read(),getArtifacts:()=>artifactReady,getUnderstandings:()=>understandingStore.all()}),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'});
 const projectsReady=projects.init();
 projectsReady.catch(error=>console.error('Projects unavailable:',error.message));
+// Read the project list as soon as its index is valid. Reconnecting
+// external agents can still be waiting for the artifact catalog.
+const projectIndex=async()=>{await projects.indexReady;return projects;};
 const agentsHandler=agentsRoutes({access,tasks,graphName:paths.name,
- scopes:async()=>(await projectsReady).memoryScopes(),summary:id=>memories.summary(id),
+ scopes:async()=>(await projectIndex()).memoryScopes(),summary:id=>memories.summary(id),
  shared:()=>memories.shared(),unshare:input=>memories.unshare(input),canWrite:projectWritable,
- change:(id,input)=>projects.longTerm(id,input)
+ change:async(id,input)=>(await projectsReady).longTerm(id,input)
 });
-const projectsHandler=projectRoutes({ready:projectsReady,readIndex:async()=>{await projects.indexReady;return projects;}});
+const projectsHandler=projectRoutes({ready:projectsReady,readIndex:projectIndex});
 const planningReady=new PlanningService({directory:paths.planning,graphId:paths.graphId,conversation:conversationRuntime,readSource:planningContext({paths}),searchSources:planningSources({paths}),projects:{search:async(...args)=>(await projectsReady).planning.search(...args),read:async ref=>(await projectsReady).planning.read(ref)},canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true',readUrl:async (url,{signal}={})=>{const r=await pluginFetch(url,signal)||await captureUrl(url,{signal,exact:!!signal});if(signal?.aborted||!(/^(?:text\/|application\/json$)/.test(r.mimeType))){r.stream.destroy();throw Error('Unreadable source');}const bytes=await boundedBytes(r.stream,2*1024*1024),body=sourceContent(bytes.toString('utf8'),r.mimeType);return {title:r.filename||url,text:body.text.slice(0,24000),partial:!!body.partial||body.text.length>24000,capturedAt:new Date().toISOString(),provenance:r.captureMethod||'public-capture'};}}).init();
 planningReady.catch(error=>console.error('Planning unavailable:',error.message));
 const planningHandler=planningRoutes({ready:planningReady,graphId:paths.graphId});
 const maintenance=summaryMaintenance({ready:artifactReady,llm,projectIds:items=>projects.scopedArtifactIds(items),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'});
 const contentBusy=async()=>maintenance.busy()||calibre.busy()||podcast.busy()||transcription.busy()||await projectsReady.then(s=>s.busy()).catch(()=>false)||await draftReady.then(s=>s.manager.busy()).catch(()=>false)||await planningReady.then(s=>s.busy()).catch(()=>false)||await importReviewReady.then(s=>s.busy()).catch(()=>false)||await dashboardReady.then(s=>s.busy()).catch(()=>false)||await studyReady.then(s=>s.busy()).catch(()=>false)||notes.isBusy()||agent.isBusy()||(await artifactReady).isBusy()||await inboxReady.then(s=>s.busy()).catch(()=>false);
 handler=createApplication({port,accessToken,handlers:[integrationHandler,readOnlyGuard({workspace:workspaceState,listThreads:()=>discussionStore.all()}),...(accessToken?[maintenance.route]:[]),agentsHandler,projectsHandler,planningHandler,writingDraftRoutes(paths),presentationHandler,graphHandler,codebaseHandler,notes.route,calibre.route,artifactHandler,discussionHandler,understandingHandler,recentHandler,inboxHandler,studyHandler,dashboardHandler,importReviewHandler],assets,readAsset:readRuntimeAsset});
-return {agentActive:()=>tasks.list().length>0||memories.busy(),interrupt:()=>{memories.stop();maintenance.stop();transcription.stop();return cancellation.cancel();},port,url:`http://127.0.0.1:${port}`,paths,async busy(){if(maintenance.busy()||calibre.busy()||podcast.busy()||transcription.busy())return true;if(await projectsReady.then(s=>s.busy()).catch(()=>false))return true;if(await draftReady.then(s=>s.manager.busy()).catch(()=>false))return true;if(await planningReady.then(s=>s.busy()).catch(()=>false))return true;const [d,u,a]=await Promise.allSettled([discussionStore.hasActiveRun(),understandingStore.hasActiveRun(),artifactReady]);return await importReviewReady.then(s=>s.busy()).catch(()=>false)||await dashboardReady.then(s=>s.busy()).catch(()=>false)||await studyReady.then(s=>s.busy()).catch(()=>false)||await inboxReady.then(s=>s.busy()).catch(()=>false)||notes.isBusy()||agent.isBusy()||(d.status==='fulfilled'&&d.value)||(u.status==='fulfilled'&&u.value)||(a.status==='fulfilled'&&a.value.isBusy());},close:async()=>{maintenance.stop();await maintenance.settled();await projectsReady.then(s=>s.close()).catch(()=>{});await calibre.settled();await podcast.settled();await transcription.settled();await planningReady.then(s=>s.close()).catch(()=>{});await importReviewReady.then(s=>s.close()).catch(()=>{});await dashboardReady.then(s=>s.close()).catch(()=>{});await inboxReady.then(s=>s.close()).catch(()=>{});await draftReady.then(s=>s.manager.settled()).catch(()=>{});await Promise.allSettled([agent.settled(),notes.settled(),studyReady.then(s=>s.settled()),artifactReady.then(s=>s.settled())]);await Promise.allSettled([discussionStore.settled(),understandingStore.settled()]);await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));await releaseWriter?.();}};
-}catch(error){await new Promise(resolve=>server.close(resolve));await releaseWriter?.();throw error;}
+return {agentActive:()=>tasks.list().length>0||memories.busy(),interrupt:()=>{memories.stop();maintenance.stop();transcription.stop();return cancellation.cancel();},port,url:`http://127.0.0.1:${port}`,paths,async busy(){if(maintenance.busy()||calibre.busy()||podcast.busy()||transcription.busy())return true;if(await projectsReady.then(s=>s.busy()).catch(()=>false))return true;if(await draftReady.then(s=>s.manager.busy()).catch(()=>false))return true;if(await planningReady.then(s=>s.busy()).catch(()=>false))return true;const [d,u,a]=await Promise.allSettled([discussionStore.hasActiveRun(),understandingStore.hasActiveRun(),artifactReady]);return await importReviewReady.then(s=>s.busy()).catch(()=>false)||await dashboardReady.then(s=>s.busy()).catch(()=>false)||await studyReady.then(s=>s.busy()).catch(()=>false)||await inboxReady.then(s=>s.busy()).catch(()=>false)||notes.isBusy()||agent.isBusy()||(d.status==='fulfilled'&&d.value)||(u.status==='fulfilled'&&u.value)||(a.status==='fulfilled'&&a.value.isBusy());},close:async()=>{maintenance.stop();await maintenance.settled();await projectsReady.then(s=>s.close()).catch(()=>{});await calibre.settled();await podcast.settled();await transcription.settled();await planningReady.then(s=>s.close()).catch(()=>{});await importReviewReady.then(s=>s.close()).catch(()=>{});await dashboardReady.then(s=>s.close()).catch(()=>{});await inboxReady.then(s=>s.close()).catch(()=>{});await draftReady.then(s=>s.manager.settled()).catch(()=>{});await Promise.allSettled([agent.settled(),notes.settled(),studyReady.then(s=>s.settled()),artifactReady.then(s=>s.settled())]);await Promise.allSettled([discussionStore.settled(),understandingStore.settled()]);await closeServer();await releaseWriter?.();}};
+}catch(error){await closeServer().catch(()=>{});await releaseWriter?.();throw error;}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){const instance=await startAtlas();console.log(`Local graph: ${instance.url}\nSaved data: ${instance.paths.graph}`);}

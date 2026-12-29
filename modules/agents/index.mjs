@@ -6,15 +6,19 @@ import {HttpError,readJson,sendJson} from '../../lib/http.mjs';
 export async function memoryOverview({scopes,summary,shared,canWrite,graphName}){
  const owners=await scopes();
  const projects=[];
- let preferences;
- try{preferences=await shared();}catch{preferences=null;}
- // Bound concurrent cloud reads and never scan on graph startup.
- for(let i=0;i<owners.length;i+=4){
-  projects.push(...await Promise.all(owners.slice(i,i+4).map(async({id,name})=>{
-   try{return {...await summary(id),id,name};}
-   catch{return {id,name,unavailable:true};}
-  })));
+ // Keep four reads in flight without making a slow file block the next group.
+ let cursor=0;
+ async function readNext(){
+  while(cursor<owners.length){
+   const i=cursor++,{id,name}=owners[i];
+   try{projects[i]={...await summary(id),id,name};}
+   catch{projects[i]={id,name,unavailable:true};}
+  }
  }
+ const [preferences]=await Promise.all([
+  Promise.resolve().then(shared).catch(()=>null),
+  ...Array.from({length:Math.min(4,owners.length)},readNext)
+ ]);
  return {graphName:graphName||'Current graph',projects,preferences,canWrite:await canWrite()};
 }
 export function agentsRoutes(host){

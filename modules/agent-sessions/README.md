@@ -1,6 +1,6 @@
 # Agent session adapters
 
-Starts/resumes one external session in Terminal and queries a connected session for a status report. It owns native process invocation, client flags, bounded outputs and safe failures. It does not own Projects, graph context, model configuration, user work files or progress persistence.
+Starts and resumes external conversations and supports read-only history and research where available. Projects no longer advertises agent reporting or accepts agent-written updates. The older report adapter remains for compatibility, separate from Dream research. It owns native process invocation, client flags, bounded outputs and safe failures. It does not own Projects, graph context, model configuration, user work files or progress persistence.
 
 ## Files and public interface
 
@@ -188,7 +188,7 @@ Custom project agents can opt into Dream tracking with readMemory and optionally
 
 `desktop.mjs` owns read-only Antigravity desktop discovery, history and macOS app opening. `agentSessions().desktopImporter` reads top-level local conversation metadata from the desktop summary index and checks for a matching transcript. The signed-in CLI has a separate ACP catalog. The same working folder can have independent chats, so folder similarity never selects a replacement. The built-in Antigravity adapter routes by the stored session surface. Desktop reads only completed explicit requests and visible planner replies from the selected UUID's local JSONL log. It excludes attached metadata, tools, thinking, system messages and generated notes. A shorter fallback log marks coverage partial. Unsupported or missing files fail without falling back to another session. This relies on the installed desktop log format, which can change. The existing replay reader uses a separate desktop identity and rechecks the visible prefix. Antigravity consultation stays disabled.
 
-`codex-import.mjs` supplements the title index with top-level desktop metadata and checks originator, since the same source value can occur in both apps and terminals. Verify the exact rollout before import. Desktop history uses that local rollout. `surface(session)` honors a saved choice and detects older Codex links when possible. `openDesktop(session)` passes a validated Codex UUID to the registered thread URL or opens the Antigravity bundle by identifier. Antigravity has no verified thread URL. Atlas shows the title for manual selection. Opening sends no prompt or terminal command to the conversation.
+`codex-import.mjs` supplements the title index with top-level desktop metadata and checks originator, since the same source value can occur in both apps and terminals. Verify the exact rollout before import. Desktop history uses that local rollout. `surface(session)` honors a saved choice and detects older Codex links when possible. `openDesktop(session)` passes a validated Codex UUID to the registered thread URL or opens the Antigravity bundle by identifier. Antigravity has no verified thread URL. Atlas shows the title for manual selection. Opening sends no prompt or terminal command to the conversation. For first start, `startAntigravityDesktop()` opens only the macOS app. Projects requests the exact conversation separately through the desktop importer. The existing `openDesktop(session)` still requires a valid linked ID.
 
 Run `node --test modules/projects/desktop-session.test.mjs` for isolated desktop discovery, launch arguments, CLI migration, role filtering, incremental replay, archive retention and link restoration.
 
@@ -201,3 +201,7 @@ Codex accepts a verified zero-byte start for an entire unread rollout. The Claud
 ### Conversation summaries
 
 localStats(session) reads local Codex, Claude Code and Antigravity desktop history with the same message filters as import. Only metadata and counters survive the scan. The cache matches a session and file stamp. No CLI, plugin or model runs to populate Overview. Antigravity and Claude can use the request snapshot for an empty prefix while rechecking nonempty boundaries for publication. See the Projects desktop session tests.
+
+### Project switch destinations
+
+Codex and Antigravity advertise `desktopLaunch` on macOS. Use `surface` to select desktop or terminal. Codex shares the native thread ID. A fresh desktop thread requires the local Codex app server and carries a workspace handoff path in its initial history item. This creates no model turn. Antigravity desktop has a separate importer and opens the app, where the user chooses the named chat. Desktop handoffs use local notes without a live Terminal token. Existing chats and focused terminals receive no injected keystrokes.

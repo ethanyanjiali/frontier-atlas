@@ -40,7 +40,7 @@ async function request(body,endpoint='memory'){
  if(!response.ok)throw Error(result.error||'Memory unavailable.');
  return result;
 }
-function notice(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error);}
+function notice(text,error=false){$('notice').classList.remove('loading');$('notice').textContent=text;$('notice').classList.toggle('error',error);}
 const button=(action,text,project='',id='',style='')=>'<button data-action="'+action+'" data-project="'+esc(project)+'" data-id="'+esc(id)+'" class="'+style+'">'+esc(text)+'</button>';
 const projectLink=p=>button('project',p.name,p.id);
 function metrics(pairs){

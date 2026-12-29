@@ -1,3 +1,4 @@
+import {publisherList} from './publishers.mjs';
 import {eventPorts} from './triggers.mjs';
 import {edges,nodeStates,consultationRoute} from './dream-graph.mjs';
 // Portable policy. Sources, scheduling, storage and presentation are host concerns.
@@ -146,6 +147,7 @@ export function describeFlow(data,job,now){
  }
  const available=pools(data,now);
  available.version=data.version;
+ available.publishers=publisherList(data);
  available.permitted=permittedMemories(data).map(c=>c.id);
  available.pageSize=pageSize;
  const names={};
@@ -157,6 +159,14 @@ export function describeFlow(data,job,now){
   for(const c of rev.claims)if(ids.delete(c.id))names[c.id]={kind:c.kind,text:c.text,versionScope:versionScope(c),replaces:c.replaces,conflict:!!c.conflict};
  }
  // Reconstruct only the short question handles and already visible excerpts.
+ if(live)for(const [id,plan] of job.documentPlans||[]){
+  if(names[id])names[id].proposedDocument=plan.text;
+ }
+ if(flow?.documentBase){
+  const base=data.revisions.find(r=>r.id===flow.documentBase);
+  const revised=new Set(flow.outcomes.filter(o=>o.support==='document').map(o=>o.id));
+  for(const c of base?.claims||[])if(revised.has(c.id)&&names[c.id]&&names[c.id].text!==c.text)names[c.id].beforeDocument=c.text;
+ }
  if(flow?.compressed?.length){
   const base=data.revisions.find(r=>r.id===flow.compressionBase);
   for(const c of base?.claims||[])if(names[c.id]&&flow.compressed.includes(c.id))names[c.id].beforeCompression=c.text;

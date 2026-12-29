@@ -30,7 +30,7 @@ export function insights(c){
  if(c.kind==='fact'&&c.evidence.every(e=>['assistant','agent','project'].includes(e.role)))return c.evidence.every(e=>e.role==='project')?'Only supported by the project goal':'No independent confirmation';
  if(c.kind==='preference'&&!c.evidence.some(e=>e.role==='user'))return 'Preference inferred without a direct user message';
  // A predecessor records history. Direct evidence settles the replacement.
- if(c.replaces&&!c.evidence.some(e=>e.role==='user'||e.role==='repository'&&e.verifiedAt))return 'Replaced earlier guidance';
+ if(c.replaces&&!c.evidence.some(e=>e.role==='user'||['repository','web'].includes(e.role)&&e.verifiedAt))return 'Replaced earlier guidance';
  return '';
 }
 export function report(d,now=Date.now()){

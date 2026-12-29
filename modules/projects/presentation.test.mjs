@@ -239,6 +239,8 @@ test('the Scheduled node shows only the signals that govern its next check',asyn
  const now=Date.UTC(2026,11,27),minute=60000,pressure={percent:260,characters:31200};
  const label=(mode,minutes)=>scheduleSummary({mode,pressure,nextSlot:minutes==null?undefined:now+minutes*minute},now);
  assert.equal(label('manual',120),'Off');
+ assert.equal(scheduleSummary({mode:'delayed',projectPaused:true},now),'Paused');
+ assert.equal(scheduleSummary({mode:'manual',projectPaused:true},now),'Off');
  assert.equal(scheduleSummary({mode:'manual',paused:{mode:'delayed',calendar:{time:'02:00'}}},now),'Delayed · Off');
  assert.equal(scheduleSummary({mode:'manual',paused:{mode:'scheduled'}},now),'Time · Off');
  assert.equal(scheduleSummary({mode:'manual',paused:{mode:'automatic'}},now),'Readiness · Off');
@@ -279,8 +281,8 @@ test('Dream Flow routes shared evidence to four stages without chaining independ
  const inputs=node=>edges.filter(([,to])=>to===node).map(([from])=>from).sort();
  assert.deepEqual(inputs('saved'),['agent','current','existing']);
  assert.deepEqual(inputs('resolve'),['agent','current','merge']);
- assert.deepEqual(inputs('check'),['agent','current','review']);
- assert.deepEqual(inputs('retire'),['agent','current','older']);
+ assert.deepEqual(inputs('check'),['agent','current','publishers','review']);
+ assert.deepEqual(inputs('retire'),['agent','current','older','publishers']);
  assert.deepEqual(inputs('result'),['existing','merge','resolve','saved']);
  assert.deepEqual(inputs('existing'),['check','peers','retire']);
  assert.deepEqual(inputs('peers'),['index','prior']);
@@ -292,7 +294,7 @@ test('Dream Flow routes shared evidence to four stages without chaining independ
  assert.deepEqual(inputs('lookup'),['agent']);
  for(const source of ['fresh','prior'])assert.deepEqual(inputs(source),['schedule','trigger']);
  assert.deepEqual(inputs('agent'),['older','review']);
- assert.equal(edges.length,45);
+ assert.equal(edges.length,47);
  const flow={phase:'completed',counts:{user:1},compared:[],review:['x','y'],older:['x','y'],corroboration:['x'],forgetting:['y'],
   checks:['x','y'],outcomes:[{id:'x',result:'unresolved'},{id:'y',result:'unresolved'}]};
  const steps=flowSteps({settings:{},names:{},available:{},latest:{status:'completed',flow,items:[]}},true);
@@ -550,7 +552,7 @@ test('a late file failure preserves completed decisions and shows the publicatio
  const latest={status:'failed',nodes,items:[],flow,reason:'source',ports:['trigger']};
  const data={settings:{},available:{},names,edges,latest};
  const steps=flowSteps(data,true),panel=id=>details(data,id,true,0);
- assert.equal(Object.keys(steps).length,26);
+ assert.equal(Object.keys(steps).length,27);
  for(const id of Object.keys(steps)){
   const html=panel(id);
   assert.match(html,/>Input</,id);assert.match(html,/>Output</,id);
@@ -695,8 +697,34 @@ test('Corroboration names each independent source without claiming user approval
  const html=details(data,'check',true,0);
  assert.match(html,/Rule a.*Confirmed in chat.*Rule b.*Implementation verified.*Rule c.*Verified in chat and code.*Rule d.*Verified in files.*Rule e.*Supported/);
  assert.doesNotMatch(html,/Approved|undefined/);
+ flow.outcomes[0]={id:'a',result:'supported',support:'document',gapDetail:'Author is <unknown>.'};
+ names.a={kind:'fact',text:'Updated guidance',beforeDocument:'Assistant attribution'};
+ assert.match(details(data,'check',true,0),/Updated guidance.*Original.*Assistant attribution.*Outside the verified scope.*&lt;unknown&gt;.*Verified in project documents/);
 });
 
+
+test('Corroboration separates pending document corrections from verified, unsaved and unresolved entries',async()=>{
+ const {edges}=await import('../memory/dream-graph.mjs');
+ const {details,flowSteps}=await import('../../dist/projects/dream-flow.js');
+ const ids=['a','b'];
+ const flow={phase:'consolidatingSaved',staged:true,counts:{user:1},messages:1,files:[],review:ids,older:[],checks:ids,
+  corroboration:ids,forgetting:[],compared:[],agent:'off',investigation:{files:[]},matches:[],
+  outcomes:[{id:'a',result:'unresolved',documentProposed:true},{id:'b',result:'unresolved',documentIssue:'coverage'}]};
+ const names={a:{kind:'fact',text:'Original guide',proposedDocument:'Use <new> guide'},b:{kind:'fact',text:'Different guide'}};
+ const data={edges,settings:{},available:{},names,latest:{id:'run',status:'running',flow,items:[]}};
+ const check=()=>flowSteps(data,true).check;
+ assert.equal(check().summary,'1 pending');
+ assert.match(check().output,/1 pending publication · 1 unresolved/);
+ assert.match(details(data,'check',true,0),/Use &lt;new&gt; guide.*Pending publication.*A document was missing/);
+ data.latest.status='failed';
+ assert.equal(check().summary,'1 unsaved');
+ assert.match(details(data,'check',true,0),/Document correction · Not saved/);
+ assert.doesNotMatch(details(data,'check',true,0),/Pending publication|Use &lt;new&gt; guide/);
+ data.latest.status='completed';
+ flow.phase='completed';
+ Object.assign(flow.outcomes[0],{result:'supported',support:'document'});
+ assert.equal(check().summary,'1/2 verified');
+});
 
 test('an evidence-based compression is one update and exposes what was removed',async()=>{
  const {edges}=await import('../memory/dream-graph.mjs');

@@ -60,16 +60,16 @@ export class FlowSchedule{
  }
  async fileAccess(source,local){
   if(!source.workspace)return;
-  const scope=await source.workspace.describe();
-  if(!scope)return;
   const {files}=local||await this.local.read(source.id);
+  const scope=await source.workspace.describe(files?.key);
+  if(!scope)return;
   const provider=await this.memory.provider();
-  const enabled=!!provider&&!!scope.key&&!files?.disabled&&files?.key===scope.key&&files.provider===provider;
+  const enabled=!!provider&&!!scope.key&&!!files?.key&&!files.disabled&&(files.key===scope.key||scope.sameFolder===true)&&files.provider===provider;
   const depth=enabled&&source.staged&&source.workspace.search?files.depth??6:0;
   // Offer access at an explicit project action. Never expand a grant from
   // background dispatch, a stale form, or a changed workspace.
   const offer=!!(source.staged&&scope.key&&provider&&!enabled&&!files?.disabled);
-  return {...scope,provider,enabled,offer,depth,docs:enabled&&files.docs===true,consult:enabled&&!!source.staged&&!!source.consult&&files.consult!==false};
+  return {...scope,provider,enabled,offer,depth,docs:enabled&&files.docs===true,consult:enabled&&!!source.staged&&!!source.consult&&files.key===scope.key&&files.consult!==false};
  }
  async researchChoice(source,local,provider,choice,editing=false){
   if(choice===undefined)return;
@@ -77,9 +77,9 @@ export class FlowSchedule{
   if(!source.staged||!scope?.key||(!editing&&!scope.offer)||scope.provider!==provider||choice?.key!==scope.key||choice.provider!==provider||
      typeof choice.enabled!=='boolean')throw stale();
   if(!choice.enabled)return {disabled:true};
-  if(scope.enabled)return;
+  if(scope.enabled)return typeof choice.docs==='boolean'&&scope.docs!==choice.docs?{...local.files,docs:choice.docs}:undefined;
   const prior=local.files?.key===scope.key?local.files:undefined;
-  return {key:scope.key,provider,docs:false,depth:prior?.depth??6,consult:prior?.consult!==false};
+  return {key:scope.key,provider,docs:typeof choice.docs==='boolean'?choice.docs:prior?.docs??false,depth:prior?.depth??6,consult:prior?.consult!==false};
  }
  async configureBatch(source,input){
   if(this.pending.has(source.id)||this.memory.busy(source.id)||input.extractionTokens===undefined)throw stale();
@@ -97,7 +97,7 @@ export class FlowSchedule{
   if(!Number.isInteger(depth)||depth<0||depth>20)throw new HttpError('Choose 0 to 20 investigation turns.');
   await source.validate();
   await this.local.change(source.id,input.scheduleVersion,d=>{
-   if(input.enabled)d.files={key:scope.key,provider:scope.provider,depth,docs:input.docs===true,...(scope.enabled&&typeof local.files.consult==='boolean'?{consult:local.files.consult}:{})};
+   if(input.enabled)d.files={key:scope.key,provider:scope.provider,depth,docs:input.docs===true,...(scope.sameFolder?{consult:false}:scope.enabled&&typeof local.files.consult==='boolean'?{consult:local.files.consult}:{})};
    else d.files={disabled:true};
    if(!input.enabled||!scope.enabled)delete d.lastHints;
   });
@@ -108,7 +108,7 @@ export class FlowSchedule{
   if(typeof input.enabled!=='boolean'||!scope?.enabled||scope.key!==input.key||scope.provider!==input.provider||
      input.enabled&&(!source.staged||!source.consult)||this.pending.has(source.id)||this.memory.busy(source.id))throw stale();
   await source.validate();
-  await this.local.change(source.id,input.scheduleVersion,d=>{d.files.consult=input.enabled;if(!input.enabled)delete d.lastHints;});
+  await this.local.change(source.id,input.scheduleVersion,d=>{if(d.files.key!==scope.key||!input.enabled)delete d.lastHints;d.files.key=scope.key;d.files.consult=input.enabled;});
  }
  encoder(local){
   return this.memory.encoders.get(local.encoder||this.memory.embedding.id)||this.memory.encoders.get('keywords');
@@ -169,31 +169,33 @@ export class FlowSchedule{
   }
   return true;
  }
- // Project knowledge has one ledger. Read positions belong to individual
- // conversations. Prepare a manual range without changing consent on view.
+ // A project owns the trigger. Only the read positions depend on the
+ // conversation list. Project the new range without writing on preview.
  async linkedView(source,local){
   const old=local.schedule;
   if(!source.linked||!source.available||!source.identity?.session||
-    same(old?.identity,source.identity)||same(local.stoppedLink,source.identity)||
+    same(old?.identity,source.identity)||!old&&local.stoppedLink||
     old?.inFlight||old&&!old.flow)return local;
-  if(old?.identity?.group&&old.identity.group===source.identity.group){
-   return {...local,linkedView:true,schedule:{...old,identity:source.identity,notes:!!source.notes&&old.notes},resume:undefined,lastHints:undefined};
-  }
+  const rebound=schedule=>({...local,linkedView:true,schedule,resume:undefined,lastHints:undefined});
+  if(old?.identity?.group&&old.identity.group===source.identity.group)
+   return rebound({...old,identity:source.identity});
   const prior={schedule:old,positions:{...local.positions}};
   this.savePosition(prior);
   const saved=prior.positions[source.identity.session];
   const previous=same(saved?.identity,source.identity)?saved:null;
   const from=source.start?source.start(prior.positions):previous?.from||await source.boundaryAt(0);
   if(!from)throw stale();
+  const range={from,identity:source.identity,members:source.threads,continuation:previous?.continuation};
+  // Preserve the authorized provider, policy and calendar slot. A changed
+  // memory provider still needs the normal explicit confirmation.
+  if(old)return rebound({...old,...range});
   const {defaults}=await this.choices();
   const provider=await this.memory.provider();
-  const inherit=old?old.inherit:defaults?.provider===provider;
-  const settings=old?.provider===provider&&!inherit?old:defaults?.provider===provider?defaults:{provider,threshold:'balanced',limits:{}};
-  const paused=old?.mode==='manual'?old.paused:old&&{mode:old.mode,calendar:old.calendar};
-  const schedule={flow:true,mode:'manual',from,identity:source.identity,members:source.threads,inherit:!!inherit,
+  const inherit=defaults?.provider===provider;
+  const settings=inherit?defaults:{provider,threshold:'balanced',limits:{}};
+  return rebound({flow:true,mode:'manual',...range,inherit,
    model:settings.model,provider,threshold:settings.threshold,limits:stepLimits(settings),effort:settings.effort,
-   notes:!!source.notes&&(old?.notes??true),paused,continuation:previous?.continuation};
-  return {...local,schedule,linkedView:true,resume:undefined,lastHints:undefined};
+   notes:!!source.notes});
  }
  savePosition(d){
   const s=d.schedule;
@@ -236,6 +238,7 @@ export class FlowSchedule{
   if(old&&!resume&&input.restart!==true)throw new HttpError('The previous run or source changed. Restart tracking from the current chat end.',409);
   const afterSlot=resume&&same(old.calendar,calendar)?old.afterSlot:this.now();
   if(calendar?.date&&(!resume||!same(old.calendar,calendar))&&!slot({mode:input.mode,calendar,afterSlot},afterSlot))throw new HttpError('Choose a future date and time.');
+  if(input.webResearch!==undefined&&typeof input.webResearch!=='boolean')throw stale();
   const files=await this.researchChoice(source,local,settings.provider,input.research,true);
   // Trigger-only edits omit Budget's source controls. Keep explicit opt-outs.
   const notes=!!source.notes&&(input.notes===undefined?(old?.notes??!!source.staged):input.notes===true);
@@ -247,6 +250,7 @@ export class FlowSchedule{
   if(await this.memory.provider()!==settings.provider||this.pending.has(source.id)||this.memory.busy(source.id))throw stale();
   await this.local.change(source.id,input.scheduleVersion,d=>{
    if(files){d.files=files;delete d.lastHints;}
+   if(input.webResearch!==undefined)d.webResearch=input.webResearch;
    if(input.extractionTokens!==undefined)d.extractionTokens=size;
    if(local.linkedView)this.savePosition(d);
    delete d.stoppedLink;
@@ -267,6 +271,7 @@ export class FlowSchedule{
  }
  async assess(source,local,dispatch=false,resumeTo){
   const id=source.id,p=local.schedule,now=this.now();
+  if(source.projectPaused)return {reason:'Resume the project to run Dreams.'};
   if(!p?.flow)return {};
   if(p.inFlight){
    if(this.pending.has(id))return {reason:'Dream in progress.'};
@@ -290,8 +295,8 @@ export class FlowSchedule{
   if(activity.bytes===p.from.bytes&&activity.hash&&p.from.hash&&activity.hash!==p.from.hash)return {reason:'Conversation changed. Restart tracking.',restart:true};
   if(activity.bytes===p.from.bytes)return {pressure:empty,empty:true,reason:'Waiting for new chat.'};
   const recent=now-activity.modifiedAt<quiet;
-  if(!dispatch&&recent)return {reason:'Waiting for 10 quiet minutes.'};
-  const tag=hash([local.version,activity.bytes,activity.modifiedAt,threshold]);
+  if(!dispatch&&recent)return {reason:'Waiting for 10 quiet minutes.',quietUntil:activity.modifiedAt+quiet};
+  const tag=hash([local.version,p.identity,p.from.hash,activity.bytes,activity.modifiedAt,threshold]);
   // No provider, embedding or background transcript polling while unchanged.
   const prev=this.cache.get(id);
   if(!dispatch&&prev?.tag===tag){
@@ -302,7 +307,7 @@ export class FlowSchedule{
   if(data.stage||data.pending)return {reason:'Finish the paused memory update first.'};
   let to=p.continuation?.to||resumeTo||await source.boundary(p.from);
   if((!p.continuation&&!resumeTo&&to.bytes!==activity.bytes)||to.bytes>activity.bytes||to.identity!==activity.identity)throw stale();
-  const range={from:p.from,to,notes:p.notes,windowed:true,...p.identity};
+  const range={from:p.from,to,notes:!!source.notes&&p.notes,windowed:true,...p.identity};
   if(!p.continuation)range.whole=true;
   const starting=(source.threads||[p.identity]).filter(({session})=>!(source.threads?p.from.parts[session]?.bytes:p.from.bytes));
   if(starting.length){
@@ -457,7 +462,7 @@ export class FlowSchedule{
  async details(source,{snapshot=false}={}){
   let local=await this.local.read(source.id);
   const choices=await this.choices();
-  let preview=snapshot?{checking:true,reason:'Checking unread messages…'}:{};
+  let preview=source.projectPaused?{projectPaused:true,reason:'Resume the project to run Dreams.'}:snapshot?{checking:true,reason:'Checking unread messages…'}:{};
   try{if(!snapshot)local=await this.linkedView(source,local);}
   catch{preview.reason='The linked chat is unavailable. Check its local history and refresh.';}
   const policy=local.schedule;
@@ -486,6 +491,7 @@ export class FlowSchedule{
   if(policy?.mode!=='manual'&&policy?.flow)preview.automaticNext=automaticNext(local,this.now());
   const workspace=await this.fileAccess(source,local);
   return {...choices,...preview,threads:source.threadState,extractionTokens:local.extractionTokens??null,currentProvider:await this.memory.provider(),lastHints:workspace?.consult?local.lastHints:undefined,indexUsage:local.indexUsage,workspace,embedding:this.encoder(local).id,
+   webAvailable:!!(source.staged&&this.memory.readPublic),webEnabled:local.webResearch!==false,
    staged:!!source.staged,canConsult:!!source.consult,encoder:local.encoder||'inherit',encoders:[...this.memory.encoders.keys()],
    inheritedEncoder:this.memory.embedding.id,indexResult:local.indexResult,version:local.version,enabled:!!policy,available:source.available,
    pending:this.pending.has(source.id),mode:policy?.mode,notes:!!policy?.notes,noteFiles:source.noteFiles,inherit:policy?.inherit,
@@ -503,7 +509,7 @@ export class FlowSchedule{
   if(this.owner.stopped)throw stale();
   if(this.pending.has(id)||this.memory.busy(id))throw new HttpError('This project is updating. Wait for it to finish and try again.',409);
   let local=await this.local.read(id);
-  if(manual&&!manual.rerun||source.identity?.group&&local.schedule?.identity?.group===source.identity.group)local=await this.linkedView(source,local);
+  if(!manual?.rerun)local=await this.linkedView(source,local);
   if(!manual&&automaticNext(local,this.now()))return 'Automatic dream limit reached.';
   let info=manual?.rerun===true?await this.replayPlan(source,local):manual?await this.manualPlan(source,local,manual.unreadOnly===true):await this.assess(source,local,true);
   if(manual?.resume){
@@ -552,6 +558,9 @@ export class FlowSchedule{
     work.search=(requests,signal,budget)=>workspace.search(requests,scope.key,signal,scope.docs,budget);
    }
    if(scope.consult&&source.staged&&source.consult)work.consult=source.consult;
+  }
+  if(source.staged&&this.memory.readPublic&&local.webResearch!==false){
+   work.web={read:this.memory.readPublic,links:source.publicLinks,search:this.memory.searchPublic,project:source.publisherContext};
   }
   const now=this.now();
   const reserved=await this.local.change(id,local.version,v=>{
@@ -661,12 +670,20 @@ export class FlowSchedule{
   return 'Dream completed.';
  }
  async scan(source,local){
-  if(source.identity?.group&&local.schedule?.identity?.group===source.identity.group)local=await this.linkedView(source,local);
+  if(source.projectPaused)return 'Project paused.';
   const policy=local.schedule;
-  const timeDue=timed(policy.mode)&&this.now()>=slot(policy,this.now());
-  if(!timeDue&&['scheduled','delayed'].includes(policy.mode))return 'Waiting for a scheduled time.';
+  const when=slot(policy,this.now());
+  const timeDue=timed(policy.mode)&&this.now()>=when;
+  if(!timeDue&&timed(policy.mode)){
+   if(when)this.owner.next=Math.min(this.owner.next,when);
+   return 'Waiting for a scheduled time.';
+  }
   if(local.schedule.mode!=='manual'&&automaticNext(local,this.now()))return 'Automatic dream limit reached.';
+  local=await this.linkedView(source,local);
   const info=await this.assess(source,local);
+  // Retry at the first host tick after quiet. A later message moves the
+  // deadline on the next assessment without consuming the calendar slot.
+  if(info.quietUntil&&policy.mode!=='manual')this.owner.next=Math.min(this.owner.next,info.quietUntil);
   if(timeDue&&(info.empty||policy.mode==='delayed'&&info.pressure&&!info.pressure.due)){
    await this.local.change(source.id,local.version,d=>{d.schedule.afterSlot=this.now();});
    return info.reason||'Below threshold. Waiting for the next scheduled time.';

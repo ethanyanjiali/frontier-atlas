@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,symlink,link,realpath,rm,rename,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir,homedir} from 'node:os';
+import {FlowSchedule} from '../memory/flow-schedule.mjs';
 import {dreamWorkspace} from './dream-files.mjs';
 import {memoryEvidence} from './memory.mjs';
 
@@ -18,20 +19,25 @@ async function fixture(t){
  const check=async (text,kind='fact',batch=[])=>workspace.investigate([{id:'lead',kind,text}],batch,key,new AbortController().signal);
  return {session,root,base,write,check,workspace,key};
 }
-test('chat, notes and relevant project procedures can each avoid a code search',async t=>{
+test('matching chat, working notes and a procedure in the guide still lead to an implementation check',async t=>{
  const {write,check,workspace}=await fixture(t);
  const rule='Run verifyHarvest before updating harvest routing';
  await write('AGENTS.md','# Project rules\n'+rule+'\n');
  await write('game.ts','function verifyHarvest() {}');
- for(const role of ['user','workspace']){
+ for(const role of ['user','workspace','baseline']){
   const r=await check(rule,'procedure',[{role,text:rule}]);
-  assert.equal(r.status,'unneeded');assert.equal(r.guide,false);assert.equal(r.scanned,0);
+  assert.equal(r.guide,true);assert.equal(r.scanned,1);
+  assert.deepEqual(r.files.map(f=>f.path).sort(),['AGENTS.md','game.ts']);
+  for(const ref of r.files)assert.match((await workspace.reopen(ref)).text,/verifyHarvest/);
+  assert.doesNotMatch(JSON.stringify(r),/verifyHarvest/);
  }
- const r=await check(rule,'procedure');
- assert.equal(r.guide,true);assert.equal(r.scanned,0);
- assert.equal(r.files.length,1);assert.equal(r.files[0].path,'AGENTS.md');
- assert.match((await workspace.reopen(r.files[0])).text,/verifyHarvest/);
- assert.doesNotMatch(JSON.stringify(r),/verifyHarvest/);
+});
+test('a repeated technical decision still checks the source even without a guide',async t=>{
+ const {write,check}=await fixture(t);
+ const text='The harvest routing algorithm uses harvestRadius';
+ await write('routing.ts','const harvestRadius = 5;');
+ const r=await check(text,'decision',[{role:'user',text}]);
+ assert.equal(r.guide,false);assert.equal(r.files[0].path,'routing.ts');
 });
 test('a related bilingual chat locates implementation evidence, validates the exact lines and respects revocation',async t=>{
  const {root,write,check,workspace,session,key}=await fixture(t);
@@ -206,4 +212,27 @@ test('one Dream searches its starting files through edits, removals and newly cr
  await mkdir(root);
  await assert.rejects(pinned.reopen(ref),/changed/);
  await assert.rejects(pinned.search(request,key,signal),/changed/);
+});
+
+test('switching a linked chat preserves file access only for the same folder and provider',async t=>{
+ const {root,session,key}=await fixture(t);
+ const next={...session,id:'new',client:'antigravity',reference:'desktop'};
+ const grant={key,provider:'fixture',depth:4,docs:true};
+ const flow=new FlowSchedule({memory:{provider:async()=>'fixture'},local:{directory:root}});
+ const access=(prior=session,files=grant)=>flow.fileAccess({
+  staged:true,workspace:dreamWorkspace(next,[prior,next]),consult:()=>{}
+ },{files});
+ const result=await access();
+ assert.equal(result.enabled,true);
+ assert.equal(result.depth,4);
+ assert.equal(result.docs,true);
+ assert.equal(result.consult,false);
+ assert.notEqual(result.key,key);
+ assert.equal((await access({...session,detached:true})).enabled,false);
+ assert.equal((await access({...session,reference:'other'})).enabled,false);
+ assert.equal((await access(session,{...grant,provider:'other'})).enabled,false);
+ assert.equal((await access(session,{...grant,disabled:true})).enabled,false);
+ await rename(root,root+'-original');
+ await mkdir(root);
+ assert.equal((await access()).enabled,false);
 });

@@ -11,7 +11,7 @@ export class ProjectMemory {
   this.failed=new Set();
   this.stopped=false;
  }
- enqueue(p,event,target={}){
+ enqueue(p,event,target={},progress=()=>{}){
   if(this.stopped||!this.service.memories?.consolidate||p.formatVersion!==2)return;
   const previous=this.tasks.get(p.id);
   const task={event,session:p.currentSessionId,controller:new AbortController()};
@@ -37,7 +37,8 @@ export class ProjectMemory {
    await this.service.memories.consolidate(p.id,{event,native,validate,target,
     source:async options=>{await validate();return this.service.evidence(p.id,options);}});
    await validate();
-   await this.sync(p.id);
+   progress('notes');
+   return this.sync(p.id,event==='switch'?p:undefined);
   }).catch(()=>{
    if(!this.stopped&&this.tasks.get(p.id)===task)this.failed.add(p.id);
   }).finally(()=>{if(this.tasks.get(p.id)===task)this.tasks.delete(p.id);});
@@ -61,7 +62,7 @@ export class ProjectMemory {
    return 'blocked';
   }
  }
- async settled(id){await this.tasks.get(id)?.done;}
+ async settled(id){return this.tasks.get(id)?.done;}
  async close(){
   this.stopped=true;
   for(const task of this.tasks.values())task.controller.abort();

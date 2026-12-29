@@ -1,3 +1,4 @@
+import {guideButton,bindMemoryGuide} from './memory-guide.js';
 import {mountLongTerm} from './long-term.js';
 import {projectApi as api} from './api.js';
 import {memoryModelField,memoryTarget,esc,date} from './view.js';
@@ -7,32 +8,81 @@ const labels={saved:'Saved history',partial:'Partial history',unavailable:'Histo
 
 export function showSwitch(p,from,adapters,launch){
  const dialog=document.getElementById('switch-agent');
- const options=adapters.filter(a=>a.capabilities.terminalLaunch&&a.id!==from.client);
- const choice=dialog.querySelector('select'),submit=dialog.querySelector('button[type=submit]'),help=dialog.querySelector('[role=status]');
+ const options=adapters.filter(a=>a.capabilities.terminalLaunch&&(a.id!==from.client||a.capabilities.desktopLaunch))
+  .sort((a,b)=>Number(a.id===from.client)-Number(b.id===from.client));
+ const form=dialog.querySelector('form'),{client:choice,surface,desktopReference:chat}=form.elements;
+ const submit=form.querySelector('button[type=submit]'),help=form.querySelector('[role=status]');
+ const disclosure=form.querySelector('[data-disclosure]');
+ const folder=form.elements.confirmDesktopFolder,folderRow=folder.parentElement;
+ folderRow.querySelector('code').textContent=from.directory||'';
+ const resetFolder=()=>{folder.checked=false;folderRow.hidden=true;};
  choice.innerHTML=options.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.label)+'</option>').join('');
- let allowPartial=false;
+ let generation=0;
+ const prior=()=>p.sessions.filter(s=>s.client===choice.value&&s.reference&&!s.detached&&s.directory===from.directory)
+  .reverse().sort((a,b)=>(b.openedAt||b.createdAt).localeCompare(a.openedAt||a.createdAt));
+ const inferred=s=>s?.surface||s?.stats?.surface||'terminal';
  choice.onchange=()=>{
-  const resume=p.sessions.some(s=>s.client===choice.value&&s.reference&&s.directory===from.directory);
-  help.textContent=resume?'Resume the previous session in this folder.':'Start a session in this folder and read the handoff.';
-  allowPartial=false;submit.disabled=!choice.value;submit.textContent='Switch agent';
+  const same=choice.value===from.client;
+  surface.parentElement.hidden=!options.find(a=>a.id===choice.value)?.capabilities.desktopLaunch;
+  for(const item of surface.options)item.disabled=same&&item.value===inferred(from);
+  surface.value=same?(inferred(from)==='desktop'?'terminal':'desktop'):inferred(prior()[0]);
+  void surface.onchange();
  };
- choice.disabled=false;choice.onchange();
- dialog.querySelector('form').onsubmit=async e=>{
+ surface.onchange=async()=>{
+  const turn=++generation,desktop=surface.value==='desktop',agy=choice.value==='antigravity';
+  const same=choice.value===from.client&&choice.value==='codex';
+  const saved=prior().find(s=>!agy||inferred(s)===surface.value);
+  resetFolder();chat.parentElement.hidden=true;chat.innerHTML='';
+  submit.disabled=!choice.value;
+  disclosure.hidden=same;
+  submit.textContent=same?'Open conversation':'Switch agent';
+  if(same){help.textContent='Pause the current client first. The same Codex conversation, memories and unread position will be kept.';return;}
+  if(agy&&desktop){
+   if(saved){help.textContent='Select “'+(saved.conversationTitle||saved.reference)+'” after Antigravity opens.';return;}
+   submit.disabled=true;
+   help.textContent='Looking for desktop conversations…';
+   try{
+    const {sessions}=await api('/import-session',{action:'search',client:choice.value,surface:'desktop',q:''});
+    if(turn!==generation||!dialog.open)return;
+    help.textContent=sessions.length?'Choose a conversation to check its workspace.':'Start a conversation in the Antigravity desktop app first.';
+    if(!sessions.length)return;
+    chat.parentElement.hidden=false;
+    chat.innerHTML='<option value="">Choose a conversation…</option>'+sessions.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.title||'Untitled')+' · '+esc(s.id.slice(0,8))+'</option>').join('');
+   }catch(error){if(turn===generation)help.textContent=error.message;}
+   return;
+  }
+  help.textContent=desktop?(saved?'Open the saved Codex thread in the desktop app.':'Create a thread with the local Codex CLI and open it in the desktop app.'):(saved?'Resume the previous session in this folder.':'Start a session in this folder and read the handoff.');
+ };
+ folder.onchange=()=>{submit.disabled=!folder.checked;};
+ chat.onchange=async()=>{
+  const turn=++generation;
+  resetFolder();submit.disabled=true;
+  if(!chat.value){help.textContent='Choose a desktop conversation.';return;}
+  help.textContent='Checking the conversation folder…';
+  try{
+   const {confirmFolder}=await api('/import-session',{action:'suggest',client:'antigravity',surface:'desktop',
+    reference:chat.value,switchProject:p.id,version:p.version});
+   if(turn!==generation||!dialog.open)return;
+   folderRow.hidden=!confirmFolder;
+   submit.disabled=confirmFolder;
+   help.textContent=confirmFolder?'Antigravity lists this chat outside a workspace. Atlas will keep the project folder. Select this chat in Antigravity after it opens.':'Select this conversation in Antigravity after the app opens.';
+  }catch(error){if(turn===generation)help.textContent=error.message;}
+ };
+ form.onsubmit=async e=>{
   e.preventDefault();
   if(submit.disabled)return;
-  submit.disabled=choice.disabled=true;dialog.dataset.busy='true';dialog.querySelector('[data-dismiss]').disabled=true;
-  help.textContent='Preparing the handoff…';
-  try{
-   const result=await launch({version:p.version,client:choice.value,switchAgent:true,allowPartial});
-   if(result.needsConfirmation){
-    help.textContent=labels[result.coverage]+'. Continue with the available project memory? The original session will be kept.';
-    submit.textContent='Continue anyway';allowPartial=true;return;
-   }
-   dialog.close();
-  }catch(error){help.textContent=error.message;}
-  finally{submit.disabled=choice.disabled=false;dialog.dataset.busy='false';dialog.querySelector('[data-dismiss]').disabled=false;}
+  const input={version:p.version,client:choice.value,switchAgent:true,background:true};
+  if(!surface.parentElement.hidden)input.surface=surface.value;
+  if(chat.value)input.desktopReference=chat.value;
+  if(!folderRow.hidden&&folder.checked)input.confirmDesktopFolder=true;
+  for(const el of form.elements)el.disabled=true;
+  dialog.dataset.busy='true';
+  try{await launch(input);dialog.close();}
+  catch(error){help.textContent=error.message;}
+  finally{for(const el of form.elements)el.disabled=false;dialog.dataset.busy='false';}
  };
- dialog.showModal();
+ dialog.onclose=()=>{generation++;};
+ dialog.showModal();choice.onchange();
 }
 
 export async function renderMemory(panel,project,adapters,upgrade,connected){
@@ -53,7 +103,7 @@ export async function renderMemory(panel,project,adapters,upgrade,connected){
    if(!panel.isConnected)return;
   }
   panel.innerHTML=`<section class="mem-box memory-setup">
-   <div class="mem-top"><h3>Set up project memory</h3></div>
+   <div class="mem-top"><h3 class="memory-guide-heading">Set up project memory${guideButton}</h3></div>
    <p>${closed?'Save memories in Atlas while this project stays closed. Its final analysis, outputs and working folder stay unchanged.':'Keep working notes when switching agents. Existing sessions, sources and saved updates stay in place.'}</p>
    <p class="meta">Atlas will send project goals, progress and available conversation text to your configured provider to build memory. Long histories may use many calls and count toward your plan or API bill.</p>
    ${closed?'':`<details><summary>Working files and project format</summary><p class="meta">Project format v1 → v2</p>
@@ -64,7 +114,8 @@ export async function renderMemory(panel,project,adapters,upgrade,connected){
    <button type="button" class="primary" ${upgrade&&!modelError?'':'disabled'}>Enable project memory</button>
    <p role="status">${esc(modelError)}</p>
   </section>${native}`;
-  const button=panel.querySelector('button');
+  bindMemoryGuide(panel);
+  const button=panel.querySelector('button.primary');
   button.onclick=async()=>{
    button.disabled=true;
    panel.querySelector('[role=status]').textContent='Enabling project memory…';

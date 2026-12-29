@@ -9,7 +9,7 @@ import {focusRunningTerminal,runningAgentTerminals} from './terminal-focus.mjs';
 
 export const shellQuote=value=>"'"+String(value).replaceAll("'","'\\''")+"'";
 export function terminalCommand({binary,directory,client,reference,contextFile,fresh=false,handoff=false,memory=true,prefixArgs=[]}){
- const prompt='Read the Atlas project context at '+contextFile+'. Check its live revision before working, review the objective and sources, then help me continue this project. Keep project files in the working folder.'+(memory?' Follow the project memory instructions in CONTEXT.md. Read the latest handoff and update STATE.md, DECISIONS.md and PREFERENCES.md as work changes.':'');
+ const prompt='Read the Atlas project context at '+contextFile+'. Check its live revision before working, review the objective and sources, then help me continue this project. Keep project files in the working folder.'+(memory?' Follow the project memory instructions in CONTEXT.md. Initialize from FOCUS.md, the latest handoff and relevant GET /memory results. Verify the current workspace and update STATE.md, DECISIONS.md and PREFERENCES.md as work changes.':'');
  const args=client==='codex'?['resume',reference,'-C',directory]:client==='antigravity'?['--conversation',reference]:[fresh?'--session-id':'--resume',reference];
  if(fresh||handoff)args.push(...(client==='antigravity'?['--prompt-interactive',prompt]:[prompt]));
  return 'cd -- '+shellQuote(directory)+' && exec '+[binary,...prefixArgs,...args].map(shellQuote).join(' ');
@@ -96,7 +96,7 @@ export function terminalLauncher({custom,readConfig,runner,resolveBinary,session
    }
    if(!isAbsolute(directory))throw Error('Choose an absolute working folder.');directory=await realpath(directory);if(!(await stat(directory)).isDirectory())throw Error('The project working folder is unavailable.');return {client,binary,directory,reference};
   },
-  async create(prepared,name,source){if(custom)return custom.create(prepared.directory,name,source);const options={cwd:prepared.directory,name,env,prefixArgs:profile.args||[]};return prepared.client==='codex'?createThread(prepared.binary,options):prepared.client==='antigravity'?createAntigravity(prepared.binary,options):randomUUID();},
+  async create(prepared,name,source){if(custom)return custom.create(prepared.directory,name,source);const options={cwd:prepared.directory,name,env,prefixArgs:profile.args||[],handoff:prepared.desktopHandoff};return prepared.client==='codex'?createThread(prepared.binary,options):prepared.client==='antigravity'?createAntigravity(prepared.binary,options):randomUUID();},
   async open(prepared,session,{markdown,fresh=false,handoff=false,memory=true}){
    const remembered=contextPaths(session)[0],directory=remembered?dirname(remembered):await mkdtemp(join(await privateRoot(contextRoot),'atlas-agent-context-'));
    if(!remembered)await chmod(directory,0o700);

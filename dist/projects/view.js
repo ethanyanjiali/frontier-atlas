@@ -1,8 +1,19 @@
 import {projectApi} from './api.js';
 import {messageHtml,escape as esc} from '../discussions/message-view.js';
 export {esc,messageHtml as documentHtml};
+export function publicCitation(ref){
+ try{
+  const u=new URL(ref.url);
+  if(u.protocol==='https:'&&!u.username&&!u.password){
+   const role={primary:'Primary source',report:'Reporting',interview:'Interview',preprint:'Preprint'}[ref.basis];
+   const link='<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">'+esc(ref.publisher||u.hostname)+'</a>';
+   return link+(role?' · '+role:'')+(ref.reason?' — '+esc(ref.reason):'');
+  }
+ }catch{}
+ return 'Source unavailable';
+}
 export const label=s=>s[0].toUpperCase()+s.slice(1),date=v=>v?new Date(v).toLocaleString():'';
-const paths={artifact:'M4 3h11l5 5v13H4ZM14 3v6h6M8 13h8M8 17h6',edit:'m16 3 5 5L9 20l-6 1 1-6ZM14 5l5 5',complete:'M22 11v1a10 10 0 1 1-6-9M22 4 12 14l-3-3',abandon:'M19 5 5 19M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',reopen:'M3 10a9 9 0 1 1 1 8M3 4v6h6',export:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',revoke:'m4 4 16 16M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2',refresh:'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M4 12a8 8 0 0 0 14 6',external:'M14 3h7v7M21 3 10 14M10 3H3v18h18v-7',automatic:'M12 8v4l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'};
+const paths={pause:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM10 9v6m4-6v6',resume:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM10 8.5l5 3.5-5 3.5Z',dream:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11ZM17 2v6m-3-3h6',artifact:'M4 3h11l5 5v13H4ZM14 3v6h6M8 13h8M8 17h6',edit:'m16 3 5 5L9 20l-6 1 1-6ZM14 5l5 5',complete:'M22 11v1a10 10 0 1 1-6-9M22 4 12 14l-3-3',abandon:'M19 5 5 19M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',reopen:'M3 10a9 9 0 1 1 1 8M3 4v6h6',export:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',revoke:'m4 4 16 16M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2',refresh:'M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M4 12a8 8 0 0 0 14 6',external:'M14 3h7v7M21 3 10 14M10 3H3v18h18v-7',automatic:'M12 8v4l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'};
 export const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 export const iconButton=(id,name,title,attrs='')=>`<button id="${id}" class="icon" title="${title}" aria-label="${title}" ${attrs}>${icon(name)}</button>`;
 export const badge=status=>`<span class="project-status ${esc(status)}" title="${label(status)}"><span aria-hidden="true"></span>${label(status)}</span>`;
@@ -18,14 +29,14 @@ function outcome(entry){
 
 function statusSummary(project,latest){
  const state=project.currentState;
- const checkpoint=project.progress.findLast(e=>e.kind!=='closure'&&(e.text||e.report?.summary));
+ const note=project.progress.findLast(e=>e.kind!=='closure'&&e.actor==='user'&&e.text);
  const at=state?.asOf||state?.checkedAt;
- const saved=state?.summary&&(!checkpoint||Date.parse(at)>=Date.parse(checkpoint.at));
- const when=saved?at:checkpoint?.at;
+ const saved=state?.summary&&(!note||Date.parse(at)>=Date.parse(note.at));
+ const when=saved?at:note?.at;
  if(!when||latest&&Date.parse(when)<=Date.parse(latest.at))return '';
- const report=saved?state:checkpoint.report;
- const summary=report?.summary||report?.progress||checkpoint.text;
- const session=saved?state.sessionId:checkpoint.sessionId;
+ const report=saved?state:null;
+ const summary=saved?state.summary:note.text;
+ const session=report?.sessionId;
  const previous=session&&session!==project.currentSessionId;
  const rows=[['Blockers',report?.blockers],['Next step',report?.nextStep]].filter(([,v])=>v?.trim());
  return `<section class="current-state" aria-label="Project status">

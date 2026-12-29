@@ -20,6 +20,7 @@ function support(c){
   return [direct?'high':'medium','Cites a user message. Check the wording for context.'];
  }
  if(c.kind==='decision'&&c.evidence?.some(e=>e.role==='repository'&&e.verifiedAt))return ['medium','Verified against implementation code. User approval is separate.'];
+ if(roles.has('web'))return ['medium','Checked against a cited public source.'];
  if(roles.has('repository')||roles.has('workspace'))return ['medium','Cites a project document or working note.'];
  if(roles.size===1&&roles.has('project'))return ['low','Only the project goal is cited.'];
  if(roles.size&&[...roles].every(r=>r==='assistant'||r==='agent'))return ['low','Only assistant statements are cited.'];

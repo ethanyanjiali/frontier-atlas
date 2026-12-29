@@ -72,12 +72,12 @@ test('disconnect revokes access, preserves history/context and lets a different 
  const {service,calls,readonly}=await fixture(t);let p=await service.create({name:'Switch agents'});
  p=await service.update(p.id,{version:p.version,scope:[{type:'node',id:'career',descendants:true}]});
  await service.launch(p.id,{version:p.version,client:'codex'});p=await service.store.get(p.id);const prior=p.currentSessionId;
- await service.progress(p.id,{text:'Finished the outline'},prior);p=await service.store.get(p.id);const scope=p.scope;
+ await service.progress(p.id,{text:'Finished the outline'});p=await service.store.get(p.id);const scope=p.scope;
  await service.revoke(p.id);assert.equal((await service.store.get(p.id)).currentSessionId,prior,'The legacy revoke API only revokes access');
  await service.handoff(p.id);p=await service.store.get(p.id);assert.equal(service.bridge.tokens.size,1);
  await assert.rejects(service.disconnect(p.id,{version:p.version-1}),e=>e.status===409);assert.equal(service.bridge.tokens.size,1);
  service.launches.set(p.id,Promise.resolve());await assert.rejects(service.disconnect(p.id,{version:p.version}),e=>e.status===409);service.launches.clear();
- p=await service.disconnect(p.id,{version:p.version});assert.equal(p.currentSessionId,undefined);assert.equal(service.bridge.tokens.size,0);assert.deepEqual(p.scope,scope);assert.equal(p.progress[0].sessionId,prior);assert.equal(p.sessions.length,1);
+ p=await service.disconnect(p.id,{version:p.version});assert.equal(p.currentSessionId,undefined);assert.equal(service.bridge.tokens.size,0);assert.deepEqual(p.scope,scope);assert.equal(p.progress[0].actor,'user');assert.equal(p.sessions.length,1);
  await service.launch(p.id,{version:p.version,client:'claude-code'});p=await service.store.get(p.id);
  assert.notEqual(p.currentSessionId,prior);assert.equal(p.sessions.at(-1).client,'claude-code');assert.equal(calls.open.at(-1)[2].fresh,true);assert.equal(p.progress[0].text,'Finished the outline');
  readonly();await assert.rejects(service.disconnect(p.id,{version:p.version}),e=>e.status===423);
@@ -90,7 +90,7 @@ test('switching Claude IDs preserves history and scope, retires the old handoff 
  p=await service.update(p.id,{version:p.version,scope:[{type:'node',id:'topic',descendants:true}]});
  await service.launch(p.id,{version:p.version,client:'claude-code'});
  p=await service.store.get(p.id);
- await service.progress(p.id,{text:'First checkpoint'},p.currentSessionId);
+ await service.progress(p.id,{text:'User note'});
  p=await service.store.change(p.id,undefined,d=>{
   d.sessions[0].contextFile='/fixture/old/CONTEXT.md';
   d.progressCheck={status:'error',sessionId:d.currentSessionId};

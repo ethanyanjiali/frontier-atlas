@@ -1,8 +1,10 @@
-// Status reflects the lifecycle; only terminal outcomes are manually chosen.
+// Explicit pauses and terminal outcomes take precedence over session activity.
 export const isClosed=p=>['completed','abandoned'].includes(p.status);
 export function projectStatus(p){
  if(isClosed(p))return p.status;
- const started=p.startedAt||p.sessions?.some(s=>s.launchState!=='prepared'&&(s.reference?.trim()||s.url?.trim()))||p.progress?.some(e=>e.actor==='agent');
+ // Older records used paused as a label without suspending automatic work.
+ if(p.status==='paused'&&p.pausedAt)return 'paused';
+ const started=p.startedAt||p.sessions?.some(s=>s.launchState!=='prepared'&&(s.reference?.trim()||s.url?.trim()));
  return started?'active':'planned';
 }
 // Independent of the optimistic edit counter and the projects.json envelope.

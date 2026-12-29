@@ -1,26 +1,33 @@
 import {readdir} from 'node:fs/promises';
 import {join} from 'node:path';
+import {schedulePollMs,slot,timed} from './triggers.mjs';
 import {Ledger} from './store.mjs';
 
 // Discover only opt-ins on this installation. The existing scheduler owns
 // readiness, calendar slots, provider validation and run exclusivity.
-export async function hasScheduledDream(directory,graphId){
+export async function hasScheduledDream(directory,graphId,now){
  const ledger=new Ledger({directory,graphId,canWrite:async()=>false});
  let files;
  try{files=await readdir(directory);}catch(e){if(e.code==='ENOENT')return false;throw e;}
  for(const name of files){
   if(!/^[a-f0-9-]{36}\.json$/.test(name))continue;
   const {schedule}=await ledger.read(name.slice(0,-5)).catch(()=>({}));
-  if(schedule&&(!schedule.flow||['automatic','scheduled','delayed'].includes(schedule.mode)))return true;
+  if(!schedule)continue;
+  if(!schedule.flow||schedule.mode==='automatic')return true;
+  if(!timed(schedule.mode))continue;
+  // Allow one desktop poll plus the graph scheduler's first scan. Opening
+  // the backend early never advances the slot or authorizes a run.
+  if(now===undefined||!Number.isFinite(schedule.afterSlot))return true;
+  if(slot(schedule,now)<=now+2*schedulePollMs)return true;
  }
  return false;
 }
 
-export async function startScheduledGraphs(config,catalog,open,skip=()=>false){
+export async function startScheduledGraphs(config,catalog,open,skip=()=>false,now=Date.now()){
  const results=await Promise.allSettled(catalog.graphs.map(async({id})=>{
   if(skip(id))return;
   const directory=join(config,'dreaming',catalog.libraryId,id);
-  if(await hasScheduledDream(directory,id)&&!skip(id))await open(id);
+  if(await hasScheduledDream(directory,id,now)&&!skip(id))await open(id);
  }));
  return results.filter(r=>r.status==='rejected').length;
 }

@@ -17,7 +17,7 @@ async function setup(t){
   const ledger=new Ledger({graphId:graph.id,directory:join(config,'dreaming',catalog.libraryId,graph.id),canWrite:async()=>true});
   const id=randomUUID();
   await ledger.change(id,null,d=>{
-   d.schedule={flow:true,mode,provider:'old',effort:'high',calendar:{time:'02:00'},from:{bytes:1290}};
+   d.schedule={flow:true,mode,afterSlot:0,provider:'old',effort:'high',calendar:{time:'02:00'},from:{bytes:1290}};
    d.files=mode==='automatic'?{disabled:true}:{provider:'old',consult:false};
    d.resume={stale:true};
   });
@@ -31,10 +31,32 @@ test('cold launch opens only missing recurring graphs and isolates one unavailab
  const failed=await startScheduledGraphs(config,catalog,id=>{
   opened.push(id);
   if(id===catalog.graphs[1].id)throw Error('unavailable');
- },id=>id===catalog.graphs[2].id);
+ },id=>id===catalog.graphs[2].id,new Date(2026,11,29,2).getTime());
  assert.equal(failed,1);
  assert.deepEqual(opened.sort(),[catalog.graphs[1].id,catalog.graphs[3].id].sort());
 });
+test('inactive graphs wait until a calendar slot approaches, while readiness stays live',async t=>{
+ const {config,catalog,projects}=await setup(t);
+ const at=(hour,minute)=>new Date(2026,11,29,hour,minute).getTime();
+ const check=async now=>{
+  const opened=[];
+  assert.equal(await startScheduledGraphs(config,catalog,id=>opened.push(catalog.graphs.find(g=>g.id===id).name),undefined,now),0);
+  return opened.sort();
+ };
+ assert.deepEqual(await check(at(0,20)),['automatic']);
+ assert.deepEqual(await check(at(1,49)),['automatic']);
+ assert.deepEqual(await check(at(1,50)),['automatic','delayed','scheduled']);
+ assert.deepEqual(await check(at(2,15)),['automatic','delayed','scheduled']);
+ const {ledger,id}=projects[1];
+ const before=await ledger.read(id);
+ assert.equal(before.schedule.afterSlot,0);
+ await ledger.change(id,before.version,d=>{d.schedule.afterSlot=at(2,1);});
+ assert.deepEqual(await check(at(2,15)),['automatic','delayed']);
+ // Another project in the same graph still needs to wake it.
+ await ledger.change(randomUUID(),null,d=>{d.schedule={...before.schedule,calendar:{time:'02:20'}};});
+ assert.deepEqual(await check(at(2,15)),['automatic','delayed','scheduled']);
+});
+
 test('a single reviewed provider switch keeps each recurring trigger and unread cursor',async t=>{
  const {catalog,config,projects}=await setup(t);
  const plan=await scheduleSwitch(config,catalog,'new','fast');

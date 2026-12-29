@@ -2023,6 +2023,30 @@ test('calendar watches roll over at local midnight without reloading for each mi
  assert.equal(f.calls.length,0);
 });
 
+test('delayed readiness retries at ten quiet minutes from the last message without consuming the slot',async t=>{
+ const f=await setup(t),minute=60000;
+ f.now=new Date(2026,11,25,0,53).getTime();
+ await f.configure({mode:'delayed',calendar:{time:'01:00'},threshold:'early'});
+ f.add('x'.repeat(6300));
+ await f.tick(5*minute);
+ assert.equal(f.scheduler.next,f.now+2*minute);
+ await f.tick(2*minute);
+ assert.equal(f.calls.length,0);
+ assert.equal(f.scheduler.next,f.now+3*minute);
+ await f.tick(minute);
+ f.add('One last message');
+ await f.tick(2*minute);
+ await f.tick(5*minute);
+ assert.equal(f.scheduler.next,f.now+3*minute);
+ await f.tick(3*minute-1);
+ assert.equal(f.calls.length,0);
+ await f.tick(1);
+ assert.equal(f.calls.length,1);
+ assert.equal((await f.memory.dream(f.id)).latest.flow.messages,2);
+ await f.tick(5*minute);
+ assert.equal(f.calls.length,1);
+});
+
 test('time alone handles a small batch, waits for quiet and AC, and respects an expired one-time date',async t=>{
  const f=await setup(t);
  f.now=new Date(2026,11,25,10).getTime();
@@ -3131,5 +3155,254 @@ test('a quoted recommendation cannot corroborate itself but explicit adoption ca
    assert.equal(check.result,'supported');
    assert.deepEqual(current.evidence.map(e=>e.key),['old@0','delta-102@0']);
   }
+ }
+});
+
+test('project pause preserves an automatic Dream and its unread backlog',async t=>{
+ const f=await setup(t);
+ await f.configure({mode:'automatic'});
+ const before=await f.scheduler.local.read(f.id);
+ f.source.projectPaused=true;
+ f.source.available=false;
+ f.add('x'.repeat(12000));
+ await f.tick(day);
+ assert.equal(f.calls.length,0);
+ assert.deepEqual(await f.scheduler.local.read(f.id),before);
+ const paused=await f.flow.details(f.source);
+ assert.equal(paused.projectPaused,true);
+ assert.ok(!paused.restart&&!paused.key);
+ f.source.projectPaused=false;
+ f.source.available=true;
+ await f.tick(600000);
+ assert.equal(f.calls.length,1);
+});
+
+for(const scenario of ['verified','fabricated','blocked','private','failed','opt-out'])test('scheduled public verification · '+scenario,async t=>{
+ const f=await setup(t);
+ f.source.staged=true;
+ const statement='RFC 9110 defines HTTP semantics for request methods and response status codes.';
+ const fact=claim(scenario==='private'?'decision':'fact',statement,'inferred',[{role:'assistant',revision:hash('original'),key:'old@0'}]);
+ fact.options={native:true};
+ await f.memory.store.change(f.id,null,d=>revise(d,[fact],'test'));
+ const reads=[];
+ f.memory.readPublic=async url=>{
+  reads.push(url);
+  if(scenario==='blocked')throw Error('unavailable');
+  return statement;
+ };
+ f.response=input=>{
+  if(input.passages){
+   assert.equal(input.fact,statement);
+   assert.equal(input.passages.length,1);
+   if(scenario==='failed')throw Error('no response');
+   return {verdict:'supported',citations:[{id:'W1',basis:'primary',reason:'The RFC defines the protocol semantics.',attribution:'',
+    quote:scenario==='fabricated'?statement+' invented':statement}]};
+  }
+  return {changes:[],checks:input.checks?.map(id=>({id,result:'unresolved',sources:[],usefulness:'keep',related:'',gap:'missing'}))};
+ };
+ await f.configure({mode:'automatic',...(scenario==='opt-out'?{webResearch:false}:{})});
+ if(scenario==='opt-out')await f.configure({mode:'automatic'});
+ f.add('unrelated private chat '.repeat(620));
+ await f.tick(600000);await f.settle();
+ const d=await f.memory.store.read(f.id);
+ assert.equal(d.runs[0].status,'completed');
+ assert.deepEqual(reads,['private','opt-out'].includes(scenario)?[]:['https://www.rfc-editor.org/rfc/rfc9110.txt']);
+ const o=d.runs[0].flow.outcomes.find(row=>row.id===fact.id);
+ const item=d.revisions.at(-1).claims.find(row=>row.id===fact.id);
+ if(scenario==='verified'){
+  assert.equal(o.result,'supported');
+  assert.equal(o.support,'web');
+  assert.deepEqual(d.runs[0].flow.publishers.added,['rfc-editor.org']);
+  assert.equal(d.publishers.entries[0].by,'agent');
+  const next=await f.memory.dream(f.id);
+  assert.deepEqual(next.available.publishers,d.publishers);
+  assert.equal(item.evidence.at(-1).web.url,reads[0]);
+  assert.ok(item.evidence.at(-1).verifiedAt);
+  assert.equal(item.evidence.at(-1).quote,statement);
+  const citations=await f.memory.operate(f.id,{action:'evidence',id:item.id,version:d.version},async()=>({
+   rows:[{id:'old',role:'assistant',text:'original'}]}));
+  assert.equal(citations.at(-1).text,statement);
+  assert.equal(citations.at(-1).url,reads[0]);
+  assert.equal(citations.at(-1).basis,'primary');
+  assert.match(citations.at(-1).reason,/RFC/);
+  assert.ok(!pools(d,f.now).review.includes(fact.id));
+ }else{
+  assert.equal(o.result,'unresolved');
+  assert.equal(item.evidence.length,1);
+  assert.equal(d.publishers?.entries.length||0,0);
+ }
+});
+
+test('trigger and manual UI pass a scope-bound full research choice on first use',async t=>{
+ const {researchOptions}=await import('../../dist/projects/dream-flow.js');
+ const f=await withFiles(t);
+ f.source.staged=true;
+ f.source.workspace.search=async()=>({files:[]});
+ f.response=input=>input.questions?{actions:[],findings:[]}:{changes:[],checks:input.checks?.map(id=>({id,result:'unresolved',sources:[],usefulness:'keep',related:''}))};
+ const first=await f.flow.details(f.source);
+ await f.configure({mode:'automatic',...researchOptions(first)});
+ const saved=await f.flow.details(f.source);
+ assert.equal(saved.workspace.docs,true);
+ assert.equal(saved.workspace.depth,6);
+ assert.deepEqual(researchOptions(saved),{});
+ await f.configure({mode:'automatic',...researchOptions(saved,{checked:true},{checked:false})});
+ const limited=await f.flow.details(f.source);
+ assert.equal(limited.workspace.enabled,true);
+ assert.equal(limited.workspace.docs,false);
+ assert.deepEqual(researchOptions(limited),{});
+ await f.enable(false);
+ assert.deepEqual(researchOptions(await f.flow.details(f.source)),{});
+ assert.deepEqual(researchOptions(first,{checked:false}).research.enabled,false);
+});
+
+test('publisher controls work on existing projects and preserve schedules, history and other projects',async t=>{
+ const f=await setup(t);
+ await f.configure({mode:'automatic'});
+ const schedule=await f.scheduler.local.read(f.id);
+ const edit=async(operation,domain,onlyListed)=>f.memory.operate(f.id,{action:'dream-publishers',
+  version:(await f.memory.dream(f.id)).available.version,operation,domain,onlyListed});
+ const before=await f.memory.store.read(f.id);
+ await edit('add','https://www.Example.org/press');
+ await edit('block','other.example');
+ await edit('restrict',undefined,true);
+ const saved=await f.memory.store.read(f.id);
+ assert.deepEqual(saved.publishers.entries.map(e=>[e.domain,e.by,e.blocked]),[['example.org','user',false],['other.example','user',true]]);
+ assert.equal(saved.publishers.onlyListed,true);
+ assert.deepEqual((await f.memory.dream(randomUUID())).available.publishers.entries,[]);
+ assert.deepEqual(await f.scheduler.local.read(f.id),schedule);
+ assert.deepEqual(saved.revisions,before.revisions);
+ await assert.rejects(edit('add','https://127.0.0.1/'),/public domain/);
+ await assert.rejects(edit('add','news.other.example'),/Unblock/);
+ await edit('remove','example.org');
+ assert.equal((await f.memory.dream(f.id)).available.publishers.entries.length,1);
+});
+
+test('scheduled Dream selects publishers, searches beyond them and learns only after verification',async t=>{
+ const f=await setup(t);
+ f.source.staged=true;
+ f.source.publisherContext={name:'Ecology',objective:'Follow bird populations'};
+ f.source.publicLinks=async()=>[{url:'https://ecology.example/paper?private=1',title:'Seabird research'}];
+ const statement='Atlantic puffin populations increased across the western coast of Scotland.';
+ const fact=claim('fact',statement,'inferred',[{role:'assistant',revision:hash('original'),key:'old@0'}]);
+ await f.memory.store.change(f.id,null,d=>revise(d,[fact],'test'));
+ const requests=[];
+ f.memory.readPublic=async url=>{
+  requests.push(url);
+  return url.includes('census.example')?statement:'No reports.';
+ };
+ f.memory.searchPublic=async q=>{
+  requests.push(q);
+  return [{url:'https://census.example/atlantic-puffin',title:statement}];
+ };
+ f.response=input=>{
+  if(input.project==='Ecology'&&input.sources?.[0].domain==='ecology.example'&&input.topics.includes(statement))
+   return {publishers:[{domain:'ecology.example',reason:'Original field studies.'}]};
+  if(input.facts?.[0]?.text===statement)return {queries:[{id:'F0',keywords:'Atlantic puffin Scotland'}]};
+  if(input.passages)return {verdict:'supported',citations:[{id:'W1',basis:'primary',reason:'Direct field observations from the annual census.',attribution:'',quote:statement}]};
+  return {changes:[],checks:input.checks?.map(id=>({id,result:'unresolved',sources:[],usefulness:'keep',related:'',gap:'missing'}))};
+ };
+ await f.configure({mode:'automatic'});
+ f.add('unrelated private chat '.repeat(620));
+ await f.tick(600000);await f.settle();
+ const d=await f.memory.store.read(f.id);
+ assert.equal(d.runs[0].status,'completed');
+ assert.deepEqual(requests,['https://ecology.example/','Atlantic puffin Scotland','https://census.example/atlantic-puffin']);
+ assert.deepEqual(d.publishers.entries.map(e=>[e.domain,e.by]),[['ecology.example','selected'],['census.example','agent']]);
+ assert.equal(d.runs[0].flow.publicResearch[0].searches,1);
+ assert.equal(d.runs[0].flow.outcomes.find(o=>o.id===fact.id).support,'web');
+ assert.equal(JSON.stringify(d).includes('Atlantic puffin Scotland'),false);
+});
+
+for(const scenario of ['documented','selected line','two lines','missing file','repair','cross-source line','invented quote','incomplete audit','wrong target','conflict'])test('documentary corroboration · '+scenario,async t=>{
+ const f=await withFiles(t);
+ f.source.staged=true;
+ const text='The old trail guide in trails.md was replaced. The assistant reported that the detour in paths.md avoids the bridge.';
+ const facts=[text,'A survey estimated the cost of restoration.','The volunteer group arrived first.','The park may need to close.']
+  .map((s,i)=>claim('fact',s,'inferred',[{role:'assistant',key:'a'+i,revision:hash(s)}]));
+ for(const c of facts)c.options={native:true};
+ await f.memory.store.change(f.id,(await f.memory.store.read(f.id)).version,d=>revise(d,facts,'setup'));
+ const quotes=['Superseded. Use paths.md for the new detour.','The detour avoids the bridge and uses the meadow.'];
+ const paths=['trails.md','paths.md'];
+ f.source.workspace.investigate=async()=>({status:'matched',scanned:2,files:paths.map((path,i)=>({
+  path,kind:'document',start:101,end:103,targets:[facts[scenario==='wrong target'&&i?1:0].id],root:f.root
+ }))});
+ const source=f.source.evidence;
+ f.source.evidence=async opts=>{
+  const path=opts.range?.file?.path;
+  if(!path)return source(opts);
+  return {rows:[{id:path,role:'repository',text:path+' L101–103\n\n'+quotes[paths.indexOf(path)]+(scenario==='two lines'?'\nCorrection: follow the revised detour.':'')}]};
+ };
+ await f.enable();await f.configure();
+ f.add('Plan another trip.');
+ const proposed='The trail guide trails.md is superseded. Use the detour in paths.md that avoids the bridge.';
+ f.response=input=>{
+  if(input.excerpts&&input.original===text){
+   const citations=quotes.map((quote,i)=>({source:'D'+(i+1),quote:scenario==='selected line'?'D'+(i+1)+':102':scenario==='cross-source line'?'D2:102':scenario==='invented quote'?quote+'!':quote}));
+   if(scenario==='two lines')citations.push({source:'D1',quote:'D1:103'});
+   if(scenario==='missing file'||scenario==='repair'&&!input.draft)citations.pop();
+   return {text:proposed,gap:'The author is unknown.',citations};
+  }
+  if(input.proposed===proposed)return {documentFact:true,faithful:true,complete:scenario!=='incomplete audit'};
+  return {changes:[],checks:input.checks?.map(id=>({id,result:'unresolved',sources:[],implementedRule:false,
+   gap:scenario==='conflict'?'disagreement':'partial',usefulness:'keep',related:''}))};
+ };
+ await f.send();await f.settle();
+ const d=await f.memory.store.read(f.id),flow=d.runs[0].flow;
+ assert.equal(d.runs[0].status,'completed');
+ const ok=['documented','selected line','two lines','repair'].includes(scenario);
+ const o=flow.outcomes.find(o=>o.id===facts[0].id);
+ assert.equal(o.result,ok?'supported':'unresolved');
+ if(scenario==='missing file')assert.equal(o.documentIssue,'coverage');
+ if(scenario==='incomplete audit')assert.equal(o.documentIssue,'incomplete');
+ if(scenario==='cross-source line')assert.equal(o.documentIssue,'citation');
+ assert.equal(pools(d,f.now).review.length,ok?3:4);
+ const updated=d.revisions.at(-1).claims.find(c=>c.id===facts[0].id);
+ assert.equal(updated.text,ok?proposed:text);
+ if(ok){
+  assert.equal(o.support,'document');
+  assert.equal(flow.reviewAfter,3);
+  assert.deepEqual(updated.evidence.filter(e=>e.verifiedAt).map(e=>e.options.range.file.path),paths);
+  assert.equal((await f.memory.dream(f.id)).names[facts[0].id].beforeDocument,text);
+ }
+});
+
+test('a document correction can retain the instruction without certifying reported history',async()=>{
+ const {reviewDocuments}=await import('./document-review.mjs');
+ const directive='The notice must omit a claim of prior membership.';
+ const original=directive+' The assistant reported that new.md replaced old.md after a dispute.';
+ const c=claim('fact',original,'inferred',[{role:'assistant',key:'a',revision:hash(original)}]);
+ const row=(path,start,body)=>({revision:hash(body),role:'repository',kind:'document',targets:[c.id],
+  text:path+' L'+start+'\n'+body,options:{range:{file:{path,start}}}});
+ const old='Superseded by new.md section B. Omit membership history.';
+ const revised='Correction to old.md section A. Omit membership history. Use only for members.';
+ const rows=[row('other.md',1,'Unrelated history.'),row('old.md',4,'Legacy assertion.\n'+old),row('old.md',5,old),row('new.md',6,revised)];
+ const change='Use new.md section B in place of old.md section A.';
+ const restriction='Use only for members.';
+ const draft=change+' The dispute occurred last year. '+restriction;
+ const expected=directive+' '+change+' '+restriction;
+ for(const outcome of ['supported','independent claim','meaning changed']){
+  const plans=new Map(),o={id:c.id,result:'unresolved',reason:'history'},view={outcomes:[o],corroboration:[c.id]};
+  const requests=[];
+  const generation={generateText:async req=>{
+   const input=JSON.parse(req.input);
+   requests.push(input);
+   const answer=input.proposed?{documentFact:true,faithful:outcome!=='meaning changed',complete:input.proposed===expected&&outcome==='supported'}:
+    {text:draft,gap:'The dispute is unconfirmed.',citations:[{source:'D1',quote:'D1:5'},{source:'D2',quote:'D2:6'}]};
+   return {text:JSON.stringify(answer)};
+  }};
+  await reviewDocuments([c],rows,view,{generation,run:{flow:view,calls:0,characters:0},signal:new AbortController().signal,verify:async()=>{}},plans);
+  assert.equal(requests[0].excerpts.length,2);
+  assert.doesNotMatch(JSON.stringify(requests[0]),/Unrelated|Legacy assertion/);
+  assert.equal(requests[1].proposed,draft);
+  assert.match(requests[1].evidence[0].passage,/Legacy assertion/);
+  if(outcome==='meaning changed')assert.equal(requests.length,2);
+  else{
+   assert.equal(requests[2].original,original);
+   assert.equal(requests[2].proposed,expected);
+   assert.deepEqual(requests[2].evidence,requests[1].evidence);
+  }
+  assert.equal(plans.get(c.id)?.text,outcome==='supported'?expected:undefined);
+  assert.equal(o.result,'unresolved');
+  assert.equal(c.text,original);
  }
 });
