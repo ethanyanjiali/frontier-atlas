@@ -353,3 +353,7 @@ For a correction naming its files, prefer the relevant change notices. Validate 
 When the next calendar slot or the end of a ten-minute quiet period falls before the next five-minute scan, the scheduler brings the scan forward to the first available host tick. It checks message activity again before dispatch. A busy conversation keeps its slot. A running Dream may still delay another project on that graph.
 
 The workspace host may recognize a previous file permission for the same folder within a project. The provider, enabled state, documentation choice and research depth still apply. Project agent consultation and live citation checks require the current conversation key.
+
+## Recovering a missed schedule
+
+The first writable clock tick now checks opt-ins immediately. Discovery reports unreadable ledgers when it cannot identify a runnable schedule. A failed directory read can retry on the next tick. Later ticks keep the normal polling and quiet deadlines. A same-day eligible slot is recoverable without changing its saved policy. The existing in-flight and publication guards remain in force. See the cold scheduler fixture in flow.test.mjs.

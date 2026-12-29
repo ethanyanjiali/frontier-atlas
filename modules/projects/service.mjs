@@ -15,8 +15,22 @@ import {resolveContext,sourcePage,contextMarkdown,scopedIds} from './context.mjs
 import {ProjectBridge} from './bridge.mjs';
 import {HttpError} from '../../lib/http.mjs';
 export class Projects{
- constructor({directory,graphId,knowledge,generation,sessions,memories,automatic=false,canWrite=async()=>true}){Object.assign(this,{graphId,knowledge,canWrite,automatic,sessions,memories});this.lifecycle=new ProjectMemory(this);this.importSession=new SessionImport(this);this.launches=new Map();this.handoffs=new Map();this.store=new ProjectStore(directory);this.analyses=new FinalAnalyses({store:this.store,knowledge,generation,canWrite});this.planning=planningProjectSources({store:this.store,graphId});this.bridge=new ProjectBridge(this);this.auto=new DreamClock({canWrite,onIdle:()=>this.memories?.scheduler?.tick(async id=>dreamSource(this,await this.store.get(id)))});}
- async init(){this.indexReady=this.store.init({canWrite:this.canWrite});await this.indexReady;await this.restoreConnections();if(this.automatic)this.auto.start();return this;}
+ constructor({directory,graphId,knowledge,generation,sessions,memories,automatic=false,onDreamHealth,canWrite=async()=>true}){Object.assign(this,{graphId,knowledge,canWrite,automatic,sessions,memories});this.lifecycle=new ProjectMemory(this);this.importSession=new SessionImport(this);this.launches=new Map();this.handoffs=new Map();this.store=new ProjectStore(directory);this.analyses=new FinalAnalyses({store:this.store,knowledge,generation,canWrite});this.planning=planningProjectSources({store:this.store,graphId});this.bridge=new ProjectBridge(this);this.auto=new DreamClock({canWrite,report:onDreamHealth,onIdle:()=>this.memories?.scheduler?.tick(async id=>dreamSource(this,await this.store.get(id)))});}
+ async openIndex(wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+  const load=()=>this.store.init({canWrite:this.canWrite});
+  try{return await load();}
+  catch(error){
+   if(!this.automatic||!['EBUSY','EAGAIN'].includes(error.code))throw error;
+   await wait(1000);
+   return load();
+  }
+ }
+ async init(){this.indexReady=this.openIndex();await this.indexReady;
+  // The clock only needs the project index. A slow artifact catalog or an
+  // unavailable terminal must not block automatic work on other projects.
+  if(this.automatic)this.auto.start();
+  await this.restoreConnections().catch(()=>console.warn('Could not restore project connections. Open agent to retry.'));
+  return this;}
  async restoreConnections(){
   if(!this.sessions?.terminal?.refreshContext||!await this.canWrite())return;
   let catalog;

@@ -18,7 +18,8 @@ export class DreamScheduler {
  constructor({directory,graphId,canWrite,memory,now=Date.now,onAC=pluggedIn,defaultsDirectory}){
   this.local=new Ledger({directory,graphId,canWrite});
   Object.assign(this,{memory,now,onAC});
-  this.next=now()+schedulePollMs;
+  // Recheck saved opt-ins on recovery, even when the next slot is minutes away.
+  this.next=now();
   this.status=new Map();
   this.flow=new FlowSchedule(this,defaultsDirectory);
  }
@@ -76,10 +77,11 @@ export class DreamScheduler {
   if(this.stopped||this.next>this.now()||this.pending)return;
   this.next=this.now()+schedulePollMs;
   this.pending=this.run(host).finally(()=>{this.pending=null;});
-  await this.pending;
+  try{await this.pending;return 'scanned';}
+  catch(error){this.next=this.now();throw error;}
  }
  async run(host){
-  const ids=await readdir(this.local.directory).catch(()=>[]);
+  const ids=await readdir(this.local.directory).catch(error=>{if(error.code==='ENOENT')return [];throw error;});
   for(const file of ids){
    if(!/^[a-f0-9-]{36}\.json$/.test(file))continue;
    if(this.stopped||!await this.local.canWrite())return;

@@ -147,3 +147,7 @@ The LLM provider tab saves `memoryEmbedding` in device settings. Supported value
 ## 2026-12-28 · Multi-graph desktop controls
 
 SessionPool exposes has and activity for graph discovery and active IDs in the selected library. The activity call never starts a session. `capture-destination.mjs` asks for a writable graph before a v2 Chrome capture. Cancel aborts the handshake. `plain-text.mjs` reads the focused frame selection for Copy as Plain Text and skips passwords and empty selections. See capture-destination.test.mjs and session-pool.test.mjs.
+
+## Graph recovery
+
+recovery.mjs owns independent wake checks and limits graph startup retries to one additional attempt for a busy resource, EAGAIN or a writer lease. Timeouts, unknown errors and repeated crashes suspend automatic opening until an explicit open or relaunch. SessionPool coalesces starts, tracks ready processes separately and removes exited sessions by identity. runtime-health.mjs writes an atomic, installation-local runtime-health.json containing the current PID and per-library graph IDs, backend state, clock state, startup phase durations, a sanitized failure code and timestamps. A late message from an old writer cannot update its replacement. The read-only runningGraph check requires a matching PID, graph key, recent report and writable clock. See recovery.test.mjs and session-pool.test.mjs.

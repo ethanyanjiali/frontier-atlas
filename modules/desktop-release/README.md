@@ -46,3 +46,7 @@ The staging directory gets a real copy of the installed dependency tree, using f
 See [desktop verification](../../docs/TESTING.md#desktop-20-candidate) for the isolated smoke test and the packaged kit checks.
 
 A retired source file can be removed from the isolated public checkout only when the release validator confirms a deletion and the exact previous public SHA-256 listed in `unified-source.mjs`. Additions and edits must still match the audited export. Desktop 2.0 retires the old project progress checker.
+
+## Scheduler checks
+
+Publication runs the packaged recovery fixture before shipping. After a local relaunch, scripts/verify-local-startup.mjs uses the public graph registry, schedule discovery and local health reader to verify the new PID and required graph clocks. Unconfirmed startup fails the local check even when the signed bundle installed successfully. This check never dispatches work.

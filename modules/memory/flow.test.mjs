@@ -3406,3 +3406,19 @@ test('a document correction can retain the instruction without certifying report
   assert.equal(c.text,original);
  }
 });
+
+test('a cold scheduler recovering six hours after the slot consumes eligible work exactly once',async t=>{
+ const f=await setup(t);
+ f.now=new Date(2026,11,29,1,30).getTime();
+ await f.configure({mode:'delayed',calendar:{time:'02:00'},threshold:'early'});
+ f.add('x'.repeat(6300));
+ f.now=new Date(2026,11,29,8,0).getTime();
+ const restart=()=>new f.scheduler.constructor({directory:f.scheduler.local.directory,graphId:'independent',
+  memory:f.memory,now:()=>f.now,onAC:async()=>true,canWrite:async()=>true});
+ const first=restart();
+ assert.equal(await first.tick(async()=>f.source),'scanned');
+ assert.equal(f.calls.length,1);
+ assert.equal((await f.memory.dream(f.id)).latest.flow.trigger,'delayed');
+ await restart().tick(async()=>f.source);
+ assert.equal(f.calls.length,1);
+});

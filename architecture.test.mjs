@@ -13,6 +13,7 @@ function owner(path){
  if(path.startsWith('modules/embeddings/'))return 'embeddings';
  if(path.startsWith('modules/memory/'))return 'memory';
  if(path.startsWith('modules/presentation/')||path.startsWith('dist/presentation/'))return 'presentation';
+ if(path==='test/stalled-indexes.mjs')return 'testFixture'; // Temporary pipes for desktop cold-start testing.
  if(path==='test/calibre-fixture.mjs')return 'testFixture'; // Disposable catalogue and Study for the isolated Calibre probe.
  if(path==='test/pdf-type3-fixture.mjs')return 'testFixture'; // Synthetic PDF bytes for isolated native probes; never a production dependency.
  if(path.startsWith('modules/agent-sessions/'))return 'agentSessions';
@@ -112,6 +113,9 @@ test('feature dependencies remain behind declared module boundaries',async()=>{
       if(file==='dist/planning/index.js'&&['dist/discussions/message-view.js','dist/discussions/model-controls.js'].includes(dependency))continue; // Shared safe message renderer only.
       if(file==='dist/desktop-settings.js'&&dependency==='dist/dashboard/host.js')continue; // Public same-window Dashboard presentation.
       if(file==='scripts/install-local-app.mjs'&&dependency==='modules/desktop/app-bundle.mjs')continue; // Explicit staged bundle installation contract.
+      if(file==='scripts/desktop-recovery-smoke.mjs'&&['modules/library/catalog.mjs','modules/memory/store.mjs','test/stalled-indexes.mjs'].includes(dependency))continue; // Disposable graph and machine-local opt-in.
+      // Read-only operator check of the public catalog, saved schedule discovery and process health.
+      if(file==='scripts/verify-local-startup.mjs'&&['modules/desktop/runtime-health.mjs','modules/library/catalog.mjs','modules/memory/scheduled-graphs.mjs'].includes(dependency))continue;
       if(file==='scripts/build-desktop.mjs'&&dependency==='modules/desktop/development.mjs')continue; // Build embeds the public shell fingerprint for restart diagnostics.
       if(from==='artifacts'&&dependency==='dist/discussions/vendor/markdown.js')continue; // Shared safe Markdown renderer; no discussion state.
       if(from==='studies'&&['dist/discussions/vendor/markdown.js','dist/discussions/message-view.js','dist/discussions/model-controls.js'].includes(dependency))continue; // Shared rendering and provider option labels only.

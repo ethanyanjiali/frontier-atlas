@@ -9,9 +9,10 @@ export async function hasScheduledDream(directory,graphId,now){
  const ledger=new Ledger({directory,graphId,canWrite:async()=>false});
  let files;
  try{files=await readdir(directory);}catch(e){if(e.code==='ENOENT')return false;throw e;}
+ let unreadable;
  for(const name of files){
   if(!/^[a-f0-9-]{36}\.json$/.test(name))continue;
-  const {schedule}=await ledger.read(name.slice(0,-5)).catch(()=>({}));
+  const {schedule}=await ledger.read(name.slice(0,-5)).catch(error=>{unreadable=error;return {};});
   if(!schedule)continue;
   if(!schedule.flow||schedule.mode==='automatic')return true;
   if(!timed(schedule.mode))continue;
@@ -20,6 +21,7 @@ export async function hasScheduledDream(directory,graphId,now){
   if(now===undefined||!Number.isFinite(schedule.afterSlot))return true;
   if(slot(schedule,now)<=now+2*schedulePollMs)return true;
  }
+ if(unreadable)throw unreadable;
  return false;
 }
 

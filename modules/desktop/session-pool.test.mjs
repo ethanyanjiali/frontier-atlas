@@ -13,3 +13,23 @@ test('graph activity reports busy agent IDs in the current library without start
  assert.deepEqual(await pool.activity('atlas'),['Life']);
  assert.equal(pool.has('missing'),false);
 });
+test('one pending writer cannot hide live activity, and a crashed writer is replaced just once',async()=>{
+ const lost=[],pool=new SessionPool(s=>lost.push(s.graphId));
+ const slow=Promise.withResolvers(),exit=Promise.withResolvers();
+ const opening=pool.get('slow',()=>slow.promise);
+ const active={graphId:'live',libraryPath:'library',agentActive:async()=>true,closed:exit.promise};
+ await pool.get('live',()=>active);
+ assert.deepEqual(await pool.activity('library'),['live']);
+ assert.equal(await pool.busy(),true);
+ exit.resolve({expected:false});
+ await exit.promise;
+ assert.deepEqual(lost,['live']);
+ assert.equal(pool.has('live'),false);
+ let starts=0;
+ const start=()=>{starts++;return {stop:async()=>{}};};
+ await Promise.all([pool.get('live',start),pool.get('live',start)]);
+ assert.equal(starts,1);
+ slow.reject(Error('startup failure'));
+ await assert.rejects(opening);
+ await pool.close();
+});

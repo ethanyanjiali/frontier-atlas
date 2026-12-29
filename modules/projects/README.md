@@ -479,3 +479,7 @@ Dream Flow shows an audited document correction as pending until publication. Th
 First launch accepts `surface: "desktop"` on the project launch route. The Codex bootstrap uses the local app server and the prepared session record. Antigravity opens its own UI, then the picker refreshes the native desktop list and uses the existing link-only flow. Check first starts, cancellation, app failure and retries in `desktop-session.test.mjs` and the isolated Projects smoke.
 
 The Switch agent dialog checks a newly selected Antigravity desktop conversation using the import suggestion route with the current project ID and version. For a chat without a workspace, the dialog displays the existing project folder and requires confirmation. Changing the selection clears that confirmation. The switch checks fresh metadata again before capture. A different known folder cannot be overridden, and the client cannot supply a new path. Partial-history and memory retries retain the confirmed choice. Atlas opens the Antigravity application and identifies the chat to select there.
+
+## Automatic work during startup
+
+Projects starts DreamClock after a valid project index opens, before waiting for external agent connections. Automatic hosts retry EBUSY or EAGAIN once after one second. Corrupt records fail validation. Clock health is an optional callback. A failed check reports unavailable and can retry on the next tick. See automatic.test.mjs.

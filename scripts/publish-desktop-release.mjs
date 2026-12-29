@@ -3,6 +3,7 @@
 import {publicSourceManifest} from '../modules/desktop-release/public-source.mjs';
 import {validateUnifiedSource} from '../modules/desktop-release/unified-source.mjs';
 import {verifyPublicSignature} from '../modules/desktop-release/signing.mjs';
+import {verifyStartup} from './verify-local-startup.mjs';
 import {copyAppContents} from '../modules/desktop-release/install.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
@@ -37,6 +38,7 @@ if(!args.has('--prepared')){
 }
 if(Number(version.split('.')[0])>=1){const bundle=resolve('desktop-builds/release/mac-arm64/Atlas.app');verifyPublicSignature(bundle);run('xcrun',['stapler','validate',bundle]);run('/usr/sbin/spctl',['--assess','--type','execute',bundle]);}
 await step('runtime-smoke',resolve('node_modules/.bin/electron'),['desktop/runtime-smoke.mjs'],{ATLAS_DESKTOP_OUTPUT:resolve('desktop-builds/release')});
+await step('recovery-smoke',resolve('node_modules/.bin/electron'),['scripts/desktop-recovery-smoke.mjs','--packaged-fixture'],{ATLAS_DESKTOP_OUTPUT:resolve('desktop-builds/release')});
 await step('installed-smoke',process.execPath,['scripts/installed-app-smoke.mjs',resolve('desktop-builds/release/mac-arm64/Atlas.app/Contents/MacOS/Atlas')]);
 function hash(bytes){return createHash('sha256').update(bytes).digest('hex');}
 const manifest=JSON.parse(await readFile(join(out,'atlas-update.json'),'utf8'));
@@ -89,5 +91,6 @@ async function installLocal(){
  const backup=join(root,'desktop-builds',`Atlas-before-${version}-${Date.now()}.app`);await mkdir(backup);await rename(join(app,'Contents'),join(backup,'Contents'));
  try{await copyAppContents(source,join(app,'Contents'));if(hash(await readFile(join(source,'Resources/app.asar')))!==hash(await readFile(join(app,'Contents/Resources/app.asar'))))throw Error('Installed bundle mismatch');}
  catch(error){await rm(join(app,'Contents'),{recursive:true,force:true});await rename(join(backup,'Contents'),join(app,'Contents'));throw error;}
- run('open',[app]);console.log('Dock app updated and reopened; previous bundle retained.');
+ run('open',[app]);
+ await verifyStartup(app);
 }

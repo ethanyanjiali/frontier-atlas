@@ -1,3 +1,5 @@
+import {superviseGraphs,graphStarts,failureCode} from '../modules/desktop/recovery.mjs';
+import {runtimeHealth} from '../modules/desktop/runtime-health.mjs';
 import {graphMove} from '../modules/library/graph-move.mjs';
 import {transferProjects,planProjectMove} from '../modules/projects/transfer.mjs';
 import {planMemoryMove} from '../modules/memory/transfer.mjs';
@@ -45,7 +47,8 @@ const here=dirname(fileURLToPath(import.meta.url)),setupUrl=new URL('./ui/index.
 let updater,installer,bootShellSignature,stopCaptureBridge,localIntake,captureJobs=0,transferJobs=0;
 let window,settingsStore,quitting=false,starting=false;
 const sidecars=new SidecarManager();
-const pool=new SessionPool(),windowSessions=new WeakMap(),settingsPages=new WeakMap();
+let supervisor,health,closing=false;
+const starts=graphStarts(),pool=new SessionPool(graphLost),windowSessions=new WeakMap(),settingsPages=new WeakMap();
 const settingsUrl=owner=>settingsPages.get(owner)||setupUrl;
 const approvedPlugins=new Map(),approvedSources=new Set();
 const debugMode=process.argv.includes('--atlas-debug');
@@ -240,25 +243,39 @@ async function boot(){
 
  app.on('activate',()=>{const owner=currentWindow();owner?.show();owner?.focus();});
  const saveRestartWindows=async()=>{const s=await settingsStore.read();await writeFile(join(settingsStore.directory,'restart-session.json'),JSON.stringify(restartSession(s.library?.path,[...windows].map(w=>({graphId:windowSessions.get(w)?.graphId,route:routeFor(w)})))),{mode:0o600});};
- const requestQuit=createQuitCoordinator({isBusy:busy,canInterrupt:()=>!starting&&!localIntake?.busy()&&!captureJobs&&!transferJobs,onBusy:async({restart,install,canInterrupt})=>{const action=install?'Install update':restart?'Restart':'Quit';const result=await dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:canInterrupt?'Saved messages and completed results will be kept. Stopping interrupts unfinished work, which you can retry after reopening. Unresponsive background processes will close after 10 seconds.':'A capture, startup or library transfer is in progress. Atlas can close automatically when it finishes.',buttons:['Keep running',action+' when finished',...(canInterrupt?['Stop work and '+action.toLowerCase()]:[])],defaultId:0,cancelId:0});return result.response===1?'wait':result.response===2?'stop':'cancel';},stop:async({interrupt=false}={})=>{updater.cancel();await localIntake?.close();await stopCaptureBridge?.();await pool.close({interrupt});await sidecars.close();},prepareInstall:saveRestartWindows,relaunch:async()=>{await saveRestartWindows();app.relaunch();},quit:({install}={})=>{quitting=true;if(install)installer.quitAndInstall();else app.quit();},onError:error=>dialog.showErrorBox('Atlas could not close cleanly',error.message)});
+ const requestQuit=createQuitCoordinator({isBusy:busy,canInterrupt:()=>!starting&&!localIntake?.busy()&&!captureJobs&&!transferJobs,onBusy:async({restart,install,canInterrupt})=>{const action=install?'Install update':restart?'Restart':'Quit';const result=await dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:canInterrupt?'Saved messages and completed results will be kept. Stopping interrupts unfinished work, which you can retry after reopening. Unresponsive background processes will close after 10 seconds.':'A capture, startup or library transfer is in progress. Atlas can close automatically when it finishes.',buttons:['Keep running',action+' when finished',...(canInterrupt?['Stop work and '+action.toLowerCase()]:[])],defaultId:0,cancelId:0});return result.response===1?'wait':result.response===2?'stop':'cancel';},stop:async({interrupt=false}={})=>{closing=true;try{updater.cancel();await localIntake?.close();await stopCaptureBridge?.();await pool.close({interrupt});await sidecars.close();supervisor?.stop();}catch(error){closing=false;throw error;}},prepareInstall:saveRestartWindows,relaunch:async()=>{await saveRestartWindows();app.relaunch();},quit:({install}={})=>{quitting=true;if(install)installer.quitAndInstall();else app.quit();},onError:error=>dialog.showErrorBox('Atlas could not close cleanly',error.message)});
  const requestRestart=createRestartPrompt({allowBusy:true,isBusy:busy,notifyBusy:()=>dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:'Wait for active work to finish, then try Restart again.',buttons:['OK']}),confirm:async()=>{const result=await dialog.showMessageBox(currentWindow(),{type:'question',message:'Restart Atlas to load app changes?',detail:'Atlas will reopen your graph windows at their current locations. If work is active, you can wait for it or stop it before restarting.',buttons:['Not now','Restart Atlas'],defaultId:1,cancelId:0});return result.response===1;},requestQuit});
  ipcMain.handle('atlas:request-restart',event=>{trustedApp(event);return requestRestart();});
  app.on('before-quit',event=>{if(quitting)return;event.preventDefault();void requestQuit();});
+ // Start independent services before opening any graph. No renderer, graph
+ // catalog or slow iCloud restore is a prerequisite for the next wake.
+ health=runtimeHealth(settingsStore.directory);
+ void health.save();
+ supervisor=superviseGraphs({scan:scanScheduled,blocked:()=>starting||closing||quitting,interval:schedulePollMs});
+ supervisor.start();
+ powerMonitor.on('resume',wakeScheduled);
+ powerMonitor.on('on-ac',wakeScheduled);
+ void restoreWindows().catch(()=>console.error('Atlas could not restore its windows.'));
+ void startIntake().catch(()=>console.error('Atlas could not start local intake.'));
+ void startBrowserCapture().catch(()=>console.error('Atlas could not start browser capture.'));
+ void updater.start().then(showUpdate).catch(()=>{});
+}
+async function restoreWindows(){
  const existing=await settingsStore.read();let resume=[];
  if(existing.library){try{const saved=JSON.parse(await readFile(join(settingsStore.directory,'restart-session.json'),'utf8')),catalog=await registeredGraphs(existing.library);resume=restoredWindows(saved,existing.library.path,catalog.graphs.map(g=>g.id));}catch{} }
  await unlink(join(settingsStore.directory,'restart-session.json')).catch(()=>{});
- if(resume.length){for(const [index,target] of resume.entries())await startBackend(target.route,index===0?window:createWindow(),target.graphId);}
- else if(existing.library)await startBackend();else await loadSettings(window);
- // Previously visited graphs stay in the pool. Open only missing scheduled
- // graphs on cold launch, and retry unavailable synced siblings periodically.
- const timer=setInterval(wakeScheduled,schedulePollMs);
- timer.unref();
- wakeScheduled();
- try{localIntake=await startLocalIntake({directory:debugMode?join(app.getPath('userData'),'local-intake'):join(homedir(),'Library','Application Support','Atlas'),graphs:async()=>{const saved=await settingsStore.read();return intakeCatalog(saved.library,saved.graphId);},receive:async(graphId,item)=>{
+ if(!existing.library)return loadSettings(window);
+ const targets=resume.length?resume:[{route:'/',graphId:existing.graphId}];
+ await Promise.allSettled(targets.map((target,i)=>restoreWindow(i?createWindow():window,target,existing.library.path)));
+}
+async function startIntake(){
+ localIntake=await startLocalIntake({directory:debugMode?join(app.getPath('userData'),'local-intake'):join(homedir(),'Library','Application Support','Atlas'),graphs:async()=>{const saved=await settingsStore.read();return intakeCatalog(saved.library,saved.graphId);},receive:async(graphId,item)=>{
   if(starting)throw Object.assign(Error('Atlas is changing libraries. Retry shortly.'),{status:503});captureJobs++;
   try{const runtime=await runtimeFor(graphId);const response=await fetch(runtime.origin+'/api/inbox/app-items',{method:'POST',headers:{'X-Atlas-Session':runtime.token,'Content-Type':'application/json'},body:JSON.stringify(item),signal:AbortSignal.timeout(55000)});const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error||'Atlas could not save the export.'),{status:response.status});return result;}finally{captureJobs--;}
- }});}catch{console.error('Local app intake could not start; Atlas remains available.');}
- void updater.start().then(state=>{if(state.phase==='available'&&Notification.isSupported()){const notice=new Notification({title:'Atlas update available',body:'Atlas '+state.release.version+' is available. Open Settings → App to download.'});notice.on('click',async()=>{await openSettings();const owner=currentWindow();await owner?.webContents.executeJavaScript("document.getElementById('app-tab')?.click()");});notice.show();}}).catch(()=>{});
+ }});
+}
+function showUpdate(state){if(state.phase==='available'&&Notification.isSupported()){const notice=new Notification({title:'Atlas update available',body:'Atlas '+state.release.version+' is available. Open Settings → App to download.'});notice.on('click',async()=>{await openSettings();const owner=currentWindow();await owner?.webContents.executeJavaScript("document.getElementById('app-tab')?.click()");});notice.show();}}
+async function startBrowserCapture(){
  if(process.platform==='darwin'&&(app.isPackaged&&!debugMode||debugMode&&process.argv.includes('--atlas-capture-smoke'))){
   const socketPath=debugMode?join(app.getPath('userData'),'capture.sock'):await installCaptureHost({directory:app.getPath('userData'),home:homedir(),executable:process.execPath,hostScript:join(here,'capture-host.mjs'),bundle:process.execPath.split('/Contents/MacOS/')[0]});
   const handle=captureActions({confirmDuplicate:async()=>{const result=await dialog.showMessageBox({type:'warning',message:'This source is already saved.',buttons:['Open saved artifact','Cancel'],defaultId:0,cancelId:1});return result.response===0;},getRuntime:async id=>{if(starting)throw Error('Atlas is updating its library. Try capture again shortly.');const owner=BrowserWindow.getFocusedWindow();return runtimeFor(id||windowSessions.get(owner)?.graphId||(await settingsStore.read()).graphId);},openArtifact:async(runtime,id)=>{let owner=[...windows].find(w=>windowSessions.get(w)?.key===runtime.key);if(owner){
@@ -282,26 +299,32 @@ async function boot(){
  }
 
 }
-let waking=false;
-async function wakeScheduled(){
- if(waking||starting||quitting)return;
- waking=true;
- try{
+function wakeScheduled(){return supervisor?.wake();}
+async function scanScheduled(){
   const saved=await settingsStore.read();
   if(!saved.library)return;
   const catalog=await registeredGraphs(saved.library);
-  const unavailable=id=>starting||quitting||pool.has(catalog.libraryId+':'+id);
+  const unavailable=id=>starting||closing||quitting||starts.blocked(catalog.libraryId+':'+id)||pool.has(catalog.libraryId+':'+id);
   const failures=await startScheduledGraphs(settingsStore.directory,catalog,id=>runtimeFor(id,catalog.libraryId),unavailable);
-  if(failures)console.warn('Atlas will retry unavailable scheduled graphs.');
- }catch{console.warn('Could not check scheduled graphs. Atlas will retry.');}
- finally{waking=false;}
+  if(failures)console.warn('Some scheduled graphs are unavailable. Check runtime health.');
+  return failures;
 }
 async function busy(){return starting||localIntake?.busy()||captureJobs>0||transferJobs>0||await pool.busy();}
-async function runtimeFor(graphId,libraryId){
+async function runtimeFor(graphId,libraryId,automatic=!!libraryId){
  const saved=await settingsStore.read(),catalog=await registeredGraphs(saved.library,graphId||saved.graphId),id=catalog.currentGraphId;
- if(libraryId&&(starting||quitting||catalog.libraryId!==libraryId))throw Error('Library changed.');
+ if(closing||quitting||libraryId&&(starting||catalog.libraryId!==libraryId))throw Error('Library changed.');
  const key=catalog.libraryId+':'+id;
  return pool.get(key,async()=>{
+  let report,stage;
+  const valid=()=>!starting&&!closing&&!quitting;
+  return starts.run(key,{automatic,valid,report:(state,code)=>{
+   report(state,null,{code});
+   if(state==='failed'&&!debugMode&&Notification.isSupported()){
+    new Notification({title:'Atlas could not open '+catalog.graphs.find(g=>g.id===id).name,
+     body:stage+' · '+code+'. Automatic opening paused. Check the library and open the graph again.'}).show();
+   }
+  },launch:async()=>{
+  report=health.opening(key);stage='Desktop setup';
   const plan=runtimePlan({appRoot:codeRoot,developer:saved.developer,debug:debugMode});
   if(saved.developer?.enabled&&saved.developer.sourceRoot)await inspectSourceFolder(plan.sourceRoot);
   const prepareProvider=async providerId=>{
@@ -310,8 +333,68 @@ async function runtimeFor(graphId,libraryId){
    if(plugin.manifest.sidecar){const inspected=await inspectPlugin(plugin.manifestFile);if(inspected.digest!==plugin.digest)throw Error('Provider files changed. Approve the plugin again.');await sidecars.ensure({...inspected,id:plugin.id,config:providerConfig({...saved,provider:plugin.id},await settingsStore.secrets()),enabled:saved.sidecarEnabled?.[plugin.id]!==false,saveCredential:(field,value)=>settingsStore.updateCredential(plugin.id,field,value)});}
    return providerConfig({...saved,provider:providerId},await settingsStore.secrets());
   };
-  const runtime=await launchBackend({settings:{...saved,graphId:id},secrets:await settingsStore.secrets(),configDirectory:settingsStore.directory,sourceRoot:plan.sourceRoot,debug:debugMode,key,prepareProvider});runtime.name=catalog.graphs.find(graph=>graph.id===id).name;runtime.provider=saved.provider;return runtime;
+  const onPhase=phase=>{stage=phase;report(null,null,{phase});};
+  const secrets=await settingsStore.secrets();
+  onPhase('Backend and plugins');
+  const runtime=await launchBackend({onPhase,onHealth:state=>report(null,state),settings:{...saved,graphId:id},secrets,configDirectory:settingsStore.directory,sourceRoot:plan.sourceRoot,debug:debugMode,key,prepareProvider});runtime.libraryId=catalog.libraryId;runtime.name=catalog.graphs.find(graph=>graph.id===id).name;runtime.provider=saved.provider;
+  report('ready');
+  runtime.closed.then(({expected})=>report(expected?'closed':'disconnected'));
+  return runtime;
+  }});
  });
+}
+const openingPage=(failure='')=>'data:text/html;charset=utf-8,'+encodeURIComponent(`<!doctype html>
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Opening Atlas</title><style>
+:root{color-scheme:light dark}body{margin:0;display:grid;place-items:center;height:100vh;font:16px/1.5 system-ui;background:light-dark(#f4f5f8,#101218);color:light-dark(#242834,#eceef4)}
+main{max-width:30em;padding:32px}h1{font-size:24px}p{opacity:.85}small{color:light-dark(#276449,#9fd5bb)}
+</style><main role="status"><small>Atlas</small><h1>${failure?'Graph unavailable':'Opening your graph…'}</h1>
+<p>${failure?'Automatic opening paused ('+failure+'). Check that the library is available and no other copy of Atlas is using it. Open Settings with ⌘, to try again.':'Checking the library on this Mac. Other graphs can run while this one opens.'}</p></main>`);
+const waitingPage=openingPage();
+async function restoreWindow(owner,{graphId,route},path){
+ const valid=()=>!owner.isDestroyed()&&!closing&&!quitting&&!windowSessions.has(owner)&&
+  ['', 'about:blank',waitingPage].includes(owner.webContents.getURL());
+ const showWait=async()=>{if(valid()&&owner.webContents.getURL()!==waitingPage)await owner.loadURL(waitingPage);};
+ const slow=setTimeout(()=>void showWait().catch(()=>{}),4000);
+ try{
+  if(starting)throw Error('Library changing');
+  const saved=await settingsStore.read();
+  if(saved.library?.path!==path||!valid())return;
+  const runtime=await runtimeFor(graphId,undefined,true);
+  if(!valid()||runtime.libraryPath!==path)return;
+  windowSessions.set(owner,runtime);lastRoutes.set(owner,route);
+  try{await owner.loadURL(runtime.origin+route);}
+  catch(error){
+   if(windowSessions.get(owner)===runtime)windowSessions.delete(owner);
+   throw error;
+  }
+ }catch(error){
+  if(valid())await owner.loadURL(openingPage(failureCode(error)));
+ }finally{clearTimeout(slow);}
+}
+function graphLost(runtime){
+ if(closing||quitting)return;
+ if(!starts.lost(runtime.key)){
+  if(!debugMode&&Notification.isSupported())new Notification({title:runtime.name+' stopped twice',body:'Automatic recovery paused. Open this graph again after checking the library.'}).show();
+  return;
+ }
+ if(starting)return;
+ supervisor?.retrySoon();
+ for(const owner of windows){
+  if(windowSessions.get(owner)!==runtime||owner.isDestroyed())continue;
+  const route=routeFor(owner);
+  const valid=()=>!owner.isDestroyed()&&!closing&&!quitting&&windowSessions.get(owner)===runtime;
+  void (async()=>{
+   if(starting)throw Error('Library changing');
+   const next=await runtimeFor(runtime.graphId,runtime.libraryId);
+   if(!valid()||next.key!==runtime.key)return;
+   if(owner.webContents.getURL()===settingsUrl(owner)){windowSessions.set(owner,next);return;}
+   const choice=await dialog.showMessageBox(owner,{type:'warning',message:'Atlas reconnected to your graph.',
+    detail:'Scheduled Dreams can run again. Reload to reconnect this window. Copy any unsaved text first.',
+    buttons:['Keep window open','Reload'],defaultId:0,cancelId:0});
+   if(valid()&&choice.response===1)await startBackend(route,owner,runtime.graphId);
+  })().catch(()=>console.warn('Graph reconnect failed. Open the graph again to continue.'));
+ }
 }
 async function startBackend(route='/',owner=currentWindow(),graphId){
  try{const runtime=await runtimeFor(graphId);windowSessions.set(owner,runtime);lastRoutes.set(owner,route);await owner.loadURL(runtime.origin+route);}catch(error){await loadSettings(owner);throw error;}
@@ -321,7 +404,7 @@ async function refreshGraph(owner){
  try{const previous=windowSessions.get(owner);if(!previous)return startBackend('/',owner);
  const affected=[...windows].filter(w=>windowSessions.get(w)===previous),routes=new Map(affected.map(w=>[w,routeFor(w)]));
  await pool.remove(previous.key);const fresh=await runtimeFor(previous.graphId);fresh.refreshedAt=new Date().toISOString();for(const w of affected)await startBackend(routes.get(w),w,previous.graphId);
- }finally{starting=false;}
+ }finally{starting=false;wakeScheduled();}
 }
 async function restartAll(changedLibrary,switchDreams,progress=()=>{}){
  starting=true;
@@ -330,7 +413,12 @@ async function restartAll(changedLibrary,switchDreams,progress=()=>{}){
   await pool.close();await sidecars.close();
   try{if(switchDreams){progress('schedules');await switchDreams();}}
   catch{throw Error('The provider changed, but some scheduled Dreams could not switch. Check their Budget settings.');}
-  finally{progress('opening');for(const {w,id,route} of targets)await startBackend(route,w,id);}
+  finally{
+   progress('opening');
+   const results=await Promise.allSettled(targets.map(({w,id,route})=>startBackend(route,w,id)));
+   const failure=results.find(result=>result.status==='rejected');
+   if(failure)throw failure.reason;
+  }
  }
  finally{starting=false;wakeScheduled();}
 }
@@ -350,7 +438,7 @@ function createWindow(){
  window.on('close',event=>{if(!quitting&&windows.size===1){event.preventDefault();if(debugMode)app.quit();else window.hide();}});
  return window;
 }
-function routeFor(owner){const url=owner.webContents.getURL(),origin=windowSessions.get(owner)?.origin;return origin&&url.startsWith(origin)?url.slice(origin.length)||'/':lastRoutes.get(owner)||'/';}
+function routeFor(owner){const url=owner.webContents.getURL(),runtime=windowSessions.get(owner),origin=runtime?.origin||runtime?.lastOrigin;return origin&&url.startsWith(origin+'/')?url.slice(origin.length)||'/':lastRoutes.get(owner)||'/';}
 async function loadSettings(owner){const saved=await settingsStore.read();const url=await settingsPage({appRoot:codeRoot,developer:saved.developer});settingsPages.set(owner,url);await owner.loadURL(url);}
 async function openSettings(owner=currentWindow()){lastRoutes.set(owner,routeFor(owner));await loadSettings(owner);}
 async function newWindow(owner=currentWindow()){if(starting)throw Error('Wait for Atlas to finish refreshing.');const next=createWindow(),runtime=windowSessions.get(owner);if(runtime){windowSessions.set(next,runtime);await next.loadURL(runtime.origin+routeFor(owner));}else await loadSettings(next);return {ok:true};}

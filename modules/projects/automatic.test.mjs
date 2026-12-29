@@ -27,3 +27,42 @@ test('shutdown during a lease check does not start a dream',async()=>{
  lease.resolve(true);
  await closed;
 });
+
+test('an unrelated connection restore cannot postpone the first schedule check',async()=>{
+ const {Projects}=await import('./service.mjs');
+ const hold=Promise.withResolvers(),started=Promise.withResolvers(),states=[];
+ const projects=new Projects({directory:'/unused',graphId:'fixture',automatic:true,
+  memories:{scheduler:{tick:async()=>{started.resolve();return 'scanned';}}},onDreamHealth:s=>states.push(s)});
+ projects.store.init=async()=>{};
+ projects.restoreConnections=()=>hold.promise;
+ const ready=projects.init();
+ try{
+  await started.promise;
+  await projects.auto.pending;
+  assert.deepEqual(states,['checking','scanned']);
+ }finally{hold.resolve();await ready;await projects.auto.close();}
+});
+
+test('a temporary clock failure is reported and retried on a later tick',async()=>{
+ let attempts=0;
+ const states=[],clock=new DreamClock({canWrite:async()=>true,report:s=>states.push(s),onIdle:async()=>{
+  if(++attempts===1)throw Error('temporarily unavailable');
+  return 'scanned';
+ }});
+ await assert.rejects(clock.tick());
+ await clock.tick();
+ assert.deepEqual(states,['checking','unavailable','checking','scanned']);
+ await clock.close();
+});
+
+test('project index reads retry temporary storage errors but never treat malformed data as empty',async()=>{
+ const {Projects}=await import('./service.mjs');
+ const p=new Projects({directory:'/unused',graphId:'fixture',automatic:true});
+ const waits=[];
+ p.store.init=async()=>{if(!waits.length)throw Object.assign(Error(),{code:'EBUSY'});return true;};
+ assert.equal(await p.openIndex(ms=>waits.push(ms)),true);
+ assert.deepEqual(waits,[1000]);
+ p.store.init=async()=>{throw new SyntaxError('bad data');};
+ await assert.rejects(p.openIndex(ms=>waits.push(ms)),SyntaxError);
+ assert.equal(waits.length,1);
+});

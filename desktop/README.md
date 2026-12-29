@@ -117,3 +117,7 @@ Settings → Library mounts ui/graph-move.js. The settings-only moveGraphItems b
 ### Graph shutdown during a settings change
 
 Chromium can open a spare connection without sending a request. During shutdown, the graph server stops listening, closes connections still waiting for their first request and drains requests already in progress before releasing its writer lease. Settings reports when the configuration is saved, when scheduled Dreams are being updated and when the graph windows reopen. The progress channel sends only a stage name.
+
+## Recovering graph services
+
+main.mjs starts scheduled graph discovery, local intake, browser capture, updates and window restoration independently. backend-host.mjs reports process exits and allows up to two minutes for startup. backend.mjs forwards Dream clock health over private IPC. An initial loading page can reconnect automatically. Replacing an editor after a disconnect requires confirmation. See [the incident review](../docs/DREAM-RECOVERY.md).

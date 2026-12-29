@@ -82,8 +82,9 @@ import {extractArtifact,extractSingle} from './modules/artifacts/extract.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 let runtimeAssets;
-export async function startAtlas({configDirectory=process.env.ATLAS_CONFIG_DIR||root+'.local',graphId=process.env.ATLAS_GRAPH_ID,port=Number(process.env.PORT||4173),readConfig=localLlmConfig(root+'.env.local'),readTranscriptionKey=async()=>process.env.ATLAS_TRANSCRIPTION_KEY||'',readXToken=localXToken(root+'.env.local'),readSourceTokens=async()=>({github:process.env.GITHUB_TOKEN||'',slack:process.env.SLACK_TOKEN||''}),generationProviders,conversationProviders,sourceIntegrations=[],agentClients=[],memorySearch,accessToken}={}){
+export async function startAtlas({configDirectory=process.env.ATLAS_CONFIG_DIR||root+'.local',graphId=process.env.ATLAS_GRAPH_ID,port=Number(process.env.PORT||4173),readConfig=localLlmConfig(root+'.env.local'),readTranscriptionKey=async()=>process.env.ATLAS_TRANSCRIPTION_KEY||'',readXToken=localXToken(root+'.env.local'),readSourceTokens=async()=>({github:process.env.GITHUB_TOKEN||'',slack:process.env.SLACK_TOKEN||''}),generationProviders,conversationProviders,sourceIntegrations=[],agentClients=[],memorySearch,accessToken,onDreamHealth,onStartupPhase=()=>{}}={}){
 // Bind first, then acquire data-specific writer locks before initializing or recovering stores.
+onStartupPhase('Local server');
 let releaseWriter;
 let handler=(req,res)=>{res.writeHead(503);res.end('Atlas is starting.');};
 const server=createServer((req,res)=>handler(req,res));
@@ -91,19 +92,30 @@ const closeServer=trackHttpShutdown(server);
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
 port=server.address().port;
 try{
+onStartupPhase('Interface and library');
 const [readRuntimeAsset,paths]=await Promise.all([
  runtimeAssets??=snapshotAssets(assets,file=>readFile(root+'dist/'+file)),
  atlasPaths(configDirectory,{graphId})
 ]);
 const {codevizEnabled,autoFetchXThreads,autoRecover,route:integrationHandler}=integrationSettings(configDirectory);
+onStartupPhase('Writer lock');
 releaseWriter=await acquireWriterLock(paths);
+onStartupPhase('Graph data');
 // Give the first view priority over background reads of cloud-only indexes.
 const graphReady=new GraphStore(paths.graph).init({requireExisting:!!paths.libraryId});
 const layoutStore=new PresentationStore(paths.layout,{validate:validateLayout}).init();
 const workspaceState=new PresentationStore(paths.workspace,{validate:validatePreferences}).init();
 layoutStore.catch(error=>console.error('Tile state unavailable:',error.message));
 workspaceState.catch(error=>console.error('Workspace state unavailable:',error.message));
-const store=await graphReady;
+// Complete the local probes alongside the graph. A filesystem call queued
+// after unrelated iCloud indexes can wait behind all their pending reads.
+const [store,preferenceDirectory,multilingual]=await Promise.all([
+ graphReady,preferencePath(configDirectory,paths.libraryId||'legacy'),
+ memorySearch&&process.platform==='darwin'?installedE5(configDirectory):null
+]);
+onStartupPhase('Services');
+const projectEncoders=[embeddingProvider({mode:'local'}),embeddingProvider({...memorySearch,mode:'openai'})];
+if(multilingual)projectEncoders.push(multilingual);
 const presentationHandler=presentationRoutes({graphId:paths.graphId,legacyBrowserImport:paths.legacyBrowserImport,layout:layoutStore,workspace:workspaceState,beforeUpdate:async(path,value)=>{if(path==='/api/presentation/workspace'&&value?.['atlas:graph-read-only']==='true'&&(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'&&await contentBusy())throw new HttpError('Wait for active agents and artifact processing before enabling read-only mode.',409);}});
 const cancellation=jobCancellation(),tasks=agentTasks();
 const projectWritable=async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true';
@@ -173,15 +185,10 @@ async function rankingModel(provider){
  const catalog=await llm.models();
  if(catalog.provider===provider)return catalog.models.find(m=>m.costTier==='economy')?.id;
 }
-const projectEncoders=[embeddingProvider({mode:'local'}),embeddingProvider({...memorySearch,mode:'openai'})];
-if(memorySearch&&process.platform==='darwin'){
- const multilingual=await installedE5(configDirectory);
- if(multilingual)projectEncoders.push(multilingual);
-}
-const memories=new Memory({searchPublic:publicSearch(captureUrl),readPublic:publicReader(captureUrl,sourceContent),runTask:tasks.run,rankingModel,embedding:embeddingProvider(memorySearch),embeddingProviders:projectEncoders,preferenceDirectory:await preferencePath(configDirectory,paths.libraryId||'legacy'),directory:join(paths.graphRoot,'Memory'),defaultsDirectory:join(configDirectory,'dream-defaults'),scheduleDirectory:join(configDirectory,'dreaming',paths.libraryId||'legacy',paths.graphId),graphId:paths.graphId,generation:llm,provider:async()=>(await readConfig()).provider,canWrite:projectWritable});
-const projects=new Projects({memories,directory:paths.projects,graphId:paths.graphId,automatic:true,generation:llm,sessions:agentSessions({readConfig,clients:agentClients}),knowledge:projectKnowledge({getGraph:()=>store.read(),getArtifacts:()=>artifactReady,getUnderstandings:()=>understandingStore.all()}),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'});
+const memories=new Memory({searchPublic:publicSearch(captureUrl),readPublic:publicReader(captureUrl,sourceContent),runTask:tasks.run,rankingModel,embedding:embeddingProvider(memorySearch),embeddingProviders:projectEncoders,preferenceDirectory,directory:join(paths.graphRoot,'Memory'),defaultsDirectory:join(configDirectory,'dream-defaults'),scheduleDirectory:join(configDirectory,'dreaming',paths.libraryId||'legacy',paths.graphId),graphId:paths.graphId,generation:llm,provider:async()=>(await readConfig()).provider,canWrite:projectWritable});
+const projects=new Projects({memories,onDreamHealth,directory:paths.projects,graphId:paths.graphId,automatic:true,generation:llm,sessions:agentSessions({readConfig,clients:agentClients}),knowledge:projectKnowledge({getGraph:()=>store.read(),getArtifacts:()=>artifactReady,getUnderstandings:()=>understandingStore.all()}),canWrite:async()=>(await (await workspaceState).read()).value?.['atlas:graph-read-only']!=='true'});
 const projectsReady=projects.init();
-projectsReady.catch(error=>console.error('Projects unavailable:',error.message));
+projectsReady.catch(error=>{onDreamHealth?.('unavailable');console.error('Projects unavailable:',error.message);});
 // Read the project list as soon as its index is valid. Reconnecting
 // external agents can still be waiting for the artifact catalog.
 const projectIndex=async()=>{await projects.indexReady;return projects;};

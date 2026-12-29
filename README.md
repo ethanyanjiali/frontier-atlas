@@ -4,7 +4,7 @@
 
 A local-first AI knowledge workspace with graphs, saved sources, discussions and project memory.
 
-[Download Desktop 2.1.0 for Apple Silicon](https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v2.1.0) · [What’s new](docs/releases/2.1.0.md)
+[Download Desktop 2.1.1 for Apple Silicon](https://github.com/ethanyanjiali/frontier-atlas/releases/tag/v2.1.1) · [What’s new](docs/releases/2.1.1.md)
 
 ## Documentation
 

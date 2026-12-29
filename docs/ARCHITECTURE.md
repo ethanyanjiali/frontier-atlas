@@ -385,3 +385,7 @@ For Antigravity desktop switches, Projects checks the selected chat’s workspac
 Projects scopes the progress-report migration reminder to the conversation that received a legacy Atlas context file. A first connection records readOnlyContext even on an existing thread. Linking a different chat or sharing the same working folder does not carry the reminder forward.
 
 The Projects workspace adapter can recognize a saved file permission from another linked conversation by reconstructing its key from the current folder identity. Memory checks the provider and keeps consultation scoped to the current chat. The scheduler advances its next scan for imminent calendar slots and quiet-period deadlines. The host clock and one-at-a-time graph execution remain unchanged.
+
+## Desktop recovery and project scheduling
+
+The desktop supervises graph availability independently of the renderer. Each graph retains its single writer and starts its Dream clock when the project index opens. The desktop may restart a failed service. Only Memory can reserve usage and publish a result. See [the missed schedule investigation](DREAM-RECOVERY.md) for the failure boundaries, design alternatives and verification procedure.
