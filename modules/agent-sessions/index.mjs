@@ -25,7 +25,7 @@ function nativeSessions({readConfig=async()=>({}),runner=runSession,env=process.
  const binary=async name=>{name=profile.executable||name;if(isAbsolute(name))return name;for(const path of [join(home,'.local/bin',name),'/opt/homebrew/bin/'+name,'/usr/local/bin/'+name,...String(env.PATH||'').split(':').filter(isAbsolute).map(dir=>join(dir,name))]){try{await access(path);return path;}catch{}}return name;};
  const custom=profile.protocol==='custom'?customClient(profile):null;
  const terminal=terminalLauncher({custom,readConfig,runner,resolveBinary:binary,sessionReference:custom?s=>customReference(s.reference):sessionId,env:environment(),profile,platform,createThread,createAntigravity,contextRoot:contextRoot||join(home,'Library','Application Support','frontier-atlas','agent-context')});
- if(custom)return {terminal,reader:custom.reader,consult:custom.consult,history:custom.history,resolve:async s=>({...s,reference:customReference(s.reference)}),activity:async()=>null,ask:custom.ask};
+ if(custom)return {terminal,importer:custom.importer,reader:custom.reader,consult:custom.consult,history:custom.history,resolve:async s=>({...s,reference:customReference(s.reference)}),activity:async()=>null,ask:custom.ask};
  const acp=async action=>{
   if((await readConfig()).provider==='debug-disabled')throw Error('Disabled');
   return action(await binary('agy'),{cwd:tmpdir(),env:environment(),prefixArgs:profile.args||[]});
@@ -178,7 +178,7 @@ export function agentSessions(options={}){
   codexBoundary:async (id,end)=>{await inspectCodex(inspectActivity,id);return codexBoundary(inspectActivity,id,end);},
   codexRecent:(id,to)=>codexRecent(inspectActivity,id,to),
   codexDelta:(id,range)=>codexDelta(inspectActivity,id,range),
-  importers:new Map([['antigravity',agy.importer],['codex',codex],['claude-code',claude]]),
+  importers:new Map([['antigravity',agy.importer],['codex',codex],['claude-code',claude],...[...clients.values()].filter(c=>c.protocol==='custom'&&c.adapter.importer).map(c=>[c.id,c.adapter.importer])]),
   async transcript(session){
    if(session.client==='antigravity'&&session.surface==='desktop'){
     return desktop.load(session,sessionId(session));
@@ -188,7 +188,7 @@ export function agentSessions(options={}){
   },
   customProtocol:id=>clients.get(id)?.protocol==='custom',
   list:()=>[...clients.values()].map(c=>({id:c.id,label:c.label,capabilities:{discovery:c.id==='codex'||c.id==='antigravity',historyRead:c.protocol!=='custom'||!!c.driver.exportHistory,
-   nativeImport:c.protocol==='custom'&&!!c.driver.importHistory,resume:true,incrementalRead:c.id==='codex'||c.id==='claude-code'||c.id==='antigravity'||(c.protocol==='custom'&&typeof c.driver.readMemory==='function'),markdownHandoff:true,sessionLink:true,progressCheck:progress(c),desktopLaunch:(options.platform||process.platform)==='darwin'&&['codex','antigravity'].includes(c.id),terminalLaunch:true,automaticSessionInspection:false}})),
+   nativeImport:c.protocol==='custom'&&!!c.driver.importHistory,resume:c.protocol!=='custom'||!!c.driver.terminalSession,incrementalRead:c.id==='codex'||c.id==='claude-code'||c.id==='antigravity'||(c.protocol==='custom'&&typeof c.driver.readMemory==='function'),markdownHandoff:true,sessionLink:true,progressCheck:progress(c),desktopLaunch:(options.platform||process.platform)==='darwin'&&['codex','antigravity'].includes(c.id),terminalLaunch:c.protocol!=='custom'||!!c.driver.terminalSession,automaticSessionInspection:false}})),
   supports:id=>progress(clients.get(id)),
   key:async session=>{const definition=get(session.client);if(definition.protocol==='custom')return definition.id+':'+customReference(session.reference);return definition.protocol+':'+sessionId(await definition.adapter.resolve(mapped(session,definition))).toLowerCase();},
   resolve:async session=>{const definition=get(session.client);const value=await definition.adapter.resolve(mapped(session,definition));return {...value,client:session.client};},

@@ -103,12 +103,29 @@ export function workspaceFor({work,prior,run,open,interruptible,verify,job}){
   if(!leads.length)return joinEvidence([]);
   const origin={incoming:'search',reconciliation:'merge',saved:'existing'}[branch];
   if(origin)await consult(leads,options.signal,{[origin]:ids});
-  const part=await prepare(leads,options.signal);
+  let part=await prepare(leads,options.signal);
+  // Only upstream branches can supply excerpts. Keep each destination's
+  // original target permissions and rebuild its local citation handles.
+  const parents={reconciliation:['incoming'],consolidation:['corroboration','forgetting'],saved:['consolidation','corroboration','forgetting']};
+  const shared=new Set(),sharedKeys=new Set();
+  for(const name of parents[branch]||[]){
+   const upstream=branches.get(name);
+   if(!upstream)continue;
+   const files=[],rows=[];
+   for(const [i,row] of upstream.rows.entries()){
+    const targets=row.targets.filter(id=>ids.includes(id)&&upstream.research.get(id)?.some(f=>f.keys.includes(row.key)));
+    if(!targets.length)continue;
+    files.push({...upstream.files[i],targets});rows.push({...row,targets});
+    sharedKeys.add(row.key);
+    for(const id of targets)shared.add(id);
+   }
+   if(rows.length)part=joinEvidence([{files,rows},part]);
+  }
   if(work.search){
    const local={files:part.files};
    report.depth=work.depth;
    const context={...state,research:part.research,hints};
-   await researchBranch(branch,{...options,work,open,prior,leads,context,report:local,rows:part.rows});
+   await researchBranch(branch,{...options,work,open,prior,leads,context,report:local,rows:part.rows,shared,sharedKeys});
    if(local.limited)report.limited=true;
   }
   branches.set(branch,part);

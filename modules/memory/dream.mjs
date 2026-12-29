@@ -78,6 +78,9 @@ export function plan(data,snapshot,{rebuild=false,native=false,repository=false,
  // can reuse validated foreground work for exactly the same evidence scope.
  const stamps=snapshot.rows.map(r=>[r.role,r.sourceAt]);
  const baseKey=hash([policy,model||null,...fingerprint,embedding,stamps]);
+ // Bind portable extraction to the full evidence scope, independently of
+ // which model will perform the next stage. Keep approval keys model-specific.
+ const extractionKey=range&&hash([policy,...fingerprint.slice(1),stamps]);
  const saved=data.stage;
  if(saved?.key===baseKey||data.pending?.key===baseKey)target=undefined;
  const key=target?hash([baseKey,target]):baseKey;
@@ -106,7 +109,7 @@ export function plan(data,snapshot,{rebuild=false,native=false,repository=false,
  }
  const characters=remaining.reduce((n,b)=>n+b.reduce((size,row)=>size+row.text.length,0),0);
 
- return {baseline,prefixes:snapshot.prefixes,batches:remaining,cursor,options,scopeKey,consumed,resumedStage:stage,legacyKey:hash([2,...fingerprint]),preview:{key,provider,model,embedding,done,...(handoff?{handoff}:{}),finalize:done>0&&!remaining.length,calls:remaining.length,characters,coverage:snapshot.coverage,
+ return {baseline,extractionKey,prefixes:snapshot.prefixes,batches:remaining,cursor,options,scopeKey,consumed,resumedStage:stage,legacyKey:hash([2,...fingerprint]),preview:{key,provider,model,embedding,done,...(handoff?{handoff}:{}),finalize:done>0&&!remaining.length,calls:remaining.length,characters,coverage:snapshot.coverage,
   sources:Object.keys(cursor).length,changed:Object.keys(cursor).filter(k=>rebuild||cursor[k]!==data.cursor[k]).length}};
 }
 
@@ -131,6 +134,9 @@ export async function extract(generation,batch,prior,stage,signal,provider,run,m
  const history=new Map(known.map((row,i)=>['M'+(i+1),row]));
  const flow=context?.assessment||run.flow;
  const handles=ids=>[...history].filter(([,c])=>ids?.includes(c.id)).map(([id])=>id);
+ // Handles are page-local. The provider must choose an actual search
+ // result, never a combination of two independently valid handles.
+ const pairs=new Map();
  const replaceable=context?[]:flow?.reconcile?handles(flow.reconcile):[...history.keys()];
  const jsonSchema=responseSchema([...sources].filter(([,row])=>!row.targets).map(([id])=>id),replaceable);
  const checkIds=flow?[...history].filter(([,c])=>flow.checks.includes(c.id)).map(([id])=>id):[];
@@ -169,12 +175,16 @@ export async function extract(generation,batch,prior,stage,signal,provider,run,m
  }
  if(!context&&checkIds.length)prompt+=' Evaluate two independent tasks against the same evidence. For changes, consolidate new information and reconcile explicit corrections with known claims. For checks, corroborate the flagged claims and separately assess whether the older claims remain valid. One verdict serves both purposes for an overlapping ID. Neither review requires any new change. An unresolved flag goes to human review. Use chat and permitted notes across tasks. Treat targeted file discrepancies as reasons for caution when reconciling a correction, never as authority to override a decision.';
  if(context){
-  const candidateIds=context.candidates.map((_,i)=>'C'+(i+1));
-  const comparable=handles(flow.compared);
-  if(candidateIds.length&&comparable.length){
+  for(const [i,candidate] of context.candidates.entries()){
+   for(const handle of handles(flow.matches[i].ids.filter(id=>flow.compared.includes(id)))){
+    pairs.set('C'+(i+1)+':'+handle,{id:candidate.id,target:history.get(handle).id});
+   }
+  }
+  if(pairs.size){
+   prompt+=' Each link must use a single pair from the supplied enum. C1:M2 means candidate C1 lists memory M2 in matches. Only use those listed pairs. Return links: [] if none are related.';
    jsonSchema.required.push('links');
-   jsonSchema.properties.links={type:'array',items:{type:'object',additionalProperties:false,required:['candidate','action','target'],properties:{
-    candidate:{type:'string',enum:candidateIds},action:{type:'string',enum:['duplicate','complementary','conflict']},target:{type:'string',enum:comparable}
+   jsonSchema.properties.links={type:'array',items:{type:'object',additionalProperties:false,required:['pair','action'],properties:{
+    pair:{type:'string',enum:[...pairs.keys()]},action:{type:'string',enum:['duplicate','complementary','conflict']}
    }}};
   }
   if(checkIds.length){
@@ -307,13 +317,24 @@ export async function extract(generation,batch,prior,stage,signal,provider,run,m
  }
  if(context){
   if(links!=null&&!Array.isArray(links))throw invalid('links');
-  for(const link of links||[]){
-   const i=context.candidates.findIndex((_,i)=>link.candidate==='C'+(i+1));
-   const target=history.get(link.target)?.id;
-   if(i<0||!flow.matches[i].ids.includes(target)||!flow.compared.includes(target)||!['duplicate','complementary','conflict','replace'].includes(link.action))throw new ResponseFailure('replacement');
-   // Older adapters may still report a replacement. It is only a conflict proposal.
-   context.votes.push({id:context.candidates[i].id,action:link.action==='replace'?'conflict':link.action,target});
-  }
+  const votes=(links||[]).flatMap(link=>{
+   // Older adapters use separate handles. Apply the same pair restriction
+   // and treat a legacy replacement as a conflict proposal only.
+   const legacy=typeof link?.candidate==='string'&&typeof link.target==='string';
+   const key=legacy&&link.pair===undefined?link.candidate+':'+link.target:link?.pair;
+   const pair=pairs.get(key);
+   if(!pair||!['duplicate','complementary','conflict','replace'].includes(link.action)){
+    // Text-only providers can ignore the schema. Keep untrusted handles
+    // out of the ledger and quarantine the affected claim across pages.
+    // Without a usable candidate, hold every claim compared on this page.
+    const ref=typeof key==='string'?key.split(':')[0]:link?.candidate;
+    const candidate=context.candidates.find((_,i)=>ref==='C'+(i+1));
+    const ids=candidate?[candidate.id]:[...new Set([...pairs.values()].map(p=>p.id))];
+    return ids.map(id=>({id,action:'review',invalidLink:true}));
+   }
+   return {...pair,action:link.action==='replace'?'conflict':link.action};
+  });
+  context.votes.push(...votes);
   result.accept?.();
   return stage.items;
  }

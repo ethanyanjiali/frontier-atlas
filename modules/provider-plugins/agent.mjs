@@ -17,10 +17,12 @@ export function pluginAgent(manifest,adapter){
  if(!manifest.agent)return null;
  const profile={id:'plugin:'+manifest.id,label:manifest.label,...manifest.agent};
  if(profile.protocol!=='custom')return profile;
- for(const method of ['createSession','openSession','checkProgress','isRunning','focusSession','exportHistory','importHistory','readMemory','consultMemory']){
-  if(adapter?.[method]===undefined&&!['createSession','openSession'].includes(method))continue;
+ for(const method of ['createSession','terminalSession','terminalStatus','inspectSession','searchSessions','openSession','checkProgress','isRunning','focusSession','exportHistory','importHistory','readMemory','consultMemory']){
+  if(adapter?.[method]===undefined&&method!=='createSession')continue;
   if(typeof adapter?.[method]!=='function')throw Error('Custom project agent requires agent.'+method+'().');
  }
+ if(!!adapter.terminalSession!==!!adapter.terminalStatus)throw Error('Interactive resume requires terminalSession and terminalStatus.');
+ if(adapter.searchSessions&&!adapter.inspectSession)throw Error('Session search requires inspectSession.');
  if(adapter.consultMemory&&!adapter.readMemory)throw Error('Isolated consultation requires agent.readMemory().');
  return {...profile,driver:adapter};
 }

@@ -7,6 +7,18 @@ export function customReference(value){
  return value;
 }
 
+const failures={
+ bridge:'Project agent bridge unavailable. Check the integration and its bridge in Settings.',
+ auth:'Sign in to the project agent CLI and try again.',
+ unsupported:'This plugin does not support interactive CLI resume. Update the plugin or choose another agent.',
+ resume:'The CLI could not resume the linked session. Check the session ID and access.',
+ import:'Could not verify the existing session. Check the ID and the project agent sign-in.',
+ executable:'Check the project agent executable path and permissions in Settings.',
+ terminal:'Could not open or focus Terminal. Check macOS Automation permissions.'
+};
+export function agentFailure(reason){
+ return Object.assign(Error(failures[reason]),{code:'AGENT_'+reason.toUpperCase(),status:409});
+}
 export function customClient(profile){
  const {driver,config={settings:{},credentials:{}}}=profile;
  async function invoke(method,request,ms=60000){
@@ -21,13 +33,50 @@ export function customClient(profile){
      abort=()=>{controller.abort();reject(Error());};
      parent.addEventListener('abort',abort,{once:true});
     })]:[]),
-    driver[method](config,{...request,signal:controller.signal})
+    (async()=>{
+     let fresh=config;
+     if(profile.prepare){
+      try{fresh=await profile.prepare();}
+      catch{throw agentFailure('bridge');}
+     }
+     controller.signal.throwIfAborted();
+     const result=await driver[method](structuredClone({settings:fresh.settings,credentials:fresh.credentials}),{...request,signal:controller.signal});
+     if(result?.error&&Object.hasOwn(failures,result.error))throw agentFailure(result.error);
+     return result;
+    })()
    ]);
-  }catch{parent?.throwIfAborted();throw Error('Custom project agent failed during '+method+'. Check the plugin and CLI sign-in.');}
+  }catch(error){parent?.throwIfAborted();
+   for(const reason of Object.keys(failures))if(error?.code==='AGENT_'+reason.toUpperCase())throw agentFailure(reason);
+   throw Object.assign(Error('Custom project agent failed during '+method+'. Check the plugin and CLI sign-in.'),{status:502,code:'AGENT_REQUEST'});}
   finally{clearTimeout(timer);if(abort)parent.removeEventListener('abort',abort);}
  }
  const target=session=>({directory:session.directory,sessionId:customReference(session.reference)});
+ const normalize=value=>{try{return customReference(value);}catch{return '';}};
+ const label=value=>typeof value==='string'?value.replace(/[\x00-\x1f\x7f]/g,' ').slice(0,240):'';
+ const importer=driver.inspectSession?{
+  normalize,
+  async search(query){
+   if(!driver.searchSessions)return [];
+   const rows=await invoke('searchSessions',{query});
+   if(!Array.isArray(rows))throw agentFailure('import');
+   return rows.slice(0,100).map(r=>({id:customReference(r.sessionId),title:label(r.title),updated:label(r.updated)}));
+  },
+  async inspect(sessionId){
+   const r=await invoke('inspectSession',{sessionId:customReference(sessionId)});
+   if(r?.verified!==true||r.sessionId!==sessionId||!normalize(r.identity))throw agentFailure('import');
+   return {identity:r.identity,title:label(r.title),cwd:typeof r.cwd==='string'&&r.cwd.length<=4096&&!/[\x00-\x1f]/.test(r.cwd)?r.cwd:''};
+  }
+ }:null;
+ async function terminalStatus(session){
+  if(!driver.terminalStatus)return null;
+  const r=await invoke('terminalStatus',target(session),10000);
+  if(r?.sessionId!==session.reference||r.directory!==session.directory)throw agentFailure('resume');
+  if(r.running===false)return null;
+  if(r.running!==true||!/^\/dev\/tty[a-zA-Z0-9]+$/.test(r.tty))throw agentFailure('terminal');
+  return r.tty;
+ }
  return {
+  importer,terminalStatus,
   reader(session){
    if(!driver.readMemory)return null;
    const request=target(session);
@@ -75,12 +124,12 @@ export function customClient(profile){
    return customReference((await invoke('createSession',{directory,name}))?.sessionId);
   },
   async open(session,contextFile,fresh,handoff){
-   const request={...target(session),contextFile,fresh,...(handoff?{handoff:true}:{})};
-   const result=await invoke('openSession',request);
-   if(result?.sessionId!==request.sessionId||result.opened!==true)throw Error('The plugin did not confirm opening the requested session.');
+   if(!driver.terminalSession)throw agentFailure('unsupported');
+   const plan=await invoke('terminalSession',{...target(session),contextFile,fresh,handoff});
+   if(plan?.sessionId!==session.reference||plan.directory!==session.directory||plan.interactive!==true)throw agentFailure('resume');
+   return plan;
   },
-  async running(session){return !!driver.isRunning&&!!driver.focusSession&&await invoke('isRunning',target(session),5000)===true;},
-  async focus(session){return !!driver.focusSession&&await invoke('focusSession',target(session),5000)===true;},
+  async running(session){return !!await terminalStatus(session);},
   async ask(session,question){
    if(!driver.checkProgress)throw Error('Progress checks are unavailable for this agent.');
    const request={...target(session),question};

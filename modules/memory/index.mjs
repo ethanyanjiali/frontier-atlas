@@ -356,10 +356,12 @@ export class Memory {
    if(event)job.metrics.mode=event;
    job.promise=this.runTask({role:'consolidation',label:work.flowPolicy?'Dream':work.options.rebuild?'Rebuild memory':
     ['enable','import'].includes(event)?'Build memory':event==='switch'?'Prepare agent handoff':'Update memory',
-    progress:()=>({provider:job.metrics.provider,model:job.model,done:job.done,total:job.total}),
+    progress:()=>({provider:job.metrics.provider,model:job.model,done:job.done,total:job.total,
+     ...(job.metrics.flow?{running:Object.keys(job.metrics.flow.execution||{}).filter(k=>job.metrics.flow.execution[k]==='running')}:{})}),
     subject:id,controller:job.controller,canStop:()=>job.phase!=='save'},()=>this.run(id,data,work,job,source)).catch(async error=>{
     const status=job.controller.signal.aborted?'canceled':'failed';
     const run={...job.metrics,status,done:job.done,total:job.total};
+    if(status==='canceled'&&job.shutdown&&work.flowPolicy)run.interrupted=true;
     if(status==='failed')run.reason=failureReason(error,job.phase);
     const changed=await this.store.change(id,job.version||data.version,d=>{
      record(d,run,status,this.now());
@@ -552,6 +554,6 @@ export class Memory {
   }catch{work.indexResult={failed:true};}
  }
  busy(id){return id===undefined?this.jobs.size>0:this.jobs.has(id);}
- stop(){for(const job of this.jobs.values())job.controller.abort();}
+ stop(){for(const job of this.jobs.values())if(!job.controller.signal.aborted){job.shutdown=true;job.controller.abort();}}
  async close(){this.stop();await this.scheduler?.close();await Promise.allSettled([...this.jobs.values()].map(j=>j.promise));await this.store.queue;}
 }

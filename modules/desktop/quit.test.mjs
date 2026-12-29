@@ -10,3 +10,24 @@ test('busy work can be interrupted for quit/restart and critical transfers canno
 test('quit when finished drains jobs without interruption and coalesces requests',async()=>{
  let active=true,stops=0;const request=createQuitCoordinator({isBusy:async()=>active,onBusy:()=> 'wait',wait:async()=>{active=false;},stop:async({interrupt})=>{assert.equal(interrupt,false);stops++;},quit:()=>{},onError:()=>assert.fail()});const first=request();assert.equal(request(),first);assert.equal(await first,true);assert.equal(stops,1);
 });
+
+test('exit prompt names tasks across graphs and explains the cost of stopping',async()=>{
+ const {quitDetail,dreamQuestion}=await import('./quit.mjs');
+ const {SessionPool}=await import('./session-pool.mjs');
+ const pool=new SessionPool();
+ for(const name of ['AI','Life'])await pool.get(name,async()=>({name,busy:async(agentOnly,describe)=>{
+  assert.equal(agentOnly,false);assert.equal(describe,true);
+  return name==='AI'?[{label:'Planning'}]:[{label:'Dream',subject:'Golf\nproject',running:['existing.assess'],provider:'antigravity'}];
+ }}));
+ const text=quitDetail(await pool.quitWork(),true);
+ assert.match(text,/AI · Planning/);
+ assert.match(text,/Life · Golf project · Dream · Reviewing existing memories · antigravity/);
+ assert.match(text,/unread messages/);
+ assert.match(text,/quota/);
+ const info={name:'Golf',action:'resume',started:1,status:'canceled',safe:true};
+ const prompt=dreamQuestion('Life',info);
+ assert.deepEqual(prompt.buttons,['Decide later','Dismiss','Resume']);
+ assert.equal(prompt.defaultId,0);assert.equal(prompt.cancelId,0);
+ assert.equal(dreamQuestion('Life',{...info,action:'restart'}).buttons.at(-1),'Start again');
+ assert.equal(dreamQuestion('Life',{...info,action:null,safe:false}).buttons.length,2);
+});

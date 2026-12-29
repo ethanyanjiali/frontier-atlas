@@ -65,8 +65,31 @@ export async function scheduleSwitch(config,catalog,provider,model){
     await ledger.change(id,version,d=>{
      d.schedule=adapt(d.schedule);
      if(d.files?.provider===from&&!d.files.disabled)d.files.provider=provider;
-     delete d.lastHints;delete d.resume;delete d.checkpoint;
+     delete d.lastHints;delete d.checkpoint;
+     // Only a complete derived extraction can travel with the unread range.
+     if(!d.resume?.extraction)delete d.resume;
     });
    }
   }};
+}
+
+// Read only machine-local markers. Never open another writer or load shared
+// project histories just to find out which graphs need an acknowledgement.
+export async function pendingDreams(config,catalog,before){
+ const pending=[];
+ for(const graph of catalog.graphs){
+  const directory=join(config,'dreaming',catalog.libraryId,graph.id);
+  const ledger=new Ledger({directory,graphId:graph.id,canWrite:async()=>false});
+  const names=await readdir(directory).catch(()=>[]);
+  for(const name of names){
+   if(!/^[a-f0-9-]{36}\.json$/.test(name))continue;
+   const id=name.slice(0,-5);
+   const local=await ledger.read(id).catch(()=>null);
+   const marker=local?.dreamNotice;
+   if(marker?.id&&marker.started<before)pending.push({graph:graph.id,id,notice:marker.id});
+   else if(!marker&&local?.resume?.id&&local.resume.id!==local.dismissedDream)
+    pending.push({graph:graph.id,id,notice:local.resume.id});
+  }
+ }
+ return pending;
 }

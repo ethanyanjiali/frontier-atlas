@@ -13,7 +13,7 @@ export function importSession(root,{projects,adapters},onDone,project,{startDesk
  root.innerHTML=`
  <fieldset data-pick>
   <label class="import-provider">Agent<select name="provider">
-   ${adapters.map(a=>`<option data-client="${esc(a.id)}" value="${esc(a.id)}" ${a===agent?'selected':''} ${a.capabilities.projectImport?'':'disabled'}>${esc(a.label)}${a.capabilities.projectImport?'':' · Unavailable'}</option>`).join('')}
+   ${adapters.map(a=>`<option data-client="${esc(a.id)}" value="${esc(a.id)}" ${a===agent?'selected':''} ${a.capabilities.projectImport?'':'disabled'}>${esc(a.label)}${a.capabilities.projectImport?'':' · Session import unsupported'}</option>`).join('')}
   </select></label>
   ${prior.length?`<label>Previous conversations<select name="previous"><option value="">Choose a conversation…</option>${prior.map(s=>`<option value="${esc(s.id)}">${esc(s.conversationTitle||s.label)} · ${esc(s.reference.slice(0,8))}${s.detached?' · Unlinked':project.currentSessionId===s.id?' · Primary':''}</option>`).join('')}</select></label>`:''}
   <label data-surface><span></span><select name="surface"></select></label>
@@ -60,7 +60,7 @@ export function importSession(root,{projects,adapters},onDone,project,{startDesk
    showFolder(suggestedFolder);
    list.innerHTML=sessions.map(s=>`<button data-ref="${esc(s.id)}" title="${esc(s.id)}"><strong>${esc(s.title||'Untitled conversation')}</strong><small>${s.surface==='desktop'?'Desktop · ':''}${esc(s.updated?.slice(0,10)||'')}</small></button>`).join('')||'<p class="meta">No matches in the local index. You can still preview an exact session ID.</p>';
    highlight();
-  }catch{if(token===seq)list.textContent='Search unavailable. Paste an exact session ID above.';}
+  }catch(error){if(token===seq)list.textContent=error.message||'Search unavailable. Paste an exact session ID above.';}
  }
  function reset(){
   clearTimeout(timer);seq++;if(previous)previous.value='';

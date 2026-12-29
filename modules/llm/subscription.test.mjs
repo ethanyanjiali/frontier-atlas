@@ -76,3 +76,13 @@ test('Claude Code reports context exhaustion without leaking the diagnostic',asy
  const client=createLlmClient({readConfig:async()=>({provider:'claude-code',model:'fixture'}),providers:{'claude-code':adapter}});
  await assert.rejects(client.generateText({input:'example'}),err=>err.code==='context-length'&&!err.message.includes('private text'));
 });
+
+test('Antigravity reports quota exhaustion without leaking CLI details or misreading successful text',async()=>{
+ const limit='HTTP 429: Individual quota reached. Resets in 3h49m28s. private details';
+ const stream=result=>'{"event":"init","init":{"agent":"atlas-text"}}\n'+JSON.stringify({event:'result',result});
+ const run=async raw=>subscriptionProvider('antigravity',{runner:async()=>raw}).generateText({model:'fixture'},{input:'example'});
+ for(const raw of [limit,stream({status:'ERROR',error:'Individual quota reached.'}),stream({status:'ERROR',error:{code:'RESOURCE_EXHAUSTED'}}),'{"event":"error","error":"HTTP 429"}'])
+  await assert.rejects(run(raw),{code:'subscription-limit',message:'Subscription limit reached.'});
+ await assert.rejects(run(stream({status:'ERROR',error:'offline'})),{code:'provider-unavailable'});
+ assert.equal((await run(stream({status:'SUCCESS',response:limit}))).text,limit);
+});

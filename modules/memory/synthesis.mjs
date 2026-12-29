@@ -48,6 +48,10 @@ function plan(prior,flow,items,defaults,candidates){
   const a=group(p.candidate?p.target:p.id),b=group(p.candidate||p.target);
   if(a===b){a.edges.push(p);continue;}
   if(a.ids.some(id=>b.ids.some(peer=>independent.has(id+'|'+peer)))){p.held='independent';continue;}
+  // Keep a duplicate component publishable even if broader synthesis fails.
+  if(relation==='complementary'&&[...a.edges,...b.edges].some(e=>e.relation==='duplicate')){
+   p.held='duplicateFirst';continue;
+  }
   const ids=a.ids.concat(b.ids),members=ids.map(id=>byId.get(id)),first=members[0];
   if(members.some(c=>!c||protectedIds.has(c.id))){p.held='overlap';continue;}
   if(members.some(c=>c.origin!=='inferred'||c.approvedAt||c.conflict)){p.held='protected';continue;}

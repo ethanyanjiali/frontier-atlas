@@ -5,7 +5,9 @@ import {tmpdir,homedir} from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {createCodexThread} from './codex-thread.mjs';
 import {createAntigravitySession} from './antigravity.mjs';
-import {focusRunningTerminal,runningAgentTerminals} from './terminal-focus.mjs';
+import {agentFailure} from './custom.mjs';
+import {setTimeout as wait} from 'node:timers/promises';
+import {focusTerminalScript,focusRunningTerminal,runningAgentTerminals} from './terminal-focus.mjs';
 
 export const shellQuote=value=>"'"+String(value).replaceAll("'","'\\''")+"'";
 export function terminalCommand({binary,directory,client,reference,contextFile,fresh=false,handoff=false,memory=true,prefixArgs=[]}){
@@ -59,7 +61,7 @@ export function terminalLauncher({custom,readConfig,runner,resolveBinary,session
   const saved=session.contextFile?[session.contextFile]:[];
   return session.pinned?saved:contexts.get(session.client+':'+sessionReference(session))||saved;
  };
- async function executable(client){const config=await readConfig();if(config.provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');if(custom)return null;if(!['codex','claude-code','grok','antigravity'].includes(client))throw Error('Terminal launch is available for Codex, Claude Code, Grok Build and Antigravity.');const binary=profile.executable?await resolveBinary(profile.executable):client==='codex'&&config.codexBinary&&config.codexBinary!=='codex'?config.codexBinary:await resolveBinary(client==='codex'?'codex':client==='grok'?'grok':client==='antigravity'?'agy':'claude');if(!isAbsolute(binary))throw Error('Install '+(client==='codex'?'Codex':client==='grok'?'Grok Build':client==='antigravity'?'Antigravity CLI (agy)':'Claude Code')+' on this Mac first.');try{await access(binary,constants.X_OK);}catch{throw Error('The selected agent executable is unavailable.');}return binary;}
+ async function executable(client){const config=await readConfig();if(config.provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');if(custom){if(!profile.driver.terminalSession)throw agentFailure('unsupported');return null;}if(!['codex','claude-code','grok','antigravity'].includes(client))throw Error('Terminal launch is available for Codex, Claude Code, Grok Build and Antigravity.');const binary=profile.executable?await resolveBinary(profile.executable):client==='codex'&&config.codexBinary&&config.codexBinary!=='codex'?config.codexBinary:await resolveBinary(client==='codex'?'codex':client==='grok'?'grok':client==='antigravity'?'agy':'claude');if(!isAbsolute(binary))throw Error('Install '+(client==='codex'?'Codex':client==='grok'?'Grok Build':client==='antigravity'?'Antigravity CLI (agy)':'Claude Code')+' on this Mac first.');try{await access(binary,constants.X_OK);}catch{throw Error('The selected agent executable is unavailable.');}return binary;}
  return {
   async isRunning(session){
    if(platform!=='darwin'||(await readConfig()).provider==='debug-disabled')return null;
@@ -71,7 +73,13 @@ export function terminalLauncher({custom,readConfig,runner,resolveBinary,session
   async focus(session){
    if((await readConfig()).provider==='debug-disabled')throw Error('Agent launch is disabled in the debug library.');
    if(platform!=='darwin')throw Error('Opening an agent in Terminal currently requires macOS.');
-   if(custom)return custom.focus(session);
+   if(custom){
+    const tty=await custom.terminalStatus(session);
+    if(!tty)return false;
+    const result=await runner('/usr/bin/osascript',['-e',focusTerminalScript,tty],{timeout:15000});
+    if(result.code!==0||result.stdout.trim()!=='focused')throw agentFailure('terminal');
+    return true;
+   }
    const reference=sessionReference(session),key=session.client+':'+reference,opening=starting.get(key);
    if(opening&&now()-opening.at>=5000)starting.delete(key);
    return focusRunningTerminal({client:session.client,reference,...profileIdentity()},runner,{startingTTY:starting.get(key)?.tty,onFound:processes=>{const paths=processes.map(p=>p.contextFile).filter(Boolean);if(paths.length&&!session.pinned)contexts.set(key,paths);}});
@@ -102,7 +110,25 @@ export function terminalLauncher({custom,readConfig,runner,resolveBinary,session
    if(!remembered)await chmod(directory,0o700);
    const contextFile=remembered||join(directory,'CONTEXT.md');let restore;
    try{restore=await replaceContext(contextFile,markdown,contextRoot);
-    if(custom){await custom.open(session,contextFile,fresh,handoff);return {opened:true,contextFile};}
+    if(custom){
+     const {executable,args,directory}=await custom.open(session,contextFile,fresh,handoff);
+     const literal=v=>typeof v==='string'&&v.length<=4096&&!/[\x00-\x1f\x7f]/.test(v);
+     if(directory!==prepared.directory||!literal(directory)||!literal(executable)||!isAbsolute(executable)||
+        !Array.isArray(args)||args.length>64||!args.every(literal)||!args.includes(session.reference))throw agentFailure('executable');
+     try{if(!(await stat(executable)).isFile())throw Error();await access(executable,constants.X_OK);}
+     catch{throw agentFailure('executable');}
+     const command='cd -- '+shellQuote(directory)+' && exec '+[executable,...args].map(shellQuote).join(' ');
+     const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});
+     const tty=result.stdout?.trim();
+     if(result.code!==0||!/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty))throw agentFailure('terminal');
+     for(const delay of [200,400,800,1600,3200]){
+      await wait(delay);
+      const active=await custom.terminalStatus(session);
+      if(active===tty)return {opened:true,contextFile};
+      if(active)break;
+     }
+     throw agentFailure('resume');
+    }
     const command=terminalCommand({...prepared,reference:session.reference,contextFile,fresh,handoff,memory,prefixArgs:profile.args||[]});const result=await runner('/usr/bin/osascript',['-e',openTerminal,command],{timeout:15000});if(result.code!==0)throw Error('Could not open Terminal. Allow Atlas to control Terminal in macOS Automation settings, then retry.');const key=session.client+':'+session.reference;if(!session.pinned)contexts.set(key,[contextFile]);const tty=result.stdout?.trim();if(/^\/dev\/tty[a-zA-Z0-9]+$/.test(tty||''))starting.set(key,{tty,at:now()});return {opened:true,contextFile};}
    catch(error){if(restore)await restore();if(!remembered)await rm(directory,{recursive:true,force:true});throw error;}
   },

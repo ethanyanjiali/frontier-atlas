@@ -7,6 +7,10 @@ import {checkContextLimit,imageData,result} from './api-common.mjs';
 
 const binaries={'claude-code':'claude',antigravity:'agy','grok-build':'grok'};
 const fail=(message,code='provider-unavailable')=>Object.assign(Error(message),{code});
+function checkSubscriptionLimit(detail){
+ if(/rate.limit|usage.limit|quota (?:exceeded|reached|exhausted)|limit reached|\bHTTP[ /]+429\b|\bRESOURCE_EXHAUSTED\b/i.test(detail))
+  throw fail('Subscription limit reached.','subscription-limit');
+}
 function execute(binary,args,{cwd,env,input='',timeout=15000,signal}){
  return new Promise((resolve,reject)=>{
   const child=execFile(binary,args,{cwd,env,timeout,signal,killSignal:'SIGKILL',maxBuffer:16*1024*1024},(err,stdout,stderr)=>{
@@ -18,7 +22,7 @@ function execute(binary,args,{cwd,env,input='',timeout=15000,signal}){
     const data=JSON.parse(stdout);
     if(data?.is_error||data?.error)checkContextLimit(data.error?.message||data.result);
    }catch(error){if(error.code==='context-length')return reject(error);}
-   if(/rate.limit|usage.limit|quota exceeded|limit reached/i.test(stderr+stdout))return reject(fail('Subscription limit reached.','subscription-limit'));
+   try{checkSubscriptionLimit(stderr+'\n'+stdout);}catch(error){return reject(error);}
    reject(fail('Check the installed '+binary+' CLI, its sign-in and the selected model.'));
   });
   child.stdin.on('error',()=>{});child.stdin.end(input);
@@ -106,7 +110,9 @@ export function subscriptionProvider(id,{runner=execute,vision=imageSession,home
      }else if(pictures.length){
       data=raw.trim().split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line)).findLast(event=>event.type==='result');
      }else data=JSON.parse(raw);
-    }catch{throw fail('Unexpected subscription CLI response.');}
+    }catch{checkSubscriptionLimit(raw);throw fail('Unexpected subscription CLI response.');}
+    // Some subscription CLIs exit successfully but report a quota error in the event stream.
+    if(!data||data.is_error||data.error||agy&&data.status!=='SUCCESS')checkSubscriptionLimit(raw);
     if(data?.is_error||data?.error)checkContextLimit(data.error?.message||data.result);
     if(data?.stop_reason==='max_tokens')throw fail('The model reached its output limit.','output-limit');
     if(!data||data.is_error||data.error||agy&&data.status!=='SUCCESS'||data.stopReason==='max_turns')throw fail('Subscription CLI did not complete the request.');

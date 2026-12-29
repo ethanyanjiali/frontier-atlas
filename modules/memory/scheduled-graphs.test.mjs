@@ -59,6 +59,11 @@ test('inactive graphs wait until a calendar slot approaches, while readiness sta
 
 test('a single reviewed provider switch keeps each recurring trigger and unread cursor',async t=>{
  const {catalog,config,projects}=await setup(t);
+ const saved={id:'latest',extraction:{claims:[{id:'validated'}]}};
+ const pending=projects[1];
+ await pending.ledger.change(pending.id,(await pending.ledger.read(pending.id)).version,d=>{
+  d.resume=saved;d.lastHints={rows:['provider-specific']};
+ });
  const plan=await scheduleSwitch(config,catalog,'new','fast');
  assert.equal(plan.count,3);
  const {ledger,id}=projects[1];
@@ -73,7 +78,8 @@ test('a single reviewed provider switch keeps each recurring trigger and unread 
   if(!i)continue;
   assert.equal(data.schedule.model,'fast');
   assert.equal(data.schedule.effort,undefined);
-  assert.equal(data.resume,undefined);
+  assert.deepEqual(data.resume,i===1?saved:undefined);
+  assert.equal(data.lastHints,undefined);
   assert.deepEqual(data.files,i===3?{disabled:true}:{provider:'new',consult:false});
  }
  assert.equal((await scheduleSwitch(config,catalog,'new','fast')).count,0);
@@ -93,4 +99,16 @@ test('a changed project invalidates the entire provider plan before rewriting sh
  await (await scheduleSwitch(config,catalog,'new','fast')).apply();
  assert.equal((await ledger.read(id)).schedule.from.bytes,1291);
  assert.deepEqual((await defaults.read(key)).settings,{provider:'new',model:'fast',threshold:'early',limits:{merge:8}});
+});
+
+test('startup reminders include unopened graphs but exclude work started in this launch',async t=>{
+ const {pendingDreams}=await import('./scheduled-graphs.mjs');
+ const {config,catalog,projects}=await setup(t);
+ for(const [i,{ledger,id}] of projects.entries()){
+  const d=await ledger.read(id);
+  await ledger.change(id,d.version,v=>{v.dreamNotice={id:'run-'+i,started:100+i};});
+ }
+ const notices=await pendingDreams(config,catalog,102);
+ assert.deepEqual(notices.map(n=>n.notice),['run-0','run-1']);
+ assert.equal(notices[0].graph,catalog.graphs[0].id);
 });

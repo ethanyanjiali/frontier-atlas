@@ -43,7 +43,7 @@ export class SessionImport {
   if(input.action!=='preview'&&input.action!=='suggest')throw new HttpError('Invalid import action.');
   const ref=importer.normalize(text(input.reference,2000));
   if(!ref)throw new HttpError('Enter a valid '+adapter.label+' session ID.',400);
-  const meta=await importer.inspect(ref).catch(()=>null);
+  const meta=await importer.inspect(ref).catch(error=>{if(error.code?.startsWith('AGENT_'))throw error;return null;});
   if(!meta)throw new HttpError('Could not verify this '+adapter.label+' session locally. Choose a top-level conversation saved on this device.',404);
   if(desktop&&input.action==='suggest'&&input.switchProject){
    const project=await store.get(input.switchProject);
@@ -66,10 +66,10 @@ export class SessionImport {
   const previous=p?.sessions.find(s=>s.id===p.currentSessionId);
   const copyAvailable=!!(relink&&previous?.reference&&!p.contextRevoked&&previous.id!==existing?.id);
   const saved=await suggestion(existing?.directory);
-  const chosen=saved?{directory:saved}:await sessions.terminal.prepare({client,folderOnly:surface==='desktop',name:p?.name||'the imported conversation',suggestedDirectory:suggestedFolder||await suggestion(previous?.directory)});
+  const chosen=saved?{directory:saved}:await sessions.terminal.prepare({client,folderOnly:surface==='desktop'||!!sessions.customProtocol?.(client),name:p?.name||'the imported conversation',suggestedDirectory:suggestedFolder||await suggestion(previous?.directory)});
   if(!chosen)return {cancelled:true};
   const directory=chosen.directory,reference=ref;
-  const session={...existing,id:existing?.id||randomUUID(),directory,client,reference,label:adapter.label,url:'',createdAt:existing?.createdAt||new Date().toISOString(),launchState:'opened',...(!existing?{imported:true}:{})};
+  const session={...existing,id:existing?.id||randomUUID(),directory,client,reference,label:adapter.label,url:'',createdAt:existing?.createdAt||new Date().toISOString(),...(sessions.customProtocol?.(client)?{}:{launchState:'opened'}),...(!existing?{imported:true}:{})};
   if(['codex','antigravity'].includes(client))session.surface=surface;
   delete session.detached;
   if(client==='claude-code')session.pinned=true;

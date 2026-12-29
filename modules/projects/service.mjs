@@ -155,6 +155,10 @@ export class Projects{
    return result;
   }
   const flow=this.memories.scheduler?.flow;
+  if(flow&&input.action==='dream-notice'){
+   const result=await flow.notice(dreamSource(this,p),input);
+   return result?{...result,name:p.name}:{};
+  }
   if(flow&&input.action==='dream-index-stats')return flow.indexStats(id);
   if(flow&&input.action==='dream-view'){
    const source=dreamSource(this,p,{preview:true});
@@ -561,6 +565,7 @@ export class Projects{
   const context=await this.context(id),connection=await this.bridge.connect(id,connected.id);
   try{
    const opened=await terminal.open(prepared,connected,{markdown:contextMarkdown(context.project,context,connection),fresh:connected.launchState==='prepared',handoff:connected.imported===true&&!connected.contextFile,memory:usesMemory});
+   if(this.sessions.customProtocol?.(client)&&opened?.opened!==true)throw new HttpError('Project agent terminal launch was not confirmed.',409);
    await this.store.change(id,surface?p.version:undefined,d=>{const s=d.sessions.find(s=>s.id===connected.id);if(surface)s.surface=surface;if(connected.launchState==='prepared'||!connected.contextFile)s.readOnlyContext=true;delete d.contextRevoked;if(usesMemory&&terminal.workspaceMemory)s.memoryFolder=true;s.launchState='opened';s.openedAt=new Date().toISOString();if(opened?.contextFile)s.contextFile=opened.contextFile;d.sharedContext=context.entries;d.lastSharedAt=s.openedAt;});
    this.bridge.activate(connection.token);
   }catch(error){this.bridge.tokens.delete(connection.token);throw error;}

@@ -40,3 +40,25 @@ test('Codex forwards explicit high effort rather than the old hard-coded low set
   assert.equal((await provider.generateText({model:'fixture'},{instructions:'Answer',input:'Test',reasoningEffort:'high'})).reasoningEffort,'high');
 });
 test('combined import cleanup allows long output without changing ordinary low-effort timeout',async()=>{const times=[];const provider=codexProvider({models:async()=>[],env:{},runner:async(_binary,args,options)=>{times.push(options.timeout);await writeFile(args[args.indexOf('--output-last-message')+1],'text');return {code:0,stdout:'',stderr:''};}});await provider.generateText({model:'fixture'},{purpose:'import.cleanup',instructions:'Clean',input:'text'});await provider.generateText({model:'fixture'},{purpose:'import.extract',instructions:'Extract',input:'text'});assert.deepEqual(times,[600000,120000]);});
+
+test('Codex counts only final usage, including cached input once',async()=>{
+ const provider=codexProvider({runner:async(binary,args,{onEvent})=>{
+  onEvent({type:'item.completed',usage:{input_tokens:90,output_tokens:80}});
+  onEvent({type:'turn.completed',usage:{input_tokens:100,cached_input_tokens:75,output_tokens:3,private:'excluded'}});
+  await writeFile(args[args.indexOf('--output-last-message')+1],'ok');
+  return {code:0,stdout:'',stderr:''};
+ }});
+ const response=await provider.generateText({model:'fixture'},{input:'test'});
+ assert.deepEqual(response.usage,{input_tokens:100,output_tokens:3});
+});
+
+test('large Codex memory requests have time to finish at low effort',async()=>{
+ const provider=codexProvider({runner:async(binary,args,{timeout})=>{
+  assert.equal(timeout,600000);
+  assert.ok(args.includes('model_reasoning_effort="low"'));
+  await writeFile(args[args.indexOf('--output-last-message')+1],'ok');
+  return {code:0,stdout:'',stderr:''};
+ }});
+ for(const purpose of ['memory.consolidate','memory.investigate','memory.reconcile','memory.rank'])
+  await provider.generateText({model:'fixture'},{purpose,input:'test'});
+});

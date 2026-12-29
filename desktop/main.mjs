@@ -4,7 +4,7 @@ import {graphMove} from '../modules/library/graph-move.mjs';
 import {transferProjects,planProjectMove} from '../modules/projects/transfer.mjs';
 import {planMemoryMove} from '../modules/memory/transfer.mjs';
 import {schedulePollMs} from '../modules/memory/triggers.mjs';
-import {startScheduledGraphs,scheduleSwitch} from '../modules/memory/scheduled-graphs.mjs';
+import {startScheduledGraphs,scheduleSwitch,pendingDreams} from '../modules/memory/scheduled-graphs.mjs';
 import {captureDestination} from '../modules/desktop/capture-destination.mjs';
 import {copyPlainText} from '../modules/desktop/plain-text.mjs';
 import {subscriptionProviders} from '../modules/llm/providers/subscription.mjs';
@@ -21,7 +21,7 @@ import {createRestartPrompt,restartSession,restoredWindows} from '../modules/des
 import {exportLibrary,importLibrary,inspectArchive} from '../modules/library/transfer.mjs';
 import {installCaptureHost,startCaptureBridge} from '../modules/desktop/capture-bridge.mjs';
 import {captureActions} from '../modules/desktop/capture-actions.mjs';
-import {createQuitCoordinator} from '../modules/desktop/quit.mjs';
+import {createQuitCoordinator,quitDetail,dreamQuestion} from '../modules/desktop/quit.mjs';
 import {SessionPool} from '../modules/desktop/session-pool.mjs';
 import {launchBackend} from './backend-host.mjs';
 import {credentialCrypto} from '../modules/desktop/safe-storage.mjs';
@@ -73,6 +73,7 @@ async function boot(){
  settingsStore=new DesktopSettings(app.getPath('userData'),crypto);
  updater=new DesktopUpdater({currentVersion:JSON.parse(await readFile(join(codeRoot,'package.json'),'utf8')).version,platform:process.platform,arch:process.arch,systemVersion:process.getSystemVersion?.()||'0.0.0',cacheDirectory:join(app.getPath('userData'),'Updates'),enabled:async()=>app.isPackaged&&!debugMode&&!(await settingsStore.read()).developer?.enabled});
  installer=nativeInstaller({autoUpdater});
+ const launchedAt=Date.now();
  const initial=await settingsStore.read();nativeTheme.themeSource=['light','dark'].includes(initial.appearance)?initial.appearance:'system';if(initial.developer?.sourceRoot)approvedSources.add(initial.developer.sourceRoot);
  for(const p of initial.plugins||[])approvedPlugins.set(p.manifestFile,p.digest);
  session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
@@ -243,7 +244,12 @@ async function boot(){
 
  app.on('activate',()=>{const owner=currentWindow();owner?.show();owner?.focus();});
  const saveRestartWindows=async()=>{const s=await settingsStore.read();await writeFile(join(settingsStore.directory,'restart-session.json'),JSON.stringify(restartSession(s.library?.path,[...windows].map(w=>({graphId:windowSessions.get(w)?.graphId,route:routeFor(w)})))),{mode:0o600});};
- const requestQuit=createQuitCoordinator({isBusy:busy,canInterrupt:()=>!starting&&!localIntake?.busy()&&!captureJobs&&!transferJobs,onBusy:async({restart,install,canInterrupt})=>{const action=install?'Install update':restart?'Restart':'Quit';const result=await dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:canInterrupt?'Saved messages and completed results will be kept. Stopping interrupts unfinished work, which you can retry after reopening. Unresponsive background processes will close after 10 seconds.':'A capture, startup or library transfer is in progress. Atlas can close automatically when it finishes.',buttons:['Keep running',action+' when finished',...(canInterrupt?['Stop work and '+action.toLowerCase()]:[])],defaultId:0,cancelId:0});return result.response===1?'wait':result.response===2?'stop':'cancel';},stop:async({interrupt=false}={})=>{closing=true;try{updater.cancel();await localIntake?.close();await stopCaptureBridge?.();await pool.close({interrupt});await sidecars.close();supervisor?.stop();}catch(error){closing=false;throw error;}},prepareInstall:saveRestartWindows,relaunch:async()=>{await saveRestartWindows();app.relaunch();},quit:({install}={})=>{quitting=true;if(install)installer.quitAndInstall();else app.quit();},onError:error=>dialog.showErrorBox('Atlas could not close cleanly',error.message)});
+ const requestQuit=createQuitCoordinator({isBusy:busy,canInterrupt:()=>!starting&&!localIntake?.busy()&&!captureJobs&&!transferJobs,onBusy:async({restart,install,canInterrupt})=>{
+  const rows=await pool.quitWork();
+  if(transferJobs)rows.unshift({label:'Library transfer'});
+  else if(starting)rows.unshift({label:'Opening or changing libraries'});
+  if(localIntake?.busy()||captureJobs)rows.unshift({label:'Saving captures'});
+  const action=install?'Install update':restart?'Restart':'Quit';const result=await dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:quitDetail(rows,canInterrupt),buttons:['Keep running',action+' when finished',...(canInterrupt?['Stop work and '+action.toLowerCase()]:[])],defaultId:0,cancelId:0});return result.response===1?'wait':result.response===2?'stop':'cancel';},stop:async({interrupt=false}={})=>{closing=true;try{updater.cancel();await localIntake?.close();await stopCaptureBridge?.();await pool.close({interrupt});await sidecars.close();supervisor?.stop();}catch(error){closing=false;throw error;}},prepareInstall:saveRestartWindows,relaunch:async()=>{await saveRestartWindows();app.relaunch();},quit:({install}={})=>{quitting=true;if(install)installer.quitAndInstall();else app.quit();},onError:error=>dialog.showErrorBox('Atlas could not close cleanly',error.message)});
  const requestRestart=createRestartPrompt({allowBusy:true,isBusy:busy,notifyBusy:()=>dialog.showMessageBox(currentWindow(),{message:'Atlas is still working.',detail:'Wait for active work to finish, then try Restart again.',buttons:['OK']}),confirm:async()=>{const result=await dialog.showMessageBox(currentWindow(),{type:'question',message:'Restart Atlas to load app changes?',detail:'Atlas will reopen your graph windows at their current locations. If work is active, you can wait for it or stop it before restarting.',buttons:['Not now','Restart Atlas'],defaultId:1,cancelId:0});return result.response===1;},requestQuit});
  ipcMain.handle('atlas:request-restart',event=>{trustedApp(event);return requestRestart();});
  app.on('before-quit',event=>{if(quitting)return;event.preventDefault();void requestQuit();});
@@ -255,7 +261,8 @@ async function boot(){
  supervisor.start();
  powerMonitor.on('resume',wakeScheduled);
  powerMonitor.on('on-ac',wakeScheduled);
- void restoreWindows().catch(()=>console.error('Atlas could not restore its windows.'));
+ void restoreWindows().catch(()=>console.error('Atlas could not restore its windows.'))
+  .then(()=>showStoppedDreams(launchedAt)).catch(()=>console.warn('Dream reminders unavailable.'));
  void startIntake().catch(()=>console.error('Atlas could not start local intake.'));
  void startBrowserCapture().catch(()=>console.error('Atlas could not start browser capture.'));
  void updater.start().then(showUpdate).catch(()=>{});
@@ -267,6 +274,37 @@ async function restoreWindows(){
  if(!existing.library)return loadSettings(window);
  const targets=resume.length?resume:[{route:'/',graphId:existing.graphId}];
  await Promise.allSettled(targets.map((target,i)=>restoreWindow(i?createWindow():window,target,existing.library.path)));
+}
+async function showStoppedDreams(before){
+ const saved=await settingsStore.read();
+ if(!saved.library)return;
+ const catalog=await registeredGraphs(saved.library);
+ for(const {graph,id,notice} of await pendingDreams(settingsStore.directory,catalog,before)){
+  if(closing||quitting||starting)return;
+  let chosen=false;
+  try{
+   const runtime=await runtimeFor(graph,catalog.libraryId);
+   const request=async values=>{
+    if(runtime.graphId!==graph||!runtime.origin||closing||quitting)throw Error('Graph unavailable.');
+    const res=await fetch(runtime.origin+'/api/projects/'+id+'/long-term',{method:'POST',redirect:'error',
+     headers:{'X-Atlas-Session':runtime.token,'Content-Type':'application/json'},
+     body:JSON.stringify({action:'dream-notice',notice,...values})});
+    if(!res.ok)throw Error('Dream unavailable.');
+    return res.json();
+   };
+   const info=await request({});
+   if(!info.status||closing||quitting)continue;
+   const {response}=await dialog.showMessageBox(currentWindow(),dreamQuestion(runtime.name,info));
+   const choice=response===1?'dismiss':response===2?info.action:null;
+   if(!choice)continue;
+   chosen=true;
+   const result=await request({choice,version:info.version});
+   if(!result.dismissed&&!result.started)throw Error('Stale Dream.');
+  }catch{
+   if(chosen&&!closing&&!quitting)await dialog.showMessageBox(currentWindow(),{type:'warning',message:'Atlas could not confirm your choice.',detail:'Check Dream Flow for the current run and settings before trying again.'});
+   else console.warn('Could not load a Dream reminder.');
+  }
+ }
 }
 async function startIntake(){
  localIntake=await startLocalIntake({directory:debugMode?join(app.getPath('userData'),'local-intake'):join(homedir(),'Library','Application Support','Atlas'),graphs:async()=>{const saved=await settingsStore.read();return intakeCatalog(saved.library,saved.graphId);},receive:async(graphId,item)=>{
@@ -327,11 +365,14 @@ async function runtimeFor(graphId,libraryId,automatic=!!libraryId){
   report=health.opening(key);stage='Desktop setup';
   const plan=runtimePlan({appRoot:codeRoot,developer:saved.developer,debug:debugMode});
   if(saved.developer?.enabled&&saved.developer.sourceRoot)await inspectSourceFolder(plan.sourceRoot);
-  const prepareProvider=async providerId=>{
-   const plugin=(saved.plugins||[]).find(p=>p.id===providerId);
-   if(!plugin||!(plugin.id===saved.provider||plugin.manifest.capture&&saved.integrationEnabled?.[plugin.id]!==false))throw Error('Provider is not enabled.');
-   if(plugin.manifest.sidecar){const inspected=await inspectPlugin(plugin.manifestFile);if(inspected.digest!==plugin.digest)throw Error('Provider files changed. Approve the plugin again.');await sidecars.ensure({...inspected,id:plugin.id,config:providerConfig({...saved,provider:plugin.id},await settingsStore.secrets()),enabled:saved.sidecarEnabled?.[plugin.id]!==false,saveCredential:(field,value)=>settingsStore.updateCredential(plugin.id,field,value)});}
-   return providerConfig({...saved,provider:providerId},await settingsStore.secrets());
+  const prepareProvider=async (providerId,agent=false)=>{
+   const current=await settingsStore.read();
+   const plugin=(current.plugins||[]).find(p=>p.id===providerId);
+   if(!plugin||!saved.plugins?.some(p=>p.id===providerId&&p.digest===plugin.digest)||
+      !(agent?plugin.manifest.agent&&current.integrationEnabled?.[plugin.id]!==false:plugin.id===current.provider||plugin.manifest.capture&&current.integrationEnabled?.[plugin.id]!==false))throw Error('Provider is not enabled.');
+   if(agent&&plugin.manifest.sidecar&&current.sidecarEnabled?.[plugin.id]===false)throw Error('Project agent bridge disabled.');
+   if(plugin.manifest.sidecar){const inspected=await inspectPlugin(plugin.manifestFile);if(inspected.digest!==plugin.digest)throw Error('Provider files changed. Approve the plugin again.');await sidecars.ensure({...inspected,id:plugin.id,config:providerConfig({...current,provider:plugin.id},await settingsStore.secrets()),enabled:current.sidecarEnabled?.[plugin.id]!==false,saveCredential:(field,value)=>settingsStore.updateCredential(plugin.id,field,value)});}
+   return providerConfig({...current,provider:providerId},await settingsStore.secrets());
   };
   const onPhase=phase=>{stage=phase;report(null,null,{phase});};
   const secrets=await settingsStore.secrets();

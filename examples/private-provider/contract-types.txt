@@ -27,12 +27,14 @@ export interface ProjectAgentConfig {settings:Record<string,string>; credentials
 export interface ProjectAgentRequest {directory:string; signal:AbortSignal}
 export interface ProjectSessionRequest extends ProjectAgentRequest {sessionId:string}
 export interface ProjectAgent {
- createSession(config:ProjectAgentConfig, request:ProjectAgentRequest & {name:string}):Promise<{sessionId:string}>;
- openSession(config:ProjectAgentConfig, request:ProjectSessionRequest & {contextFile:string;fresh:boolean}):Promise<{sessionId:string;opened:true}>;
+ createSession(config:ProjectAgentConfig, request:ProjectAgentRequest & {name:string}):Promise<{sessionId:string}|ProjectAgentFailure>;
+ terminalSession?(config:ProjectAgentConfig, request:ProjectSessionRequest & {contextFile:string;fresh:boolean;handoff:boolean}):Promise<{sessionId:string;directory:string;interactive:true;executable:string;args:string[]}|ProjectAgentFailure>;
+ terminalStatus?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<{sessionId:string;directory:string;running:boolean;tty?:string}|ProjectAgentFailure>;
+ inspectSession?(config:ProjectAgentConfig, request:{sessionId:string;signal:AbortSignal}):Promise<{sessionId:string;verified:true;identity:string;title?:string;cwd?:string}|ProjectAgentFailure>;
+ searchSessions?(config:ProjectAgentConfig, request:{query:string;signal:AbortSignal}):Promise<Array<{sessionId:string;title?:string;updated?:string}>|ProjectAgentFailure>;
  readMemory?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<{sessionId:string;updatedAt:string;complete:true;messages:Array<{role:'user'|'assistant';text:string;at?:string}>}>;
  consultMemory?(config:ProjectAgentConfig, request:ProjectSessionRequest & {question:string}):Promise<{sessionId:string;isolated:true;text:string}>;
  checkProgress?(config:ProjectAgentConfig, request:ProjectSessionRequest & {question:string}):Promise<{sessionId:string;text:string}>;
- isRunning?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<boolean>;
- focusSession?(config:ProjectAgentConfig, request:ProjectSessionRequest):Promise<boolean>;
 }
+export type ProjectAgentFailure={error:'auth'|'bridge'|'executable'|'resume'|'unsupported'|'import'|'terminal'};
 export interface ProjectAgentPlugin {createPlugin(host:{apiVersion:1}):{agent:ProjectAgent}|Promise<{agent:ProjectAgent}>}

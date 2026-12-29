@@ -373,6 +373,9 @@ function completedOutputs(steps,data,{flagged,due,support,human,confirmed,applie
  }else if(selectedWork)for(const id of ['prior','review','older','index','search','peers'])ready.add(id);
  if(f.agent&&f.agent!=='running')ready.add('agent');
  if(!r.nodes&&prepared)for(const id of ['lookup','current'])ready.add(id);
+ for(const [id,m] of Object.entries(f.timings||{})){
+  if(steps[id])steps[id].cost=sum((m.ms/1000).toFixed(1)+' s',m.metered&&m.tokens.toLocaleString()+' reported tokens');
+ }
  const show=(id,summary,detail,routes={})=>{
   if(!published&&!ready.has(id))return;
   const step=steps[id]??={items:[]};
@@ -529,7 +532,7 @@ function completedOutputs(steps,data,{flagged,due,support,human,confirmed,applie
   const separate=joint?.filter(p=>p.relation==='separate').length||0;
   const related=joint?.filter(p=>['duplicate','complementary'].includes(p.relation))||[];
   const held=related.filter(p=>p.held);
-  const breakdown=Object.entries({synthesis:'synthesis withheld',overlap:'overlapping changes',protected:'protected',scope:'scope mismatch',evidence:'earlier evidence rule',citations:'citation limit',text:'text check',independent:'independent group members'}).map(([code,label])=>{
+  const breakdown=Object.entries({synthesis:'synthesis withheld',overlap:'overlapping changes',protected:'protected',scope:'scope mismatch',evidence:'earlier evidence rule',citations:'citation limit',text:'text check',duplicateFirst:'deferred for duplicate merge',independent:'independent group members'}).map(([code,label])=>{
    const n=held.filter(p=>p.held===code).length;
    return n&&n+' '+label;
   });
@@ -850,11 +853,12 @@ function fileInventory(data,f,writable,row,branch){
    const progress=last&&report.status==='stopped'?'Interrupted':round.failed?'Unavailable':
     last&&report.status==='running'?(data.latest.status==='running'?'Running':'Interrupted'):
     round.requests?esc((round.tools||['search']).join(', '))+' · '+amount(round.added,'new excerpt'):'Finished';
-   return '<code>Turn '+(i+1)+' · '+progress+'</code>';
+   const input=Number.isSafeInteger(round.characters)?' · '+amount(round.excerpts,'excerpt')+' · '+number(round.characters)+' input characters':'';
+   return '<code>Turn '+(i+1)+' · '+progress+input+'</code>';
   }).join('');
   const items=report.files.map(file=>'<code>'+esc(fileLabel(file))+'</code>').join('');
   const reads=fileReads(report),requested=branch?branch.ids.length:report.requested;
-  const summary=[report.hints?amount(report.hints,'project agent hint'):'',report.guide?'Checked AGENTS.md':'',reads?amount(reads,'file read'):'',report.findings!=null?amount(report.findings,'research lead'):'',
+  const summary=[report.reusedQuestions&&'Reused evidence for '+amount(report.reusedQuestions,'question'),report.hints?amount(report.hints,'project agent hint'):'',report.guide?'Checked AGENTS.md':'',reads?amount(reads,'file read'):'',report.findings!=null?amount(report.findings,'research lead'):'',
    requested?report.covered+' of '+requested+' checks with file matches':'',report.limited?'Search limit reached':'',report.files.length?amount(report.files.length,'excerpt')+' selected':report.status==='running'?'':'No matching excerpts'].filter(Boolean).join(' · ');
   const log=rounds&&report.status!=='running'?'<details><summary>'+amount(report.rounds.length,'turn')+'</summary>'+rounds+'</details>':rounds;
   return row('lookup',branch?'Research':'Project files',summary,log+(report.files.length>4?'<details><summary>Matched excerpts</summary>'+items+'</details>':items));
@@ -1231,7 +1235,7 @@ function inputPanel(data,steps,id,past){
 }
 function outputPanel(step,past,id){
  const fallback=past?step?.status==='Not reached'?'Waiting':step?.detail||step?.status:'Waiting for run';
- return '<div class="df-outcome"><div class="df-title"><strong>Output</strong>'+outputHelp(id)+'</div><span>'+esc(step?.output||fallback||'No output')+'</span></div>'+
+ return '<div class="df-outcome"><div class="df-title"><strong>Output</strong>'+outputHelp(id)+'</div><span>'+esc([step?.output||fallback||'No output',step?.cost].filter(Boolean).join(' · '))+'</span></div>'+
   Object.entries(step?.routes||{}).filter(([,value])=>value!=='—').map(([id,value])=>'<button type="button" class="df-route" data-route="'+id+'"><span>'+esc(value)+'</span><span>→ '+destination(id)+'</span></button>').join('');
 }
 
@@ -1256,7 +1260,7 @@ function searchGroups(data){
  });
  return groups;
 }
-const holdReasons={unconfirmed:'Retained rule unverified',synthesis:'No verified synthesis',overlap:'Another review or change',protected:'Protected entry',scope:'Different scope',evidence:'Earlier evidence rule',citations:'Citation limit',text:'Text check failed',independent:'Independent group members'};
+const holdReasons={duplicateFirst:'Duplicate merge takes priority',unconfirmed:'Retained rule unverified',synthesis:'No verified synthesis',overlap:'Another review or change',protected:'Protected entry',scope:'Different scope',evidence:'Earlier evidence rule',citations:'Citation limit',text:'Text check failed',independent:'Independent group members'};
 function savedGroups(data,node){
  const {saved,combined,synthesized,compressed}=data.latest.flow,search=node==='peers',existing=node==='existing';
  if(!saved)return [];
@@ -1304,7 +1308,7 @@ function claimGroups(data,id){
   const merged=m.joined&&f.combined?.find(pair=>pair.id===key)?.target;
   const claim=names[key]||names[merged]||(m.action==='duplicate'?names[m.target]:null);
   const compared=id==='merge'?m.ids.filter(k=>f.compared.includes(k)):id==='resolve'&&m.conflicts?m.conflicts:id==='resolve'&&(m.target||claim?.replaces)?[m.target||claim.replaces]:[];
-  const label=id==='extract'?'':merged?'Merged':m.held?'Kept separate · '+(holdReasons[m.held]||'Check failed'):
+  const label=id==='extract'?'':m.invalidLink?'Needs review · Invalid comparison':merged?'Merged':m.held?'Kept separate · '+(holdReasons[m.held]||'Check failed'):
    m.action==='merge'?'Merge proposed':id==='merge'&&f.incomingConflicts?
     m.conflicts?.length?'Possible conflict · To Reconciliation':exact?'Exact duplicate':m.action==='duplicate'?'Semantic duplicate':
     m.action==='add'?'New claim':m.action==='review'?'Needs review':r.status==='running'?'Comparing':'No verdict':
@@ -1509,6 +1513,7 @@ export function config(data,catalog,notes,inline=false){
   select('threshold','Ready after',[['early','6,000 unread characters'],['balanced','12,000 unread characters'],['patient','20,000 unread characters']],current.threshold||'balanced')+
   select('repeat','Repeat',[['daily','Every day'],['weekly','Selected weekdays'],['once','Once']],cal.date?'once':cal.days?'weekly':'daily')+
   '<label>Local time<input name="clock" type="time" required value="'+esc(cal.time||'02:00')+'"></label>'+
+  '<label>Retry until<input name="retryUntil" type="time" required value="'+esc(cal.retryUntil||((cal.time||'02:00')<'05:00'?'05:00':'00:00'))+'"></label>'+
   '<label>Date<input name="day" type="date" required value="'+esc(cal.date||'')+'"></label>'+
   '<div class="df-weekdays" role="group" aria-label="Days of the week">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((day,i)=>
    '<label><input type="checkbox" name="weekday" value="'+i+'" '+((cal.days||[0,6]).includes(i)?'checked':'')+'>'+day+'</label>').join('')+'</div>';
@@ -1599,7 +1604,7 @@ export function mountDream(root,project,writable,onScheduleChange){
   const s=data.settings;
   const mode=field('mode').value,repeat=field('repeat').value;
   const timed=['scheduled','delayed'].includes(mode);
-  for(const id of ['clock','repeat','day']){
+  for(const id of ['clock','retryUntil','repeat','day']){
    const hidden=!timed||id==='day'&&repeat!=='once';
    field(id).disabled=hidden;
    field(id).parentElement.hidden=hidden;
@@ -1616,7 +1621,8 @@ export function mountDream(root,project,writable,onScheduleChange){
    delayed:'Runs at the scheduled time only if readiness has reached 100%.',scheduled:'Runs at the scheduled time with any unread chat.'};
   find('.df-policy').innerHTML=message((!s.enabled||s.restart?'Tracking starts at the current end of chat. ':'')+
     (scheduleEnabled()?help[mode]+' Atlas must be open, on AC power and quiet for 10 minutes. One automatic run per 24 hours.':
-     (enable&&!enable.hidden?help[mode]:'Scheduling will be off after saving.')));
+     (enable&&!enable.hidden?help[mode]:'Scheduling will be off after saving.'))+
+    (timed?' Retry until limits late starts. An earlier time means the next day. Running Dreams can finish.':''));
  }
  function setupFields(){
   if(!field('model'))return;
@@ -2020,7 +2026,8 @@ export function mountDream(root,project,writable,onScheduleChange){
     if(s.restart&&!confirm('Restart from the current end of the chat? Earlier unprocessed messages will require a rebuild.'))return;
     if(!field('clock').disabled){
      if(!field('clock').reportValidity()||!field('day').reportValidity())return;
-     const calendar=options.calendar={time:field('clock').value};
+     const calendar=options.calendar={time:field('clock').value,retryUntil:field('retryUntil').value};
+     if(!calendar.retryUntil||calendar.time===calendar.retryUntil)throw Error('Choose a retry deadline different from the start time.');
      if(field('repeat').value==='once')calendar.date=field('day').value;
      if(field('repeat').value==='weekly'){
       calendar.days=[...panel.querySelectorAll('[name=weekday]:checked')].map(e=>Number(e.value));

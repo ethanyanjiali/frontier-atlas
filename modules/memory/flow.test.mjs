@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {extract} from './dream.mjs';
 import {Memory} from './index.mjs';
 import {hash,manual,claim,revise,rejection} from './claims.mjs';
 import {readiness,pools} from './flow.mjs';
@@ -980,6 +981,25 @@ test('a later page failure does not commit the first page, advance chat or hide 
  assert.equal((await f.scheduler.local.read(f.id)).schedule.from.bytes,100);
 });
 
+test('Consolidation only offers pairs found for that candidate on the current page',async()=>{
+ const known=['a','b','c'].map(key=>claim('fact','Observation '+key,'inferred',[{role:'user',key,revision:'v1'}]));
+ const [a,b,c]=known.map(x=>x.id);
+ const candidates=known.slice(0,2).map((x,i)=>({...x,id:'new'+i}));
+ const assessment={compared:[a,b,c],matches:[{ids:[c,b]},{ids:[a]}],checks:[]};
+ const votes=[];
+ const run=links=>extract({generateText:async({jsonSchema})=>{
+  assert.deepEqual(jsonSchema.properties.links.items.properties.pair.enum,['C1:M2','C2:M1']);
+  return {text:JSON.stringify({changes:[],links})};
+ }},[],known,{items:[]},new AbortController().signal,'fixture',{calls:0,characters:0},'a',known.slice(0,2),undefined,{assessment,candidates,votes});
+ const valid={pair:'C1:M2',action:'complementary'};
+ for(const [bad,id] of [[{pair:'C2:M2'},'new1'],[{candidate:'C1',target:'M1'},'new0'],[{pair:'C1:M3'},'new0']]){
+  await run([valid,{...bad,action:'duplicate'}]);
+  assert.deepEqual(votes.splice(0),[{id:'new0',target:b,action:'complementary'},{id,action:'review',invalidLink:true}]);
+ }
+ await run([valid,{pair:'C2:M1',action:'conflict'}]);
+ assert.deepEqual(votes,[{id:'new0',target:b,action:'complementary'},{id:'new1',target:a,action:'conflict'}]);
+});
+
 test('project claims drive search before assessment and overlapping checks share evidence',async t=>{
  const f=await setup(t);
  f.source.staged=true;
@@ -987,7 +1007,7 @@ test('project claims drive search before assessment and overlapping checks share
  await f.memory.store.change(f.id,null,d=>revise(d,[old],'setup'));
  await f.configure();
  f.add('Verify winter supply before declaring campaign complete.');
- f.response=input=>input.candidates?.length?{changes:[],links:[{candidate:'C1',action:'duplicate',target:'M1'}]}:input.checks?{changes:[],
+ f.response=input=>input.candidates?.length?{changes:[],links:[{pair:'C1:M1',action:'duplicate'}]}:input.checks?{changes:[],
   checks:[{id:'M1',source:'S1',result:'supported',usefulness:'keep'}]}:
   {changes:[{kind:'procedure',text:'Check winter supply before campaign completion',sources:['S1']}]};
  assert.equal((await f.flow.details(f.source)).nextRun.maxCalls,8);
@@ -1332,7 +1352,9 @@ test('a settled investigation stops early without extra searches or retaining ra
  const run=(await f.memory.store.read(f.id)).runs[0];
  assert.equal(run.status,'completed');
  assert.equal(run.calls,4);
- assert.deepEqual(run.flow.investigation.branches.corroboration.rounds,[{requests:0,added:0}]);
+ const rounds=run.flow.investigation.branches.corroboration.rounds;
+ assert.deepEqual(rounds.map(({requests,added})=>({requests,added})),[{requests:0,added:0}]);
+ assert.ok(rounds[0].characters>0);
  assert.ok(f.calls.some(c=>c.purpose==='memory.investigate'));
  assert.doesNotMatch(JSON.stringify(run),/localRadius/);
 });
@@ -2068,7 +2090,7 @@ test('time alone handles a small batch, waits for quiet and AC, and respects an 
  await f.send();await f.settle();assert.equal(f.calls.length,2);
 });
 
-test('a failed scheduled dream leaves the same batch for the next day without an immediate retry',async t=>{
+test('a failed scheduled dream leaves the same batch for the next eligible day after dismissal',async t=>{
  const f=await setup(t);
  f.source.staged=true;
  f.now=new Date(2026,11,1,1).getTime();
@@ -2084,7 +2106,15 @@ test('a failed scheduled dream leaves the same batch for the next day without an
  f.response=()=>({changes:[]});
  await f.tick(3600000);
  assert.equal(f.calls.length,1);
+ const local=await f.scheduler.local.read(f.id);
+ const query={notice:local.dreamNotice.id};
+ const info=await f.flow.notice(f.source,query);
+ assert.equal(info.action,'resume');
  await f.tick(day-3600000);
+ assert.equal(f.calls.length,1);
+ await f.flow.notice(f.source,{...query,version:info.version,choice:'dismiss'});
+ assert.equal(await f.flow.notice(f.source,query),null);
+ await f.tick(300000);
  assert.equal(f.calls.length,2);
  assert.equal((await f.memory.dream(f.id)).latest.status,'completed');
  assert.equal((await f.scheduler.local.read(f.id)).schedule.from.bytes,101);
@@ -2559,7 +2589,7 @@ for(const changed of [false,true])test('the commit checks the pinned chat bounda
  assert.equal((await f.scheduler.local.read(f.id)).schedule.from.bytes,changed?100:102);
 });
 
-for(const corrupt of [false,true])test('failed extraction checkpoint survives a backend restart and rejects edited drafts '+corrupt,async t=>{
+for(const switched of [false,true])for(const corrupt of [false,true])test('failed extraction checkpoint survives a backend restart, provider switch '+switched+', edited draft '+corrupt,async t=>{
  const f=await withFiles(t);
  f.source.staged=true;
  await f.configure();f.add('Private original message about harvest');
@@ -2581,6 +2611,13 @@ for(const corrupt of [false,true])test('failed extraction checkpoint survives a 
  assert.doesNotMatch(JSON.stringify(prev),/Preserve the farm route/);
  if(corrupt)await f.scheduler.local.change(f.id,saved.version,v=>{v.resume.extraction.claims[0].text='Tampered';});
  f.memory.lastDraft.clear();
+ if(switched){
+  f.memory.provider=async()=>'codex';
+  f.memory.generation.models=async()=>({provider:'codex',models:[],defaultModel:'new'});
+  await f.configure({provider:'codex',model:'new',effort:null,switchFrom:'fixture'});
+  const prompt=await f.flow.notice(f.source,{notice:saved.dreamNotice.id});
+  assert.equal(prompt.provider,'codex');assert.equal(prompt.action,'resume');
+ }
  fail=false;f.add('Later chat');
  const details=await f.flow.details(f.source);
  assert.doesNotMatch(JSON.stringify(details),/Preserve the farm route|Tampered/);
@@ -3407,10 +3444,10 @@ test('a document correction can retain the instruction without certifying report
  }
 });
 
-test('a cold scheduler recovering six hours after the slot consumes eligible work exactly once',async t=>{
+test('an explicit late deadline allows a cold scheduler to catch up exactly once',async t=>{
  const f=await setup(t);
  f.now=new Date(2026,11,29,1,30).getTime();
- await f.configure({mode:'delayed',calendar:{time:'02:00'},threshold:'early'});
+ await f.configure({mode:'delayed',calendar:{time:'02:00',retryUntil:'09:00'},threshold:'early'});
  f.add('x'.repeat(6300));
  f.now=new Date(2026,11,29,8,0).getTime();
  const restart=()=>new f.scheduler.constructor({directory:f.scheduler.local.directory,graphId:'independent',
@@ -3421,4 +3458,180 @@ test('a cold scheduler recovering six hours after the slot consumes eligible wor
  assert.equal((await f.memory.dream(f.id)).latest.flow.trigger,'delayed');
  await restart().tick(async()=>f.source);
  assert.equal(f.calls.length,1);
+});
+
+test('overnight catch-up ends at five, with no provider call or cursor advance',async t=>{
+ const f=await setup(t);
+ f.now=new Date(2026,11,29,1).getTime();
+ await f.configure({mode:'scheduled',calendar:{time:'02:00'}});
+ f.add('An unread decision');
+ await f.tick(4*3600000);
+ assert.equal(f.calls.length,0);
+ const state=await f.scheduler.local.read(f.id);
+ assert.equal(state.schedule.from.bytes,100);
+ assert.equal((await f.flow.details(f.source)).nextSlot,new Date(2026,11,30,2).getTime());
+ await f.send();await f.settle();
+ assert.equal(f.calls.length,1);
+});
+test('an overnight window belongs to the selected start day and expires exactly at its deadline',async t=>{
+ const f=await setup(t);
+ f.now=new Date(2026,11,29,20).getTime();
+ const config=calendar=>f.configure({mode:'scheduled',calendar});
+ await assert.rejects(config({time:'23:00',retryUntil:'23:00'}),/deadline/);
+ await assert.rejects(config({time:'23:00',retryUntil:'27:99'}),/deadline/);
+ await config({time:'23:00',date:'2026-12-29',retryUntil:'03:45'});
+ f.add('An unread decision');
+ f.now=new Date(2026,11,30,3,44).getTime();
+ assert.equal((await f.flow.details(f.source)).nextSlot,new Date(2026,11,29,23).getTime());
+ await f.tick(60000);
+ assert.equal((await f.flow.details(f.source)).nextSlot,undefined);
+ assert.equal(f.calls.length,0);
+});
+test('shutdown retains an explicit decision and one pinned, resumable extraction',async t=>{
+ const f=await savedFixture(t,[lossRule]);
+ const gate=Promise.withResolvers(),started=Promise.withResolvers();
+ const generate=f.memory.generation.generateText;
+ let extracts=0;
+ f.response=input=>{
+  if(input.candidates)return {changes:[],links:[],checks:input.checks?.map(id=>({id,result:'unresolved',sources:[],usefulness:'keep'}))};
+  extracts++;
+  return {changes:[{kind:'decision',text:rationale,sources:['S1']}]};
+ };
+ f.memory.generation.generateText=async req=>{
+  if(JSON.parse(req.input).candidates?.length){started.resolve();await gate.promise;}
+  return generate(req);
+ };
+ f.add(lossRule);
+ await f.send();
+ await Promise.race([started.promise,f.settle()]);
+ f.memory.stop();gate.resolve();await f.settle();
+ const local=await f.scheduler.local.read(f.id);
+ assert.equal(local.dreamNotice.status,'canceled');
+ const query={notice:local.dreamNotice.id};
+ const info=await f.flow.notice(f.source,query);
+ assert.equal(info.action,'resume');
+ await assert.rejects(f.flow.notice(f.source,{...query,choice:'resume',version:'old'}),/changed/);
+ const answer=await f.flow.notice(f.source,{...query,choice:'resume',version:info.version});
+ assert.ok(answer.started);
+ await f.settle();
+ const r=(await f.memory.store.read(f.id)).runs[0];
+ assert.equal(r.status,'completed');
+ assert.equal(r.flow.extraction.restored,true);
+ assert.equal(extracts,1);
+ assert.equal((await f.scheduler.local.read(f.id)).dreamNotice,undefined);
+ assert.equal(await f.flow.notice(f.source,query),null);
+});
+test('a malformed pair cannot invalidate other claims or rewrite a saved entry',async t=>{
+ const f=await savedFixture(t,[lossRule]);
+ f.response=input=>input.candidates?{changes:[],links:input.candidates.length?[{pair:'C1:M1',action:'duplicate'},{pair:'C1:M999',action:'complementary'}]:[],
+  checks:input.checks?.map(id=>({id,result:'unresolved',sources:[],usefulness:'keep'}))}:
+  {changes:[{kind:'preference',text:rationale,sources:['S1']}]};
+ f.add(lossRule);
+ await f.send();await f.settle();
+ const d=await f.memory.store.read(f.id),r=d.runs[0];
+ assert.equal(r.status,'completed');
+ assert.equal(r.flow.matches[0].invalidLink,true);
+ assert.equal(r.flow.matches[0].action,'review');
+ assert.equal(r.replacements,0);
+ assert.ok(d.revisions.at(-1).claims.some(c=>c.text===lossRule));
+});
+
+test('an abandoned reservation needs acknowledgement and dismissal never consumes unread messages',async t=>{
+ const f=await setup(t);await f.configure({mode:'automatic'});f.add('More history. '.repeat(1200));
+ const ledger=f.scheduler.local,d=await ledger.read(f.id);
+ await ledger.change(f.id,d.version,v=>{
+  v.schedule.inFlight=true;
+  v.dreamNotice={id:'stopped',provider:'fixture',version:null,status:'running'};
+ });
+ const info=await f.flow.notice(f.source,{notice:'stopped'});
+ assert.equal(info.action,'restart');
+ await f.tick(600000);
+ assert.equal(f.calls.length,0);
+ assert.deepEqual(await f.flow.notice(f.source,{notice:'stopped',version:info.version,choice:'dismiss'}),{dismissed:true});
+ const after=await ledger.read(f.id);
+ assert.equal(after.schedule.inFlight,undefined);
+ assert.deepEqual(after.schedule.from,d.schedule.from);
+ assert.equal(after.dreamNotice,undefined);
+ assert.equal(f.calls.length,0);
+});
+
+test('long research keeps new, requested and cited excerpts and preserves handles for every question',async()=>{
+ const {researchWindow}=await import('./investigation.mjs');
+ const entries=Array.from({length:100},(_,i)=>({ref:'E'+(i+1),for:[i===3?'Q2':'Q1'],text:'x'.repeat(1000)}));
+ const first=researchWindow(entries,new Set(entries.map(e=>e.ref)),new Set());
+ assert.deepEqual(first,entries);
+ const next=researchWindow(entries,new Set(['E2','E100']),new Set(['E1']));
+ assert.ok(next.length<20);
+ assert.deepEqual(next.slice(0,3).map(e=>e.ref),['E1','E2','E4']);
+ assert.equal(next.at(-1).ref,'E100');
+ assert.equal(entries.length,100);
+});
+
+test('a workspace quota failure stops before assessment and leaves unread input resumable',async t=>{
+ const f=await withFiles(t);
+ f.source.staged=true;
+ f.source.workspace.search=async()=>assert.fail('no more research after quota');
+ await f.enable();await f.configure();f.add('Explore routing.');
+ f.response=input=>{
+  if(input.questions)throw Object.assign(Error('private diagnostic'),{code:'subscription-limit'});
+  if(input.checks?.length)assert.fail('assessment must wait for research');
+  return {changes:[]};
+ };
+ await f.send();await f.settle();
+ const run=(await f.memory.store.read(f.id)).runs[0],local=await f.scheduler.local.read(f.id);
+ assert.equal(run.reason,'quota');assert.equal(local.schedule.from.bytes,100);
+ assert.equal(local.resume.id,run.id);
+ assert.doesNotMatch(JSON.stringify(run),/private diagnostic/);
+});
+
+test('duplicate synthesis stays independent of a related expansion and reports step usage',async t=>{
+ const f=await savedFixture(t,['Check warehouse inventory at dispatch.','Check warehouse inventory upon delivery.']);
+ const incoming='At dispatch, check warehouse inventory.';
+ f.response=input=>input.candidates?{changes:[],links:[
+  {candidate:'C1',target:'M1',action:'duplicate'},
+  {candidate:'C1',target:'M2',action:'complementary'}
+ ]}:{changes:[{kind:'decision',text:incoming,sources:['S1']}]};
+ f.consolidate=input=>relationships(input,'separate');
+ f.write=g=>{assert.equal(g.originals.length,2);return 'Verify warehouse inventory at dispatch.';};
+ const data=await f.play(incoming),run=data.runs[0];
+ assert.equal(run.status,'completed');
+ assert.equal(data.revisions.at(-1).claims.length,2);
+ assert.equal(run.flow.matches[0].links.find(e=>e.relation==='complementary').held,'duplicateFirst');
+ assert.equal(run.flow.timings.extract.tokens,144);
+ assert.equal(Object.values(run.flow.timings).reduce((n,s)=>n+s.tokens,0),run.tokens);
+});
+
+test('unanswered historical review waits for relevant chat or changed file evidence before research',async t=>{
+ const f=await withFiles(t);
+ f.source.staged=true;
+ f.source.workspace.search=async()=>({files:[]});
+ await f.memory.store.change(f.id,(await f.memory.store.read(f.id)).version,d=>revise(d,[f.claims[0]],'one'));
+ f.response=input=>input.questions?{actions:[],findings:[]}:{changes:[],checks:input.checks?.map(id=>({id,result:'unresolved',gap:'history',sources:[],usefulness:'keep',related:''}))};
+ await f.configure();await f.enable();
+ for(const [message,count] of [['Some news',1],['Unrelated note',1],['Harvest routing benchmark record',2],['Changed file',3]]){
+  if(count===3)f.text+='\nBenchmark execution result';
+  f.add(message);await f.send();await f.settle();
+  const {latest}=await f.memory.dream(f.id);
+  assert.equal(latest.status,'completed');
+  assert.equal(f.calls.filter(c=>c.purpose==='memory.investigate').length,count,message);
+ }
+});
+
+test('downstream research reuses the cited excerpt without repeating the entire initial scan',async()=>{
+ const {workspaceFor}=await import('./dream-workspace.mjs');
+ const inputs=[],prior=[{id:'a',kind:'fact',text:'Release tooling'}];
+ const run={calls:0,characters:0,flow:{corroboration:['a'],forgetting:[],saved:{candidates:[],pairs:[],selected:0}}};
+ const work={depth:1,search:assert.fail,investigate:async()=>({status:'matched',files:['extra','relevant'].map(path=>({path,start:1,end:2,targets:['a']}))})};
+ const verify=async()=>{};
+ const open=async({files})=>files.map(({path,targets})=>({targets,key:path,text:path,revision:path}));
+ const ws=workspaceFor({run,work,prior,open,verify});
+ const generation={generateText:async req=>{
+  const input=JSON.parse(req.input);inputs.push(input.currentState.workspace);
+  return {text:JSON.stringify({actions:[],findings:[{check:'Q1',summary:'Relevant',refs:[input.currentState.workspace.find(x=>x.text==='relevant').ref]}]})};
+ }};
+ for(const branch of ['corroboration','consolidation']){
+  await ws.research(branch,['a'],{state:{notes:[]},candidates:[]},{generation,signal:new AbortController().signal,run,verify});
+ }
+ assert.deepEqual(inputs.map(list=>list.map(e=>e.text)),[['extra','relevant'],['relevant']]);
+ assert.equal(ws.snapshot().rows.length,2);
 });

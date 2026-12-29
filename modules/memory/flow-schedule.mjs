@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {legacyPages,validateExtractionTokens,extractionSize} from './extraction.mjs';
 import {resumable} from './dream-resume.mjs';
 import {execute} from './pipeline.mjs';
@@ -254,7 +255,7 @@ export class FlowSchedule{
    if(input.extractionTokens!==undefined)d.extractionTokens=size;
    if(local.linkedView)this.savePosition(d);
    delete d.stoppedLink;
-   if(local.linkedView||!resume||switching||notes!==old?.notes)delete d.resume;
+   if(local.linkedView||!resume||switching&&!d.resume?.extraction||notes!==old?.notes)delete d.resume;
    d.schedule={...settings,mode:input.mode,flow:true,inherit:input.inherit===true,from,
     ...(calendar?{calendar,afterSlot}:{}),...(paused?{paused}:{}),
     ...(resume&&old.continuation?{continuation:old.continuation}:{}),
@@ -455,7 +456,7 @@ export class FlowSchedule{
    try{activity=await source.activity(schedule?.from);}catch{/* details reports unavailable sources */}
   }
   const defaults=schedule?.inherit?(await this.choices()).defaultsVersion:null;
-  // A missed calendar check can expire at midnight without any new chat.
+  // A missed calendar check can expire at the deadline without any new chat.
   const nextSlot=schedule&&slot(schedule,this.now());
   return hash([version,defaults,await this.memory.provider(),source.identity,busy,activity?.identity,activity?.bytes,activity?.modifiedAt,source.threadState,nextSlot]);
  }
@@ -504,11 +505,47 @@ export class FlowSchedule{
   job.controller.abort();
   return {stopping:true};
  }
- async dispatch(source,manual){
+ // An attempt marker and the reservation share a single local write. Only
+ // the graph writer can acknowledge it. Never release an uncertain write
+ // when the project ledger has changed since the original reservation.
+ async notice(source,input){
+  const id=source.id,local=await this.local.read(id);
+  if(!input.notice||this.pending.has(id)||this.memory.busy(id))return null;
+  const data=await this.memory.store.read(id),last=data.runs?.[0];
+  let n=local.dreamNotice;
+  // Upgrade an existing tracked failure only when both receipts agree.
+  if(!n&&last?.status==='failed'&&last.id===local.resume?.id&&last.id!==local.dismissedDream&&
+     local.resume.version===data.version&&!local.schedule?.inFlight){
+   n={id:last.id,run:last.id,started:last.started,status:last.status,provider:last.provider};
+  }
+  if(!n||n.id!==input.notice)return null;
+  const interrupted=n.status==='running';
+  const safe=!interrupted||n.version===data.version;
+  const provider=await this.memory.provider();
+  const ready=safe&&source.available&&!source.projectPaused&&!n.replay&&
+   (local.schedule?.provider||n.provider)===provider&&(!local.schedule||same(local.schedule.identity,source.identity));
+  const resume=!interrupted&&local.resume?.id===n.run&&local.resume?.version===data.version;
+  const action=ready?(resume?'resume':'restart'):null;
+  if(!input.choice)return {version:local.version,provider:ready?provider:n.provider,started:n.started,status:n.status,action,safe};
+  if(input.version!==local.version)throw stale();
+  if(input.choice==='dismiss'){
+   await this.local.change(id,local.version,v=>{
+    if(interrupted&&safe&&v.schedule)delete v.schedule.inFlight;
+    v.dismissedDream=n.run||n.id;
+    delete v.dreamNotice;
+   });
+   return {dismissed:true};
+  }
+  if(action!==input.choice)throw stale();
+  if(interrupted&&local.schedule)delete local.schedule.inFlight;
+  const {key}=await this.manualPlan(source,local,!!local.schedule);
+  return this.dispatch(source,{key,unreadOnly:!!local.schedule,...(resume?{resume:n.run}:{})},local);
+ }
+ async dispatch(source,manual,acknowledged){
   const id=source.id;
   if(this.owner.stopped)throw stale();
   if(this.pending.has(id)||this.memory.busy(id))throw new HttpError('This project is updating. Wait for it to finish and try again.',409);
-  let local=await this.local.read(id);
+  let local=acknowledged||await this.local.read(id);
   if(!manual?.rerun)local=await this.linkedView(source,local);
   if(!manual&&automaticNext(local,this.now()))return 'Automatic dream limit reached.';
   let info=manual?.rerun===true?await this.replayPlan(source,local):manual?await this.manualPlan(source,local,manual.unreadOnly===true):await this.assess(source,local,true);
@@ -527,6 +564,7 @@ export class FlowSchedule{
    info.work.resume=failed;
   }
   const {pressure,reason,data,policy,to,work,once}=info;
+  const requestedSlot=!manual&&slot(policy,this.now());
   const ready=automaticTrigger(policy,pressure,this.now());
   if(!manual&&(!ready||info.recent||reason))return reason||'Waiting for the trigger.';
   if(reason||(!once&&!pressure)||manual&&manual.key!==info.key)throw new HttpError(reason||'Dream inputs changed. Refresh Dream Flow before running.',409);
@@ -563,6 +601,9 @@ export class FlowSchedule{
    work.web={read:this.memory.readPublic,links:source.publicLinks,search:this.memory.searchPublic,project:source.publisherContext};
   }
   const now=this.now();
+  // A slow source or another project's run may span the cutoff. Recheck
+  // immediately before reservation, never interrupt work already dispatched.
+  if(!manual&&timed(policy.mode)&&slot(policy,now)!==requestedSlot)return 'Scheduled start window closed.';
   const reserved=await this.local.change(id,local.version,v=>{
    if(files){v.files=files;delete v.lastHints;}
    if(local.linkedView){
@@ -574,6 +615,8 @@ export class FlowSchedule{
     v.calls=[now];
     if(timed(policy.mode))v.schedule.afterSlot=now;
    }
+   delete v.dismissedDream;
+   v.dreamNotice={id:randomUUID(),status:'running',started:now,version:data.version,provider:policy.provider,replay:!!work.replays};
    if(!once)v.schedule.inFlight=true;
   });
   work.checkpoint=checkpoint(data,work);
@@ -616,9 +659,12 @@ export class FlowSchedule{
   const saved=await this.memory.store.read(id);
   if(runId&&saved.runs?.[0]?.id===runId&&['canceled','failed'].includes(saved.runs[0].status)){
    if(!work.staged&&saved.runs[0].status==='failed'&&saved.runs[0].reason!=='source')throw stale();
-   if(reserved.schedule?.inFlight)await this.local.change(id,reserved.version,v=>{
+   await this.local.change(id,reserved.version,v=>{
+    const last=saved.runs[0];
+    Object.assign(v.dreamNotice,{status:last.status,run:runId});
+    if(!reserved.schedule?.inFlight)return;
     delete v.schedule.inFlight;
-    if(work.staged&&saved.runs[0].status==='failed'){
+    if(work.staged&&(last.status==='failed'||last.interrupted)){
      v.resume={id:runId,version:saved.version,from:hash(v.schedule.from),to,whole:!!work.options.range.whole,batch:work.checkpoint.batch};
      if(work.extractionDraft&&saved.runs[0].reason!=='access')v.resume.extraction=work.extractionDraft;
     }else delete v.resume;
@@ -630,6 +676,7 @@ export class FlowSchedule{
   if(this.memory.errors.has(id))throw stale();
   if(!runId||saved.revisions.at(-1)?.id!==work.publishedHead||saved.runs?.[0]?.id!==runId||saved.runs[0].status!=='completed')throw stale();
   const completed=await this.local.change(id,reserved.version,v=>{
+   delete v.dreamNotice;
    delete v.resume;
    if(work.hintRows)v.lastHints={id:runId,rows:work.hintRows};
    else delete v.lastHints;
@@ -670,6 +717,7 @@ export class FlowSchedule{
   return 'Dream completed.';
  }
  async scan(source,local){
+  if(local.dreamNotice&&!this.pending.has(source.id))return 'Previous Dream stopped. Review it before running again.';
   if(source.projectPaused)return 'Project paused.';
   const policy=local.schedule;
   const when=slot(policy,this.now());

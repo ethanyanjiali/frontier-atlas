@@ -26,6 +26,18 @@ export class SessionPool{
  }
  async all(){return (await Promise.allSettled(this.entries.values())).filter(x=>x.status==='fulfilled').map(x=>x.value);}
  async busy(){return this.entries.size!==this.ready.size||(await Promise.all([...this.ready.values()].map(s=>s.busy()))).some(Boolean);}
+ // A quit prompt must also cover graphs without an open window.
+ async quitWork(){
+  const opening=this.entries.size-this.ready.size;
+  const groups=await Promise.all([...this.ready.values()].map(async session=>{
+   const graph=session.name||'Graph';
+   const rows=await session.busy(false,true).catch(()=>true);
+   if(!Array.isArray(rows))return rows?[{graph,label:'Work details unavailable'}]:[];
+   return rows.map(row=>({...row,graph}));
+  }));
+  if(opening)groups.push([{label:opening===1?'Opening a graph':'Opening '+opening+' graphs'}]);
+  return groups.flat();
+ }
  async remove(key,options){const pending=this.entries.get(key);if(!pending)return;const session=await pending.catch(()=>null);if(session)await session.stop(options);if(this.entries.get(key)===pending){this.entries.delete(key);this.ready.delete(key);}}
  async close(options){await Promise.all([...this.entries.keys()].map(key=>this.remove(key,options)));}
 }

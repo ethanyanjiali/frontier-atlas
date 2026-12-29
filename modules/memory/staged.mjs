@@ -1,3 +1,5 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {meter} from './activity.mjs';
 import {reviewDocuments} from './document-review.mjs';
 import {preparePublishers} from './discovery.mjs';
 import {publisherList} from './publishers.mjs';
@@ -10,7 +12,8 @@ import {searchClaims,searchSaved} from './vector-index.mjs';
 import {rankProject,rankSaved} from './ranking.mjs';
 import {consolidateSaved,screenSaved,reconcileSaved,resolveConflicts,pairMembers} from './reconcile.mjs';
 import {joinEvidence} from './investigation.mjs';
-import {selectWork,pageSize} from './flow.mjs';
+import {words} from './retrieval.mjs';
+import {effectiveRuns,selectWork,pageSize} from './flow.mjs';
 import {filterChecks,consolidate} from './operations.mjs';
 import {synthesize} from './synthesis.mjs';
 import {extract} from './dream.mjs';
@@ -93,13 +96,20 @@ async function assess(known,rows,view,context,options){
 }
 
 export async function stagedBatch(params){
- const {data,stage,prior,work,job,provider,generation,index,adapter,rankingModel,verify,signal,now}=params;
+ const {data,stage,prior,work,job,provider,generation:base,index,adapter,rankingModel,verify,signal,now}=params;
  // Resume with the original fragment boundaries, even after a settings change.
  const previous=work.resume?.flow.extraction;
  const target=previous?previous.target:work.extractionTarget;
  const batch=fitEvidence(params.batch,target);
  const run=job.metrics,flow=run.flow;
  const execution=flow.execution={};
+ const timings=flow.timings={},activeStep=new AsyncLocalStorage();
+ const generation={async generateText(request){
+  const stats=activeStep.getStore();
+  const response=await base.generateText(request);
+  if(stats)meter(stats,response);
+  return response;
+ }};
  if(work.remaining)flow.queue={remaining:work.remaining,more:!!work.more};
  flow.staged=true;flow.page=1;flow.encoder=adapter.id;
  const state={notes:work.baseline||[]},edits=new Map();
@@ -109,6 +119,10 @@ export async function stagedBatch(params){
  const checks=selectWork(data,[],new Set(),flow,now);
  work.corrections=new Map();
  work.documentPlans=job.documentPlans=new Map();
+ // Compare local evidence before spending another model turn on past events.
+ const last=new Map(),waiting=new Set(),history=new Set(),seeds=new Map();
+ for(const r of effectiveRuns(data))for(const o of r.flow.outcomes||[])if(!last.has(o.id))last.set(o.id,o);
+ for(const c of checks)if(last.get(c.id)?.reason==='history')history.add(c.id);
  const workspace=workspaceFor({...params,run});
  const options=scope=>({signal:scope,run,generation,provider,model:job.model,prior,
   resume:work.resume?.flow,
@@ -125,7 +139,7 @@ export async function stagedBatch(params){
    forgetting:flow.forgetting.filter(k=>ids.includes(k)),compared:[],reconcile:[],outcomes:[]};
   const rows=batch.concat(part.rows);
   const candidates=checks.filter(c=>ids.includes(c.id));
-  const facts=prior.filter(c=>ids.includes(c.id)&&c.kind==='fact'&&c.origin==='inferred'&&!c.approvedAt&&!c.conflict&&!c.needsOwner);
+  const facts=prior.filter(c=>!history.has(c.id)&&ids.includes(c.id)&&c.kind==='fact'&&c.origin==='inferred'&&!c.approvedAt&&!c.conflict&&!c.needsOwner);
   const report={ids:facts.map(c=>c.id),sources:[]};
   let references=[];
   if(web&&facts.length){
@@ -157,8 +171,8 @@ export async function stagedBatch(params){
  const overlap=flow.corroboration.some(id=>flow.forgetting.includes(id));
  function reviewer(branch,input){
   return async (ports,scope)=>{
-   const ids=ports[input],current=ports.current;
-   const part=await workspace.research(branch,ids,current,options(scope));
+   const ids=ports[input].filter(id=>!waiting.has(id)),current=ports.current;
+   const part=await workspace.research(branch,ids,{...current,history},options(scope));
    // One shared verdict for overlapping evidence. Disjoint queues can
    // finish independently even if one investigator takes several turns.
    const verdicts=overlap?null:await review(ids,current,part,scope,ports.publishers);
@@ -181,10 +195,26 @@ export async function stagedBatch(params){
   older:()=>flow.forgetting,
   agent:async (ports,scope)=>{
    const leads=workspace.leadsFor([...new Set([...ports.review,...ports.older])]);
-   await workspace.consult(leads,scope,ports);
+   await workspace.consult(leads.filter(c=>!history.has(c.id)),scope,ports);
    return {...workspace,leads};
   },
-  lookup:({agent},scope)=>agent.prepare(agent.leads,scope),
+  lookup:async({agent},scope)=>{
+   const initial=await agent.prepare(agent.leads,scope);
+   waiting.clear();seeds.clear();
+   if(!flow.partial&&!flow.omittedImages&&!flow.investigation.limited){
+    const terms=history.size?batch.map(row=>words(row.text)):[];
+    for(const c of checks){
+     const rows=initial.rows.filter(r=>r.targets.includes(c.id));
+     const key=hash([c.kind,c.text,work.access,work.depth,rows.map(r=>[r.key,r.revision,hash(r.text)])]);
+     seeds.set(c.id,key);
+     if(!flow.replays&&history.has(c.id)&&last.get(c.id).historySeed===key&&!flow.forgetting.includes(c.id)){
+      const tokens=[...words(c.text)];
+      if(!terms.some(set=>tokens.filter(w=>set.has(w)).length>=Math.min(2,tokens.length)))waiting.add(c.id);
+     }
+    }
+   }
+   return initial;
+  },
   index:async (_,scope)=>{
    if(!adapter.encode||!prior.length)return new Map();
    const check=options(scope).verify;
@@ -199,8 +229,11 @@ export async function stagedBatch(params){
    // A provider may need smaller requests. Keep this one operation and
    // join its chronological, independently cited outputs before search.
    const receipt=draft=>hash([work.preview.key,work.flowPolicy.effort,flow.limits.extract,draft]);
+   const portable=draft=>hash([work.extractionKey,flow.limits.extract,draft]);
    const recovered=work.resumeExtraction;
-   if(recovered&&work.resume?.flow.extraction?.receipt===receipt(recovered)){
+   const previousReceipt=work.resume?.flow.extraction;
+   if(recovered&&(previousReceipt?.receipt===receipt(recovered)||
+      work.extractionKey&&previousReceipt?.scopeReceipt===portable(recovered))){
     scope.throwIfAborted();
     const {claims,overview,skipped,duplicates}=recovered;
     job.candidates=claims;
@@ -243,6 +276,7 @@ export async function stagedBatch(params){
    // the exact input, model and policy before any downstream decisions.
    work.extractionDraft=structuredClone({claims:candidates,overview:job.overview,skipped:run.skipped,duplicates:run.duplicates});
    progress.receipt=receipt(work.extractionDraft);
+   if(work.extractionKey)progress.scopeReceipt=portable(work.extractionDraft);
    job.candidates=candidates;
    flow.claimIds=candidates.map(c=>c.id);
    flow.extracted=candidates.length;
@@ -290,6 +324,11 @@ export async function stagedBatch(params){
    const direct=[],disputed=[];
    for(const [i,candidate] of candidates.entries()){
     const m=flow.matches[i],{action,target,relation,links}=plans[i];
+    if(votes.some(v=>v.id===candidate.id&&v.invalidLink)){
+     m.action='review';m.invalidLink=true;
+     direct.push({...candidate,conflict:true});
+     continue;
+    }
     const conflicts=[...new Set(votes.filter(v=>v.id===candidate.id&&v.action==='conflict').map(v=>v.target))];
     if(conflicts.length){
      m.conflicts=conflicts;
@@ -338,11 +377,12 @@ export async function stagedBatch(params){
   check:reviewer('corroboration','review'),
   retire:reviewer('forgetting','older'),
   'existing.assess':async ({check,retire},scope)=>{
-   const results=overlap?[await review(flow.checks,check.current,joinEvidence([check.part,retire.part]),scope,check.publishers)]
+   const results=overlap?[await review(flow.checks.filter(id=>!waiting.has(id)),check.current,joinEvidence([check.part,retire.part]),scope,check.publishers)]
     :[check.verdicts,retire.verdicts];
-   flow.deferred=results.flatMap(r=>r.deferred);
+   flow.deferred=[...waiting,...results.flatMap(r=>r.deferred)];
    for(const key of ['checks','corroboration','forgetting'])flow[key]=flow[key].filter(id=>!flow.deferred.includes(id));
    flow.outcomes=results.flatMap(r=>r.outcomes);
+   for(const o of flow.outcomes)if(o.reason==='history'&&o.signature&&seeds.has(o.id))o.historySeed=seeds.get(o.id);
    return {evidence:joinEvidence([check.part,retire.part]),current:check.current};
   },
   existing:async (ports,scope)=>{
@@ -384,6 +424,16 @@ export async function stagedBatch(params){
    return {items,fileRows:evidence.rows};
   }
  };
+ for(const [id,handler] of Object.entries(handlers)){
+  handlers[id]=(...args)=>{
+   const stats=timings[operator(id)]??={ms:0,tokens:0,metered:0};
+   return activeStep.run(stats,async()=>{
+    const start=performance.now();
+    try{return await handler(...args);}
+    finally{stats.ms+=Math.round(performance.now()-start);delete stats.model;}
+   });
+  };
+ }
  const completed=Object.create(null);
  async function evaluate(previous){
   try{

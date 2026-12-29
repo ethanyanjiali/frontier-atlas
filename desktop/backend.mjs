@@ -14,7 +14,7 @@ import {openaiConversationProvider} from '../modules/conversation-runtime/openai
 import {codexConversationProvider} from '../modules/conversation-runtime/codex.mjs';
 let instance,providerReadiness=false;
 const providerRequests=new Map();let requestSequence=0;
-function prepareProvider(providerId){return new Promise((resolve,reject)=>{const requestId=++requestSequence;providerRequests.set(requestId,{resolve,reject});process.parentPort.postMessage({type:'prepare-provider',providerId,requestId});});}
+function prepareProvider(providerId,agent=false){return new Promise((resolve,reject)=>{const requestId=++requestSequence;providerRequests.set(requestId,{resolve,reject});process.parentPort.postMessage({type:'prepare-provider',providerId,agent,requestId});});}
 function readyPlugin(plugin){if(!providerReadiness)return plugin;const prepare=()=>prepareProvider(plugin.id);return {...plugin,generation:deferProvider(plugin.generation,prepare),conversation:deferProvider(plugin.conversation,prepare),capture:deferProvider(plugin.capture,prepare)};}
 
 process.parentPort.on('message',async({data})=>{
@@ -27,11 +27,11 @@ process.parentPort.on('message',async({data})=>{
    const sourceIntegrations=[];if(!debug)for(const approved of settings.plugins||[]){if(!approved.manifest.capture||settings.integrationEnabled?.[approved.id]===false)continue;let capture;try{capture=readyPlugin(await loadPlugin(approved)).capture;}catch{capture={supports:url=>{try{return approved.manifest.capture.hosts.includes(new URL(url).hostname);}catch{return false;}},fetch:async()=>{throw Object.assign(Error('Source integration unavailable. Reinstall or disable it in Settings.'),{code:'SOURCE_INTEGRATION_UNAVAILABLE'});}};}sourceIntegrations.push({id:approved.id,capture,config:providerConfig({...settings,provider:approved.id},secrets)});}
    const agentClients=debug?[]:[...(settings.projectLaunchers||[])];if(!debug)for(const approved of settings.plugins||[]){if(!approved.manifest.agent||settings.integrationEnabled?.[approved.id]===false)continue;try{const plugin=await loadPlugin(approved);if(plugin.agent){
      const config=providerConfig({...settings,provider:approved.id},secrets);
-     agentClients.push({...plugin.agent,config:{settings:config.settings,credentials:config.credentials}});
+     agentClients.push({...plugin.agent,prepare:providerReadiness?()=>prepareProvider(approved.id,true):undefined,config:{settings:config.settings,credentials:config.credentials}});
     }}catch{/* Unavailable launchers cannot replace an installed client or stop graph startup. */}}
    instance=await startAtlas({onStartupPhase:phase=>process.parentPort.postMessage({type:'startup-phase',phase}),onDreamHealth:state=>process.parentPort.postMessage({type:'dream-health',state}),memorySearch:debug?{mode:'keywords'}:{mode:settings.memoryEmbedding,key:secrets['capture:embeddingToken']},sourceIntegrations,agentClients,port,graphId:settings.graphId,configDirectory,accessToken:token,readConfig:async()=>debug?{provider:'debug-disabled',model:''}:providerConfig(settings,secrets),readTranscriptionKey:async()=>debug?'':secrets['capture:transcriptionToken']||'',readXToken:async()=>debug?'':secrets['capture:xToken']||'',readSourceTokens:async()=>debug?{}:{github:secrets['capture:githubToken']||'',slack:secrets['capture:slackToken']||''},generationProviders:debug?{}:generation,conversationProviders:debug?{}:conversation});
    process.parentPort.postMessage({type:'ready',url:instance.url});
-  }else if(data.type==='busy')process.parentPort.postMessage({type:'busy',requestId:data.requestId,busy:data.agentsOnly?!!instance?.agentActive?.():await instance?.busy()});
+  }else if(data.type==='busy')process.parentPort.postMessage({type:'busy',requestId:data.requestId,busy:data.agentsOnly?!!instance?.agentActive?.():await instance?.busy(data.describe===true)});
   else if(data.type==='stop'){if(data.interrupt)instance?.interrupt();await instance?.close();process.exit(0);}
  }catch(error){process.parentPort.postMessage({type:'error',code:error instanceof SyntaxError?'INVALID_DATA':error.code,message:error.code==='EADDRINUSE'?'Could not allocate a local backend port. Try opening Atlas again.':String(error.message).slice(0,300)});}
 });

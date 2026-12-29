@@ -4,14 +4,15 @@ import {batchInfo} from './flow.mjs';
 
 // A resume reopens the tracked batch. The caller still supplies a fresh run
 // key, normal grants and an optimistic ledger version. Only the latest
-// failed tracked dream is eligible. A stop always discards this work.
+// failed or shutdown-interrupted tracked Dream is eligible. Explicit Stop discards its drafts.
 export function resumable(data,work,local){
  const last=data?.runs?.[0],flow=last?.flow;
- if(!work||last?.mode!=='dream'||last.status!=='failed'||!flow?.staged||
+ if(!work||last?.mode!=='dream'||!(last.status==='failed'||last.status==='canceled'&&last.interrupted)||!flow?.staged||
     ['rerun','once'].includes(flow.trigger)||flow.replays||data.pending||data.stage)return;
- // A fresh provider must consider the complete unread range with its own
- // model and grants. Never offer the previous provider's partial batch.
- if(last.provider&&last.provider!==local.schedule?.provider)return;
+ // An explicit handoff may carry a verified extraction. Provider replies,
+ // research and classification caches remain scoped to their original grant.
+ if(last.provider&&last.provider!==local.schedule?.provider&&
+    !(local.resume?.id===last.id&&local.resume.extraction&&flow.extraction?.receipt))return;
  if(local.resume?.id===last.id){
   if(local.resume.version===data.version&&hash(local.schedule.from)===local.resume.from)return last;
   return;

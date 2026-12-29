@@ -205,3 +205,9 @@ localStats(session) reads local Codex, Claude Code and Antigravity desktop histo
 ### Project switch destinations
 
 Codex and Antigravity advertise `desktopLaunch` on macOS. Use `surface` to select desktop or terminal. Codex shares the native thread ID. A fresh desktop thread requires the local Codex app server and carries a workspace handoff path in its initial history item. This creates no model turn. Antigravity desktop has a separate importer and opens the app, where the user chooses the named chat. Desktop handoffs use local notes without a live Terminal token. Existing chats and focused terminals receive no injected keystrokes.
+
+### Custom CLI verification
+
+Atlas prepares the approved agent bridge on each operation with that plugin's current settings. Session discovery and attachment require read-only inspectSession. A stable identity must survive a second inspection at attach. searchSessions enables discovery. The terminalSession and terminalStatus pair enables interactive opening. A metadata lookup, context delivery, browser URL or legacy opened flag cannot satisfy it.
+
+On macOS, run `node modules/agent-sessions/custom-terminal-smoke.mjs` to exercise Terminal with an isolated interactive fixture. It creates a temporary project, ends the first CLI, resumes the saved ID, focuses the live tab and ends the fixture. A plugin author must also verify their own command against the provider's real session history.
